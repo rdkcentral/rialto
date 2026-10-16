@@ -60,14 +60,14 @@ public:
                                  const std::string &socketGroup, const std::string &appName,
                                  const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
                                  const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
-                                 std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries) const;
+                                 std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries, uint32_t playbackInfoTimerMs = 0) const;
     bool performSetConfiguration(const firebolt::rialto::common::SessionServerState &initialState, int socketFd,
                                  const std::string &clientDisplayName,
                                  const firebolt::rialto::common::MaxResourceCapabilitites &maxResource,
                                  const std::string &appName,
                                  const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
                                  const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
-                                 std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries) const;
+                                 std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries, uint32_t playbackInfoTimerMs = 0) const;
     bool performPing(int pingId) const;
     bool setLogLevels(const service::LoggingLevels &logLevels) const;
     void onDisconnected() const;
