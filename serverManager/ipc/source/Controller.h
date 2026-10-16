@@ -58,7 +58,7 @@ public:
                                  const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
                                  const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
                                  std::chrono::milliseconds decryptionWaitTime,
-                                 unsigned int decryptionMaxRetries) override;
+                                 unsigned int decryptionMaxRetries, uint32_t playbackInfoTimerMs = 0) override;
     bool performSetConfiguration(int serverId, const firebolt::rialto::common::SessionServerState &initialState,
                                  int socketFd, const std::string &clientDisplayName,
                                  const firebolt::rialto::common::MaxResourceCapabilitites &maxResource,
@@ -66,7 +66,7 @@ public:
                                  const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
                                  const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
                                  std::chrono::milliseconds decryptionWaitTime,
-                                 unsigned int decryptionMaxRetries) override;
+                                 unsigned int decryptionMaxRetries, uint32_t playbackInfoTimerMs = 0) override;
     bool performPing(int serverId, int pingId) override;
     bool performSetState(int serverId, const firebolt::rialto::common::SessionServerState &state) override;
     bool setLogLevels(const service::LoggingLevels &logLevels) const override;
