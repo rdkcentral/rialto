@@ -472,10 +472,13 @@ private:
     void pushSampleIfRequired(GstElement *source, const MediaSourceType &mediaSourceType);
 
 private:
+    void notifyPlaybackInfo(bool force);
+
     /**
      * @brief The player context.
      */
     GenericPlayerContext m_context;
+    std::mutex m_playbackInfoMutex;
 
     /**
      * @brief The gstreamer player client.
