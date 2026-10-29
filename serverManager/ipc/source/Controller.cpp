@@ -85,7 +85,8 @@ bool Controller::performSetConfiguration(
     const unsigned int socketPermissions, const std::string &socketOwner, const std::string &socketGroup,
     const std::string &appName, const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
     const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
-    std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries, uint32_t playbackInfoTimerMs)
+    std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries,
+    std::chrono::milliseconds playbackInfoTimer)
 {
     std::unique_lock<std::mutex> lock{m_clientMutex};
     auto client = m_clients.find(serverId);
@@ -103,7 +104,8 @@ bool Controller::performSetConfiguration(
     const std::string &clientDisplayName, const firebolt::rialto::common::MaxResourceCapabilitites &maxResource,
     const std::string &appName, const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
     const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
-    std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries, uint32_t playbackInfoTimerMs)
+    std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries,
+    std::chrono::milliseconds playbackInfoTimer)
 {
     std::unique_lock<std::mutex> lock{m_clientMutex};
     auto client = m_clients.find(serverId);
