@@ -240,7 +240,7 @@ void SessionServerAppManager::handleRestartServer(int serverId)
     const firebolt::rialto::common::SessionServerState kState{sessionServer->getExpectedState()};
     const firebolt::rialto::common::AppConfig kAppConfig{sessionServer->getSessionManagementSocketName(),
                                                          sessionServer->getClientDisplayName(),
-                                                         sessionServer->getPlaybackInfoTimerMs()};
+                                                         sessionServer->getPlaybackInfoTimer()};
     std::unique_ptr<firebolt::rialto::ipc::INamedSocket> namedSocket{std::move(sessionServer->releaseNamedSocket())};
     if (firebolt::rialto::common::SessionServerState::INACTIVE != kState &&
         firebolt::rialto::common::SessionServerState::ACTIVE != kState)
@@ -276,7 +276,7 @@ bool SessionServerAppManager::resurrectSuspendedServer(const std::shared_ptr<ISe
     const std::string kAppName{kSessionServer->getAppName()};
     const firebolt::rialto::common::AppConfig kAppConfig{kSessionServer->getSessionManagementSocketName(),
                                                          kSessionServer->getClientDisplayName(),
-                                                         kSessionServer->getPlaybackInfoTimerMs()};
+                                                         kSessionServer->getPlaybackInfoTimer()};
     std::unique_ptr<firebolt::rialto::ipc::INamedSocket> namedSocket{std::move(kSessionServer->releaseNamedSocket())};
     m_sessionServerApps.erase(kSessionServer);
 
