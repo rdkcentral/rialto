@@ -22,6 +22,7 @@
 
 #include "ICdmService.h"
 #include "IDecryptionService.h"
+#include "IMainThread.h"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -46,7 +47,8 @@ class CdmService : public ICdmService, public IDecryptionService
 
 public:
     CdmService(std::shared_ptr<IMediaKeysServerInternalFactory> &&mediaKeysFactory,
-               std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory);
+               std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory,
+               const std::shared_ptr<IMainThreadFactory> &mainThreadFactory);
     virtual ~CdmService();
 
     bool switchToActive() override;
@@ -103,6 +105,7 @@ public:
 private:
     std::shared_ptr<IMediaKeysServerInternalFactory> m_mediaKeysFactory;
     std::shared_ptr<IMediaKeysCapabilitiesFactory> m_mediaKeysCapabilitiesFactory;
+    std::shared_ptr<IMainThreadFactory> m_mainThreadFactory;
     std::atomic<bool> m_isActive;
     std::atomic<std::chrono::milliseconds> m_decryptionWaitTime;
     std::atomic<unsigned int> m_decryptionMaxRetries;
