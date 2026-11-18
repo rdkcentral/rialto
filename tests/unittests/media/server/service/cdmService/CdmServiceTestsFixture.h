@@ -24,6 +24,8 @@
 #include "CdmService.h"
 #include "DecryptionServiceMock.h"
 #include "HeartbeatProcedureMock.h"
+#include "MainThreadFactoryMock.h"
+#include "MainThreadMock.h"
 #include "MediaKeysCapabilitiesFactoryMock.h"
 #include "MediaKeysCapabilitiesMock.h"
 #include "MediaKeysClientMock.h"
@@ -149,6 +151,8 @@ private:
     std::shared_ptr<StrictMock<firebolt::rialto::wrappers::OcdmFactoryMock>> m_ocdmFactoryMock;
     std::shared_ptr<StrictMock<firebolt::rialto::wrappers::OcdmMock>> m_ocdmMock;
     firebolt::rialto::server::DecryptionServiceClientMock m_decryptionServiceClientMock;
+    std::shared_ptr<StrictMock<firebolt::rialto::server::mock::MainThreadFactoryMock>> m_mainThreadFactoryMock;
+    std::shared_ptr<StrictMock<firebolt::rialto::server::mock::MainThreadMock>> m_mainThreadMock;
     firebolt::rialto::server::service::CdmService m_sut;
 };
 
