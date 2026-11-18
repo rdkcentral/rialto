@@ -94,7 +94,8 @@ bool Controller::performSetConfiguration(
     {
         return client->second->performSetConfiguration(initialState, socketName, clientDisplayName, maxResource,
                                                        socketPermissions, socketOwner, socketGroup, appName, audioCaps,
-                                                       videoCaps, decryptionWaitTime, decryptionMaxRetries, playbackInfoTimerMs);
+                                                       videoCaps, decryptionWaitTime, decryptionMaxRetries,
+                                                       playbackInfoTimer);
     }
     return false;
 }
@@ -112,7 +113,8 @@ bool Controller::performSetConfiguration(
     if (client != m_clients.end())
     {
         return client->second->performSetConfiguration(initialState, socketFd, clientDisplayName, maxResource, appName,
-                                                       audioCaps, videoCaps, decryptionWaitTime, decryptionMaxRetries, playbackInfoTimerMs);
+                                                       audioCaps, videoCaps, decryptionWaitTime, decryptionMaxRetries,
+                                                       playbackInfoTimer);
     }
     return false;
 }
