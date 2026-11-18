@@ -32,9 +32,11 @@ namespace firebolt::rialto::server::service
 {
 CdmService::CdmService(std::shared_ptr<IMediaKeysServerInternalFactory> &&mediaKeysFactory,
                        std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory,
-                       std::shared_ptr<firebolt::rialto::wrappers::IOcdmFactory> &&ocdmFactory)
+                       std::shared_ptr<firebolt::rialto::wrappers::IOcdmFactory> &&ocdmFactory,
+                       const std::shared_ptr<IMainThreadFactory> &mainThreadFactory)
     : m_mediaKeysFactory{std::move(mediaKeysFactory)},
       m_mediaKeysCapabilitiesFactory{std::move(mediaKeysCapabilitiesFactory)}, m_ocdmFactory{std::move(ocdmFactory)},
+      m_mainThreadFactory{mainThreadFactory},
       m_isActive{false}, m_decryptionWaitTime{std::chrono::milliseconds{150}}, m_decryptionMaxRetries{6}
 {
     RIALTO_SERVER_LOG_DEBUG("CdmService is constructed");
@@ -92,7 +94,10 @@ bool CdmService::createMediaKeys(int mediaKeysHandle, std::string keySystem)
             RIALTO_SERVER_LOG_ERROR("Media keys handle: %d already exists", mediaKeysHandle);
             return false;
         }
-        m_mediaKeys.emplace(std::make_pair(mediaKeysHandle, m_mediaKeysFactory->createMediaKeysServerInternal(keySystem)));
+        m_mediaKeys.emplace(
+            std::make_pair(mediaKeysHandle,
+                           m_mediaKeysFactory->createMediaKeysServerInternal(keySystem,
+                                                                             m_mainThreadFactory->getMainThread())));
         if (!m_mediaKeys.at(mediaKeysHandle))
         {
             RIALTO_SERVER_LOG_ERROR("Could not create MediaKeys for media keys handle: %d", mediaKeysHandle);
