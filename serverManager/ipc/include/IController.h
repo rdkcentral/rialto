@@ -52,7 +52,7 @@ public:
         const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
         std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries) = 0,
         const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
-        std::chrono::milliseconds playbackInfoTimer = std::chrono::milliseconds{32}) = 0;
+        std::chrono::milliseconds playbackInfoTimer = std::chrono::milliseconds{RIALTO_DEFAULT_PLAYBACK_INFO_TIMER_MS}) = 0;
     virtual bool performSetConfiguration(
         int serverId, const firebolt::rialto::common::SessionServerState &initialState, int socketFd,
         const std::string &clientDisplayName, const firebolt::rialto::common::MaxResourceCapabilitites &maxResource,
@@ -60,7 +60,7 @@ public:
         const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
         std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries) = 0,
         const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
-        std::chrono::milliseconds playbackInfoTimer = std::chrono::milliseconds{32}) = 0;
+        std::chrono::milliseconds playbackInfoTimer = std::chrono::milliseconds{RIALTO_DEFAULT_PLAYBACK_INFO_TIMER_MS}) = 0;
     virtual bool performPing(int serverId, int pingId) = 0;
     virtual bool performSetState(int serverId, const firebolt::rialto::common::SessionServerState &state) = 0;
     virtual bool setLogLevels(const service::LoggingLevels &logLevels) const = 0;
