@@ -21,6 +21,7 @@
 #include "GstGenericPlayerTestCommon.h"
 #include "GstWrapperFactoryMock.h"
 #include "IFactoryAccessor.h"
+#include "IGstGenericPlayerPrivate.h"
 #include "Matchers.h"
 #include "PlayerTaskMock.h"
 #include "RdkGstreamerUtilsWrapperFactoryMock.h"
@@ -74,15 +75,15 @@ protected:
             .WillOnce(Return(ByMove(std::move(m_gstProtectionMetadataWrapper))));
     }
 
-    void createGstGenericPlayerSuccess()
+    void createGstGenericPlayerSuccess(bool withClient = true)
     {
         gstPlayerWillBeCreated();
 
         EXPECT_NO_THROW(
             m_gstPlayer =
-                std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, m_type, m_videoReq,
-                                                   m_kIsLive, std::chrono::milliseconds{32}, m_gstWrapperMock,
-                                                   m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock,
+                std::make_unique<GstGenericPlayer>(withClient ? &m_gstPlayerClient : nullptr, m_decryptionServiceMock,
+                                                   m_type, m_videoReq, m_kIsLive, std::chrono::milliseconds{32},
+                                                   m_gstWrapperMock, m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock,
                                                    m_gstInitialiserMock, std::move(m_flushWatcher), m_gstSrcFactoryMock,
                                                    m_gstProfilerFactoryMock, m_timerFactoryMock, std::move(m_taskFactory),
                                                    std::move(workerThreadFactory), std::move(gstDispatcherThreadFactory),
@@ -183,6 +184,19 @@ TEST_F(RialtoServerCreateGstGenericPlayerTest, FactoryCreatesObject)
 TEST_F(RialtoServerCreateGstGenericPlayerTest, CreateDestroyPrimaryVideoSuccess)
 {
     createGstGenericPlayerSuccess();
+
+    destroyGstGenericPlayerSuccess();
+}
+
+TEST_F(RialtoServerCreateGstGenericPlayerTest, ShouldSkipPlaybackInfoWithoutClient)
+{
+    createGstGenericPlayerSuccess(false);
+
+    auto *privatePlayer = dynamic_cast<IGstGenericPlayerPrivate *>(m_gstPlayer.get());
+    ASSERT_NE(privatePlayer, nullptr);
+    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackInfo(_)).Times(0);
+    EXPECT_NO_THROW(privatePlayer->notifyPlaybackInfo());
+    EXPECT_NO_THROW(privatePlayer->notifyPlaybackInfo(true));
 
     destroyGstGenericPlayerSuccess();
 }

@@ -105,15 +105,11 @@ message SetConfigurationRequest {
     optional uint32 subtitleClockResyncInterval = 11;
     optional firebolt.rialto.AudioCapabilities audiocapabilities = 12;
     optional firebolt.rialto.VideoCapabilities videocapabilities = 13;
-<<<<<<< HEAD
     optional uint32 decryptionWaitTimeMs = 14 [default = 150];
     optional uint32 decryptionMaxRetries = 15 [default = 6];
     // Interval (in ms) at which the RialtoServer should emit PlaybackInfo updates.
     // Sourced from firebolt::rialto::common::AppConfig::playbackInfoTimerMs.
-    optional uint32 playbackInfoTimerMs = 17;
-=======
-    optional uint32 playbackInfoTimerMs = 14;
->>>>>>> de9efdc7 (RDKEMW-15487: Configure PlaybackInfo timer)
+    optional uint32 playbackInfoTimerMs = 16;
 }
 message SetConfigurationResponse {
 }

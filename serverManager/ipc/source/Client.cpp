@@ -296,7 +296,7 @@ bool Client::performSetConfiguration(const firebolt::rialto::common::SessionServ
                                      const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
                                      const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
                                      std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries,
-                                     std::chrono::milliseconds playbackInfoTimer) consts
+                                     std::chrono::milliseconds playbackInfoTimer) const
 {
     if (!m_ipcLoop || !m_serviceStub)
     {

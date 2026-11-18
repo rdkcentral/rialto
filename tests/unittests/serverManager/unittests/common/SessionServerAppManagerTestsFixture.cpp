@@ -71,7 +71,6 @@ const std::string kSocketGroup;
 constexpr int kSessionServerSocketFd{342};
 constexpr std::chrono::milliseconds kDecryptionWaitTime{150};
 constexpr unsigned int kDecryptionMaxRetries{6};
-constexpr uint32_t kPlaybackInfoTimerMs{0};
 
 template <typename SessionServerAppPtr> void expectPlaybackInfoTimerMs(SessionServerAppPtr &sessionServerApp)
 {
@@ -263,7 +262,8 @@ void SessionServerAppManagerTests::sessionServerWillChangeStateToUninitialized()
                                         kSessionServerSocketName, kClientDisplayName,
                                         MaxResourceMatcher(kMaxSessions, kMaxWebAudioPlayers), kSocketPermissions,
                                         kSocketOwner, kSocketGroup, kAppName, testing::Eq(std::nullopt),
-                                        testing::Eq(std::nullopt), kDecryptionWaitTime, kDecryptionMaxRetries, kPlaybackInfoTimerMs))
+                                        testing::Eq(std::nullopt), kDecryptionWaitTime, kDecryptionMaxRetries,
+                                        kPlaybackInfoTimerMs))
         .WillOnce(Return(true));
     EXPECT_CALL(*m_stateObserver, stateChanged(kAppName, firebolt::rialto::common::SessionServerState::UNINITIALIZED));
 }
@@ -304,7 +304,8 @@ void SessionServerAppManagerTests::preloadedSessionServerWillSetConfiguration()
                                         kSessionServerSocketName, kClientDisplayName,
                                         MaxResourceMatcher(kMaxSessions, kMaxWebAudioPlayers), kSocketPermissions,
                                         kSocketOwner, kSocketGroup, kEmptyAppName, testing::Eq(std::nullopt),
-                                        testing::Eq(std::nullopt), kDecryptionWaitTime, kDecryptionMaxRetries, kPlaybackInfoTimerMs))
+                                        testing::Eq(std::nullopt), kDecryptionWaitTime, kDecryptionMaxRetries,
+                                        kPlaybackInfoTimerMs))
         .WillOnce(Return(true));
     EXPECT_CALL(m_namedSocketFactoryMock, createNamedSocket()).WillOnce(Return(ByMove(std::move(m_namedSocket))));
     EXPECT_CALL(m_sessionServerAppFactoryMock, create(_)).WillOnce(Return(m_secondSessionServerAppMock));
@@ -394,7 +395,8 @@ void SessionServerAppManagerTests::sessionServerWillFailToSetConfiguration()
                                         kSessionServerSocketName, kClientDisplayName,
                                         MaxResourceMatcher(kMaxSessions, kMaxWebAudioPlayers), kSocketPermissions,
                                         kSocketOwner, kSocketGroup, kAppName, testing::Eq(std::nullopt),
-                                        testing::Eq(std::nullopt), kDecryptionWaitTime, kDecryptionMaxRetries, kPlaybackInfoTimerMs))
+                                        testing::Eq(std::nullopt), kDecryptionWaitTime, kDecryptionMaxRetries,
+                                        kPlaybackInfoTimerMs))
         .WillOnce(Return(false));
     EXPECT_CALL(*m_stateObserver, stateChanged(kAppName, firebolt::rialto::common::SessionServerState::UNINITIALIZED));
 }
@@ -419,7 +421,8 @@ void SessionServerAppManagerTests::preloadedSessionServerWillFailToSetConfigurat
                                         kSessionServerSocketName, kClientDisplayName,
                                         MaxResourceMatcher(kMaxSessions, kMaxWebAudioPlayers), kSocketPermissions,
                                         kSocketOwner, kSocketGroup, kAppName, testing::Eq(std::nullopt),
-                                        testing::Eq(std::nullopt), kDecryptionWaitTime, kDecryptionMaxRetries, kPlaybackInfoTimerMs))
+                                        testing::Eq(std::nullopt), kDecryptionWaitTime, kDecryptionMaxRetries,
+                                        kPlaybackInfoTimerMs))
         .WillOnce(Return(false));
 }
 
@@ -638,7 +641,8 @@ void SessionServerAppManagerTests::sessionServerWillResurrectSuspendedServerFrom
                                         kSessionServerSocketName, kClientDisplayName,
                                         MaxResourceMatcher(kMaxSessions, kMaxWebAudioPlayers), kSocketPermissions,
                                         kSocketOwner, kSocketGroup, kAppName, testing::Eq(std::nullopt),
-                                        testing::Eq(std::nullopt), kDecryptionWaitTime, kDecryptionMaxRetries, kPlaybackInfoTimerMs))
+                                        testing::Eq(std::nullopt), kDecryptionWaitTime, kDecryptionMaxRetries,
+                                        kPlaybackInfoTimerMs))
         .WillOnce(Return(true));
     auto newPreloadedServer{std::make_shared<StrictMock<rialto::servermanager::common::SessionServerAppMock>>()};
     expectPlaybackInfoTimerMs(newPreloadedServer);

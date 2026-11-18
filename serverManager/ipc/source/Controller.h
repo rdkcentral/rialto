@@ -1,4 +1,4 @@
-f/*
+/*
  * If not stated otherwise in this file or this component's LICENSE file the
  * following copyright and licenses apply:
  *
@@ -58,8 +58,7 @@ public:
                                  const std::string &socketGroup, const std::string &appName,
                                  const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
                                  const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
-                                 std::chrono::milliseconds decryptionWaitTime,
-                                 unsigned int decryptionMaxRetries,
+                                 std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries,
                                  std::chrono::milliseconds playbackInfoTimer = std::chrono::milliseconds{
                                      RIALTO_DEFAULT_PLAYBACK_INFO_TIMER_MS}) override;
     bool performSetConfiguration(int serverId, const firebolt::rialto::common::SessionServerState &initialState,
@@ -68,8 +67,7 @@ public:
                                  const std::string &appName,
                                  const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
                                  const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
-                                 std::chrono::milliseconds decryptionWaitTime,
-                                 unsigned int decryptionMaxRetries,
+                                 std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries,
                                  std::chrono::milliseconds playbackInfoTimer = std::chrono::milliseconds{
                                      RIALTO_DEFAULT_PLAYBACK_INFO_TIMER_MS}) override;
     bool performPing(int serverId, int pingId) override;
