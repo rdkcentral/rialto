@@ -744,6 +744,17 @@ TEST_F(GstGenericPlayerTest, shouldSetBatchDecryption)
     m_sut->setBatchDecryption(true);
 }
 
+TEST_F(GstGenericPlayerTest, shouldSetZorder)
+{
+    constexpr float kZorder{0.5f};
+    std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};
+    EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*task), execute());
+    EXPECT_CALL(m_taskFactoryMock, createSetZorder(_, _, MediaSourceType::VIDEO, kZorder))
+        .WillOnce(Return(ByMove(std::move(task))));
+
+    EXPECT_TRUE(m_sut->setZorder(MediaSourceType::VIDEO, kZorder));
+}
+
 TEST_F(GstGenericPlayerTest, shouldGetQueuedFramesInPlayingState)
 {
     setPipelineState(GST_STATE_PLAYING);

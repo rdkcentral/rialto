@@ -66,6 +66,7 @@
 #include "tasks/generic/SetUseBuffering.h"
 #include "tasks/generic/SetVideoGeometry.h"
 #include "tasks/generic/SetVolume.h"
+#include "tasks/generic/SetZorder.h"
 #include "tasks/generic/SetupElement.h"
 #include "tasks/generic/SetupSource.h"
 #include "tasks/generic/Shutdown.h"
@@ -381,6 +382,13 @@ TEST_F(GenericPlayerTaskFactoryTest, ShouldCreateSetBatchDecryption)
     auto task = m_sut.createSetBatchDecryption(m_context, true);
     EXPECT_NE(task, nullptr);
     EXPECT_NO_THROW(dynamic_cast<firebolt::rialto::server::tasks::generic::SetBatchDecryption &>(*task));
+}
+
+TEST_F(GenericPlayerTaskFactoryTest, ShouldCreateSetZorder)
+{
+    auto task = m_sut.createSetZorder(m_context, m_gstPlayer, firebolt::rialto::MediaSourceType::VIDEO, 0.5f);
+    EXPECT_NE(task, nullptr);
+    EXPECT_NO_THROW(dynamic_cast<firebolt::rialto::server::tasks::generic::SetZorder &>(*task));
 }
 
 TEST_F(GenericPlayerTaskFactoryTest, ShouldCreateSetTextTrackIdentifier)

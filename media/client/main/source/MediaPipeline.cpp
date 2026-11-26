@@ -332,6 +332,11 @@ bool MediaPipeline::setMetricSubscription(const std::vector<MetricType> &types)
     return m_mediaPipelineIpc->setMetricSubscription(types);
 }
 
+bool MediaPipeline::setZorder(int32_t sourceId, float zorder)
+{
+    return m_mediaPipelineIpc->setZorder(sourceId, zorder);
+}
+
 bool MediaPipeline::getQueuedFrames(int32_t sourceId, uint32_t &queuedFrames)
 {
     return m_mediaPipelineIpc->getQueuedFrames(sourceId, queuedFrames);

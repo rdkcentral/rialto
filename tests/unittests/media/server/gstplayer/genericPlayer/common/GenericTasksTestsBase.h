@@ -111,6 +111,7 @@ protected:
     void shouldSetupAudioDecoderElementWithIsLiveParameter();
     void shouldSetupVideoSinkElementWithPendingRenderFrame();
     void shouldSetupVideoSinkElementWithPendingShowVideoWindow();
+    void shouldSetupVideoSinkElementWithPendingZorder();
     void shouldSetupAudioElementAmlhalasinkWhenNoVideo();
     void shouldSetupAudioElementAmlhalasinkWhenVideoExists();
     void shouldSetupAudioElementBrcmAudioSink();
@@ -322,6 +323,11 @@ protected:
     // SetBatchDecryption test methods
     void triggerSetBatchDecryption();
     void triggerSetBatchDecryptionAfterSetupSourceFinished();
+
+    // zorder video sink property test methods
+    void shouldSetZorder();
+    void triggerSetZorder();
+    void triggerSetZorderForAudioSource();
 
     // immediate-output sink property test methods
     void shouldSetImmediateOutput();
