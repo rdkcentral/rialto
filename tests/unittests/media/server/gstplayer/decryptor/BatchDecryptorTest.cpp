@@ -20,11 +20,11 @@
 
 #include "GlibWrapperFactoryMock.h"
 #include "GlibWrapperMock.h"
+#include "GstBatchDecryptionFlags.h"
 #include "GstBatchDecryptorPrivate.h"
 #include "GstWrapperFactoryMock.h"
 #include "GstWrapperMock.h"
 #include <array>
-#include <gst/base/gstbasetransform.h>
 #include <gtest/gtest.h>
 
 using namespace firebolt::rialto;
@@ -32,8 +32,6 @@ using namespace firebolt::rialto::server;
 using namespace firebolt::rialto::wrappers;
 
 using ::testing::_;
-using ::testing::DoAll;
-using ::testing::ElementsAreArray;
 using ::testing::InSequence;
 using ::testing::Invoke;
 using ::testing::Return;
@@ -50,11 +48,16 @@ class GstRialtoBatchDecryptorPrivateTestable : public GstRialtoBatchDecryptorPri
 {
 public:
     using GstRialtoBatchDecryptorPrivate::GstRialtoBatchDecryptorPrivate;
-    MOCK_METHOD(GstFlowReturn, decryptMulti, (const std::vector<GstBuffer *> &bufferVec, GstCaps *caps), (override));
+    MOCK_METHOD(std::vector<bool>, decryptMulti, (GstCaps * caps), (override));
 };
 
 constexpr size_t kBatchSize{GstRialtoBatchDecryptorPrivate::kMaxBatchSize};
 constexpr size_t kNumOfBuffers{kBatchSize + 8};
+
+std::vector<bool> noneDropped(size_t numOfBuffers)
+{
+    return std::vector<bool>(numOfBuffers, false);
+}
 } // namespace
 
 class RialtoServerBatchDecryptorPrivateTest : public ::testing::Test
@@ -72,8 +75,6 @@ protected:
     GstPad m_srcPad{};
     GstPad m_sinkPad{};
     std::array<GstBuffer, kNumOfBuffers> m_buffers{};
-    int m_dummyMemory{0};
-    GstBufferList *m_bufferList{reinterpret_cast<GstBufferList *>(&m_dummyMemory)};
     GstCaps m_caps{};
     GstEvent m_event{};
 
@@ -90,36 +91,25 @@ protected:
         m_sut->setSrcPad(&m_srcPad);
     }
 
-    std::vector<GstBuffer *> getBuffers(size_t first, size_t count)
-    {
-        std::vector<GstBuffer *> buffers;
-        for (size_t i = first; i < first + count; ++i)
-        {
-            buffers.push_back(&m_buffers[i]);
-        }
-        return buffers;
-    }
-
     GstEvent *createEvent(GstEventType type)
     {
         m_event.type = type;
         return &m_event;
     }
 
-    void expectReadBufferList(size_t count)
+    void markBatchEnd(size_t index) { GST_BUFFER_FLAG_SET(&m_buffers[index], kBatchEndBufferFlag); }
+
+    void chainBuffers(size_t first, size_t count)
     {
-        EXPECT_CALL(*m_gstWrapperMock, gstBufferListLength(m_bufferList)).WillOnce(Return(count));
-        for (size_t i = 0; i < count; ++i)
+        for (size_t i = first; i < first + count; ++i)
         {
-            EXPECT_CALL(*m_gstWrapperMock, gstBufferListGet(m_bufferList, i)).WillOnce(Return(&m_buffers[i]));
-            EXPECT_CALL(*m_gstWrapperMock, gstBufferRef(&m_buffers[i])).WillOnce(Return(&m_buffers[i]));
+            EXPECT_EQ(GST_FLOW_OK, m_sut->chain(&m_buffers[i]));
         }
-        EXPECT_CALL(*m_gstWrapperMock, gstBufferListUnref(m_bufferList));
     }
 
-    void expectDecrypt(size_t first, size_t count, GstFlowReturn result, GstCaps *caps = nullptr)
+    void expectDecrypt(const std::vector<bool> &dropped, GstCaps *caps = nullptr)
     {
-        EXPECT_CALL(*m_sut, decryptMulti(ElementsAreArray(getBuffers(first, count)), caps)).WillOnce(Return(result));
+        EXPECT_CALL(*m_sut, decryptMulti(caps)).WillOnce(Return(dropped));
     }
 
     void expectPush(size_t first, size_t count)
@@ -138,6 +128,11 @@ protected:
         }
     }
 
+    void expectForwardEvent(gboolean result = TRUE)
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstPadEventDefault(&m_sinkPad, m_parent, &m_event)).WillOnce(Return(result));
+    }
+
     void expectCapsEvent()
     {
         EXPECT_CALL(*m_gstWrapperMock, gstEventParseCaps(&m_event, _)).WillOnce(SetArgPointee<1>(&m_caps));
@@ -154,65 +149,70 @@ protected:
 };
 
 /**
- * Test that a buffer list is decrypted in one batch and pushed.
+ * Test that buffers are accumulated until a buffer marked as batch end is received, then decrypted and pushed.
  */
-TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldDecryptAndPushBufferList)
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldDecryptAndPushBuffersOnBatchEnd)
 {
-    expectReadBufferList(3);
-    expectDecrypt(0, 3, GST_FLOW_OK);
-    expectPush(0, 3);
+    chainBuffers(0, 2);
 
-    EXPECT_EQ(GST_FLOW_OK, m_sut->chainList(m_bufferList));
-}
-
-/**
- * Test that an empty buffer list is released without decryption.
- */
-TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldHandleEmptyBufferList)
-{
-    expectReadBufferList(0);
-
-    EXPECT_EQ(GST_FLOW_OK, m_sut->chainList(m_bufferList));
-}
-
-/**
- * Test that a buffer list longer than the batch size is split into batches.
- */
-TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldSplitBufferListIntoBatches)
-{
-    expectReadBufferList(kNumOfBuffers);
+    markBatchEnd(2);
     {
         InSequence s;
-        expectDecrypt(0, kBatchSize, GST_FLOW_OK);
-        expectDecrypt(kBatchSize, kNumOfBuffers - kBatchSize, GST_FLOW_OK);
+        expectDecrypt(noneDropped(3));
+        expectPush(0, 3);
     }
-    expectPush(0, kNumOfBuffers);
-
-    EXPECT_EQ(GST_FLOW_OK, m_sut->chainList(m_bufferList));
+    EXPECT_EQ(GST_FLOW_OK, m_sut->chain(&m_buffers[2]));
+    EXPECT_FALSE(GST_BUFFER_FLAG_IS_SET(&m_buffers[2], kBatchEndBufferFlag));
 }
 
 /**
- * Test that buffers dropped by decryption are released and the flow continues.
+ * Test that buffers are decrypted and pushed when the batch is full.
  */
-TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldReleaseBuffersDroppedByDecryption)
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldDecryptAndPushBuffersWhenBatchIsFull)
 {
-    expectReadBufferList(3);
-    expectDecrypt(0, 3, GST_BASE_TRANSFORM_FLOW_DROPPED);
-    expectUnref(0, 3);
+    chainBuffers(0, kBatchSize - 1);
 
-    EXPECT_EQ(GST_FLOW_OK, m_sut->chainList(m_bufferList));
+    {
+        InSequence s;
+        expectDecrypt(noneDropped(kBatchSize));
+        expectPush(0, kBatchSize);
+    }
+    EXPECT_EQ(GST_FLOW_OK, m_sut->chain(&m_buffers[kBatchSize - 1]));
+
+    // A new batch is started after the full one
+    chainBuffers(kBatchSize, kNumOfBuffers - kBatchSize);
+    expectUnref(kBatchSize, kNumOfBuffers - kBatchSize);
 }
 
 /**
- * Test that buffers are released and the error is returned when decryption fails with flow error.
+ * Test that only buffers that failed to decrypt are dropped and the other buffers are pushed in order.
  */
-TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldReleaseBuffersWhenDecryptionFails)
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldDropOnlyBuffersFailedToDecrypt)
 {
-    expectReadBufferList(3);
-    expectDecrypt(0, 3, GST_FLOW_ERROR);
-    expectUnref(0, 3);
+    chainBuffers(0, 3);
 
-    EXPECT_EQ(GST_FLOW_ERROR, m_sut->chainList(m_bufferList));
+    markBatchEnd(3);
+    {
+        InSequence s;
+        expectDecrypt({false, true, true, false});
+        expectPush(0, 1);
+        expectUnref(1, 2);
+        expectPush(3, 1);
+    }
+    EXPECT_EQ(GST_FLOW_OK, m_sut->chain(&m_buffers[3]));
+}
+
+/**
+ * Test that the flow continues when all buffers failed to decrypt.
+ */
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldContinueWhenAllBuffersFailedToDecrypt)
+{
+    chainBuffers(0, 2);
+
+    markBatchEnd(2);
+    expectDecrypt({true, true, true});
+    expectUnref(0, 3);
+    EXPECT_EQ(GST_FLOW_OK, m_sut->chain(&m_buffers[2]));
 }
 
 /**
@@ -220,25 +220,14 @@ TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldReleaseBuffersWhenDecryption
  */
 TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldReleaseNotPushedBuffersWhenPushFails)
 {
-    expectReadBufferList(3);
-    expectDecrypt(0, 3, GST_FLOW_OK);
+    chainBuffers(0, 2);
+
+    markBatchEnd(2);
+    expectDecrypt(noneDropped(3));
     expectPush(0, 1);
     EXPECT_CALL(*m_gstWrapperMock, gstPadPush(&m_srcPad, &m_buffers[1])).WillOnce(Return(GST_FLOW_FLUSHING));
     expectUnref(2, 1);
-
-    EXPECT_EQ(GST_FLOW_FLUSHING, m_sut->chainList(m_bufferList));
-}
-
-/**
- * Test that remaining buffers of the list are released when the first batch fails.
- */
-TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldReleaseRemainingListBuffersWhenBatchFails)
-{
-    expectReadBufferList(kNumOfBuffers);
-    expectDecrypt(0, kBatchSize, GST_FLOW_ERROR);
-    expectUnref(0, kNumOfBuffers);
-
-    EXPECT_EQ(GST_FLOW_ERROR, m_sut->chainList(m_bufferList));
+    EXPECT_EQ(GST_FLOW_FLUSHING, m_sut->chain(&m_buffers[2]));
 }
 
 /**
@@ -249,20 +238,113 @@ TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldDecryptWithCapsFromCapsEvent
     expectCapsEvent();
     EXPECT_TRUE(m_sut->sinkEvent(&m_sinkPad, m_parent, createEvent(GST_EVENT_CAPS)));
 
-    expectReadBufferList(1);
-    expectDecrypt(0, 1, GST_FLOW_OK, &m_caps);
+    markBatchEnd(0);
+    expectDecrypt(noneDropped(1), &m_caps);
     expectPush(0, 1);
-    EXPECT_EQ(GST_FLOW_OK, m_sut->chainList(m_bufferList));
+    EXPECT_EQ(GST_FLOW_OK, m_sut->chain(&m_buffers[0]));
 
     EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&m_caps));
     m_sut.reset();
 }
 
 /**
- * Test that events other than caps are forwarded.
+ * Test that accumulated buffers are decrypted with the old caps and pushed before the caps event is handled.
  */
-TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldForwardOtherEvents)
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldPushBuffersBeforeCapsEvent)
 {
-    EXPECT_CALL(*m_gstWrapperMock, gstPadEventDefault(&m_sinkPad, m_parent, &m_event)).WillOnce(Return(FALSE));
+    chainBuffers(0, 2);
+
+    {
+        InSequence s;
+        expectDecrypt(noneDropped(2));
+        expectPush(0, 2);
+        expectCapsEvent();
+    }
+    EXPECT_TRUE(m_sut->sinkEvent(&m_sinkPad, m_parent, createEvent(GST_EVENT_CAPS)));
+
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&m_caps));
+    m_sut.reset();
+}
+
+/**
+ * Test that accumulated buffers are decrypted and pushed before a serialized event is forwarded.
+ */
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldPushBuffersBeforeSerializedEvent)
+{
+    chainBuffers(0, 2);
+
+    {
+        InSequence s;
+        expectDecrypt(noneDropped(2));
+        expectPush(0, 2);
+        expectForwardEvent();
+    }
+    EXPECT_TRUE(m_sut->sinkEvent(&m_sinkPad, m_parent, createEvent(GST_EVENT_SEGMENT)));
+}
+
+/**
+ * Test that a serialized event is forwarded even if the accumulated buffers could not be pushed.
+ */
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldForwardSerializedEventWhenPushingBuffersFails)
+{
+    chainBuffers(0, 2);
+
+    {
+        InSequence s;
+        expectDecrypt(noneDropped(2));
+        EXPECT_CALL(*m_gstWrapperMock, gstPadPush(&m_srcPad, &m_buffers[0])).WillOnce(Return(GST_FLOW_FLUSHING));
+        expectUnref(1, 1);
+        expectForwardEvent();
+    }
+    EXPECT_TRUE(m_sut->sinkEvent(&m_sinkPad, m_parent, createEvent(GST_EVENT_EOS)));
+}
+
+/**
+ * Test that a serialized event is forwarded without decryption when no buffers are accumulated.
+ */
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldForwardSerializedEventWithoutBuffers)
+{
+    expectForwardEvent(FALSE);
     EXPECT_FALSE(m_sut->sinkEvent(&m_sinkPad, m_parent, createEvent(GST_EVENT_SEGMENT)));
+}
+
+/**
+ * Test that accumulated buffers are dropped on flush stop.
+ */
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldDropBuffersOnFlushStop)
+{
+    chainBuffers(0, 2);
+
+    {
+        InSequence s;
+        expectUnref(0, 2);
+        expectForwardEvent();
+    }
+    EXPECT_TRUE(m_sut->sinkEvent(&m_sinkPad, m_parent, createEvent(GST_EVENT_FLUSH_STOP)));
+}
+
+/**
+ * Test that a non serialized event is forwarded without touching the accumulated buffers.
+ */
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldForwardNonSerializedEventWithoutPushingBuffers)
+{
+    chainBuffers(0, 2);
+
+    expectForwardEvent();
+    EXPECT_TRUE(m_sut->sinkEvent(&m_sinkPad, m_parent, createEvent(GST_EVENT_FLUSH_START)));
+
+    // The buffers are still kept and released on destruction
+    expectUnref(0, 2);
+    m_sut.reset();
+}
+
+/**
+ * Test that accumulated buffers are released when the decryptor is destroyed.
+ */
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldReleaseBuffersOnDestruction)
+{
+    chainBuffers(0, 2);
+
+    expectUnref(0, 2);
+    m_sut.reset();
 }

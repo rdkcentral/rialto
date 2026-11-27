@@ -34,6 +34,7 @@ public:
     MOCK_METHOD(MediaKeyErrorStatus, decryptMulti,
                 (int32_t keySessionId, std::vector<GstBuffer *> &bufferVec, GstCaps *caps), (override));
     MOCK_METHOD(bool, isExtendedInterfaceUsed, (int32_t keySessionId), (override));
+    MOCK_METHOD(bool, isBatchDecryptionSupported, (), (override));
     MOCK_METHOD(MediaKeyErrorStatus, selectKeyId, (int32_t keySessionId, const std::vector<uint8_t> &keyId), (override));
     MOCK_METHOD(void, incrementSessionIdUsageCounter, (int32_t keySessionId), (override));
     MOCK_METHOD(void, decrementSessionIdUsageCounter, (int32_t keySessionId), (override));

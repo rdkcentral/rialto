@@ -1438,6 +1438,16 @@ bool MediaPipelineServerInternal::setBatchDecryptionInternal(bool batchDecryptio
         RIALTO_SERVER_LOG_ERROR("Failed to set batch decryption - Gstreamer player has not been loaded");
         return false;
     }
+    if (m_wasAllSourcesAttachedCalled)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to set batch decryption - Sources have already been set up");
+        return false;
+    }
+    if (batchDecryption && !m_decryptionService.isBatchDecryptionSupported())
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to set batch decryption - Not supported by the ocdm adapter");
+        return false;
+    }
     m_gstPlayer->setBatchDecryption(batchDecryption);
     return true;
 }

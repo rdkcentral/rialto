@@ -61,13 +61,16 @@ public:
     void setSrcPad(GstPad *srcPad);
 
     /**
-     * @brief Handles a buffer list received on the sink pad. Takes ownership of the list.
+     * @brief Handles a buffer received on the sink pad. Takes ownership of buffer.
      *
-     * @param[in] bufferList : The received buffer list.
+     * The buffer is accumulated and the batch is decrypted when it reaches kMaxBatchSize buffers
+     * or when the buffer is marked with kBatchEndBufferFlag.
+     *
+     * @param[in] buffer : Received buffer.
      *
      * @retval the gst flow return status.
      */
-    GstFlowReturn chainList(GstBufferList *bufferList);
+    GstFlowReturn chain(GstBuffer *buffer);
 
     /**
      * @brief Handles an event received on the sink pad. Takes ownership of the event.
@@ -81,24 +84,35 @@ public:
     gboolean sinkEvent(GstPad *pad, GstObject *parent, GstEvent *event);
 
     /**
-     * @brief Decrypts the gst buffers.
+     * @brief Decrypts the accumulated gst buffers.
      *
-     * @param[in] bufferVec : The gst buffers to decrypt.
+     * Consecutive encrypted buffers with the same decryption parameters are decrypted together as a group.
+     * A failure only affects the buffers of the failed group, clear buffers and other groups are kept.
+     *
      * @param[in] caps      : The gst caps of the buffers.
      *
-     * @retval the gst flow return status.
+     * @retval for each accumulated buffer, true if it failed to decrypt and has to be dropped.
      */
-    virtual GstFlowReturn decryptMulti(const std::vector<GstBuffer *> &bufferVec, GstCaps *caps);
+    virtual std::vector<bool> decryptMulti(GstCaps *caps);
 
 private:
     /**
-     * @brief Decrypts the batch of buffers and pushes them to the source pad. Takes ownership of the buffers.
-     *
-     * @param[in] buffers : The buffers to decrypt, at most kMaxBatchSize.
+     * @brief Decrypts the accumulated buffers and pushes them to the source pad in the received order.
+     *        Buffers that failed to decrypt are dropped.
      *
      * @retval the gst flow return status.
      */
-    GstFlowReturn processBuffers(const std::vector<GstBuffer *> &buffers);
+    GstFlowReturn processBuffers();
+
+    /**
+     * @brief Releases the accumulated buffers without pushing them.
+     */
+    void dropBuffers();
+
+    /**
+     * @brief Container for GstBuffer accumulation.
+     */
+    std::vector<GstBuffer *> m_buffers;
 
     /**
      * @brief The source pad of the decryptor element.

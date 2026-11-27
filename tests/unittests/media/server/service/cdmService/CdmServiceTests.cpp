@@ -944,3 +944,23 @@ TEST_F(CdmServiceTests, shouldFailToGetMetricSystemDataWhenMediaKeysFails)
     getMetricSystemDataShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus::INVALID_STATE);
     destroyMediaKeysShouldSucceed();
 }
+
+TEST_F(CdmServiceTests, shouldReturnBatchDecryptionSupported)
+{
+    ocdmFactoryWillReturnOcdm();
+    ocdmWillReturnBatchDecryptionSupported(true);
+    isBatchDecryptionSupportedShouldReturn(true);
+}
+
+TEST_F(CdmServiceTests, shouldReturnBatchDecryptionNotSupported)
+{
+    ocdmFactoryWillReturnOcdm();
+    ocdmWillReturnBatchDecryptionSupported(false);
+    isBatchDecryptionSupportedShouldReturn(false);
+}
+
+TEST_F(CdmServiceTests, shouldReturnBatchDecryptionNotSupportedWhenNoOcdm)
+{
+    ocdmFactoryWillReturnNullptr();
+    isBatchDecryptionSupportedShouldReturn(false);
+}

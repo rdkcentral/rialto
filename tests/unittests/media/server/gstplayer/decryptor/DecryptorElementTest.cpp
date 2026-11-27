@@ -32,6 +32,7 @@ using namespace firebolt::rialto::server;
 using namespace firebolt::rialto::wrappers;
 
 using ::testing::_;
+using ::testing::Invoke;
 using ::testing::Return;
 using ::testing::StrictMock;
 
@@ -132,20 +133,19 @@ TEST_F(RialtoServerDecryptorElementTest, ShouldFailToCreateBatchDecryptorElement
 }
 
 /**
- * Test that a buffer list received on the sink pad is handled by the batch decryptor.
+ * Test that a buffer received on the sink pad is handled by the batch decryptor.
  */
-TEST_F(RialtoServerDecryptorElementTest, ShouldHandleBufferListOnSinkPad)
+TEST_F(RialtoServerDecryptorElementTest, ShouldHandleBufferOnSinkPad)
 {
     createElement(kBatchDecryption);
     GstPad *sinkPad = gst_element_get_static_pad(m_element, "sink");
     ASSERT_NE(sinkPad, nullptr);
 
-    int dummyMemory{0};
-    GstBufferList *bufferList{reinterpret_cast<GstBufferList *>(&dummyMemory)};
-    EXPECT_CALL(*m_gstWrapperMock, gstBufferListLength(bufferList)).WillOnce(Return(0));
-    EXPECT_CALL(*m_gstWrapperMock, gstBufferListUnref(bufferList));
+    // The buffer is not marked as batch end, so it is kept until the element is destroyed
+    GstBuffer *buffer = gst_buffer_new();
+    EXPECT_CALL(*m_gstWrapperMock, gstBufferUnref(buffer)).WillOnce(Invoke([](GstBuffer *buf) { gst_buffer_unref(buf); }));
 
-    EXPECT_EQ(GST_FLOW_OK, GST_PAD_CHAINLISTFUNC(sinkPad)(sinkPad, GST_OBJECT(m_element), bufferList));
+    EXPECT_EQ(GST_FLOW_OK, GST_PAD_CHAINFUNC(sinkPad)(sinkPad, GST_OBJECT(m_element), buffer));
     gst_object_unref(sinkPad);
 }
 

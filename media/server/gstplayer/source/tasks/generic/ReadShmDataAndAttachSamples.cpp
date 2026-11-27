@@ -25,6 +25,7 @@
 #include "IMediaPipeline.h"
 #include "RialtoServerLogging.h"
 #include "TypeConverters.h"
+#include <map>
 
 namespace
 {
@@ -51,6 +52,11 @@ void ReadShmDataAndAttachSamples::execute() const
     RIALTO_SERVER_LOG_DEBUG("Executing ReadShmDataAndAttachSamples");
     // Read media segments from shared memory
     IMediaPipeline::MediaSegmentVector mediaSegments = m_dataReader->readData();
+    std::map<firebolt::rialto::MediaSourceType, const IMediaPipeline::MediaSegment *> lastSegments;
+    for (const auto &mediaSegment : mediaSegments)
+    {
+        lastSegments[mediaSegment->getType()] = mediaSegment.get();
+    }
 
     for (const auto &mediaSegment : mediaSegments)
     {
@@ -99,9 +105,14 @@ void ReadShmDataAndAttachSamples::execute() const
             }
         }
 
+        const bool isAudioOrVideo{mediaSegment->getType() == firebolt::rialto::MediaSourceType::AUDIO ||
+                                  mediaSegment->getType() == firebolt::rialto::MediaSourceType::VIDEO};
+        if (isAudioOrVideo && lastSegments[mediaSegment->getType()] == mediaSegment.get())
+        {
+            m_player.markBatchEnd(mediaSegment->getType(), gstBuffer);
+        }
         attachData(mediaSegment->getType(), gstBuffer);
     }
-    attachData();
 
     // All segments in vector have the same type
     if (!mediaSegments.empty())
@@ -132,33 +143,12 @@ void ReadShmDataAndAttachSamples::attachData(const firebolt::rialto::MediaSource
     if (elem != m_context.streamInfo.end())
     {
         elem->second.buffers.push_back(buffer);
-        if (!m_context.batchDecryption)
-        {
-            m_player.attachData(mediaType);
-        }
+        m_player.attachData(mediaType);
     }
     else
     {
         RIALTO_SERVER_LOG_WARN("Could not find stream info for %s", common::convertMediaSourceType(mediaType));
         m_gstWrapper->gstBufferUnref(buffer);
-    }
-}
-
-void ReadShmDataAndAttachSamples::attachData() const
-{
-    if (m_context.batchDecryption)
-    {
-        using firebolt::rialto::MediaSourceType;
-        std::vector<MediaSourceType> mediaTypes{MediaSourceType::VIDEO, MediaSourceType::AUDIO,
-                                                MediaSourceType::SUBTITLE};
-        for (const auto &mediaType : mediaTypes)
-        {
-            auto elem = m_context.streamInfo.find(mediaType);
-            if (elem != m_context.streamInfo.end() && !elem->second.buffers.empty())
-            {
-                m_player.attachData(mediaType);
-            }
-        }
     }
 }
 

@@ -89,6 +89,15 @@ AttachSamples::~AttachSamples()
 void AttachSamples::execute() const
 {
     RIALTO_SERVER_LOG_DEBUG("Executing AttachSamples");
+    if (!m_audioData.empty())
+    {
+        m_player.markBatchEnd(firebolt::rialto::MediaSourceType::AUDIO, m_audioData.back().buffer);
+    }
+    if (!m_videoData.empty())
+    {
+        m_player.markBatchEnd(firebolt::rialto::MediaSourceType::VIDEO, m_videoData.back().buffer);
+    }
+
     for (AudioData audioData : m_audioData)
     {
         m_player.updateAudioCaps(audioData.rate, audioData.channels, audioData.codecData);
@@ -106,7 +115,6 @@ void AttachSamples::execute() const
     {
         attachData(firebolt::rialto::MediaSourceType::SUBTITLE, buffer);
     }
-    attachData();
 
     if (!m_audioData.empty())
     {
@@ -128,10 +136,7 @@ void AttachSamples::attachData(const firebolt::rialto::MediaSourceType mediaType
     if (elem != m_context.streamInfo.end())
     {
         elem->second.buffers.push_back(buffer);
-        if (!m_context.batchDecryption)
-        {
-            m_player.attachData(mediaType);
-        }
+        m_player.attachData(mediaType);
     }
     else
     {
@@ -140,21 +145,4 @@ void AttachSamples::attachData(const firebolt::rialto::MediaSourceType mediaType
     }
 }
 
-void AttachSamples::attachData() const
-{
-    if (m_context.batchDecryption)
-    {
-        using firebolt::rialto::MediaSourceType;
-        std::vector<MediaSourceType> mediaTypes{MediaSourceType::VIDEO, MediaSourceType::AUDIO,
-                                                MediaSourceType::SUBTITLE};
-        for (const auto &mediaType : mediaTypes)
-        {
-            auto elem = m_context.streamInfo.find(mediaType);
-            if (elem != m_context.streamInfo.end() && !elem->second.buffers.empty())
-            {
-                m_player.attachData(mediaType);
-            }
-        }
-    }
-}
 } // namespace firebolt::rialto::server::tasks::generic

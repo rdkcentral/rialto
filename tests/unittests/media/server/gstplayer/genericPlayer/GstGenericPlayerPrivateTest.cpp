@@ -18,6 +18,7 @@
  * limitations under the License.
  */
 
+#include "GstBatchDecryptionFlags.h"
 #include "GstExpect.h"
 #include "GstGenericPlayerTestCommon.h"
 #include "Matchers.h"
@@ -33,6 +34,7 @@ using testing::Invoke;
 using testing::Return;
 using testing::StrEq;
 
+using ::firebolt::rialto::server::kBatchEndBufferFlag;
 using ::firebolt::rialto::server::testcommon::expectPropertyDoesntExist;
 using ::firebolt::rialto::server::testcommon::expectSetProperty;
 
@@ -1504,14 +1506,12 @@ TEST_F(GstGenericPlayerPrivateTest, shouldAttachVideoData)
     m_sut->attachData(firebolt::rialto::MediaSourceType::VIDEO);
 }
 
-TEST_F(GstGenericPlayerPrivateTest, shouldAttachVideoDataAsBufferListWhenBatchDecryptionIsEnabled)
+TEST_F(GstGenericPlayerPrivateTest, shouldAttachVideoDataBufferByBufferWhenBatchDecryptionIsEnabled)
 {
     GstBuffer buffer1{};
     GstBuffer buffer2{};
     GstAppSrc audioSrc{};
     GstAppSrc videoSrc{};
-    int dummyMemory{0};
-    GstBufferList *bufferList{reinterpret_cast<GstBufferList *>(&dummyMemory)};
     modifyContext(
         [&](GenericPlayerContext &context)
         {
@@ -1524,40 +1524,53 @@ TEST_F(GstGenericPlayerPrivateTest, shouldAttachVideoDataAsBufferListWhenBatchDe
         });
     {
         testing::InSequence s;
-        EXPECT_CALL(*m_gstWrapperMock, gstBufferListNewSized(2)).WillOnce(Return(bufferList));
-        EXPECT_CALL(*m_gstWrapperMock, gstBufferListInsert(bufferList, -1, &buffer1));
-        EXPECT_CALL(*m_gstWrapperMock, gstBufferListInsert(bufferList, -1, &buffer2));
-        EXPECT_CALL(*m_gstWrapperMock, gstAppSrcPushBufferList(&videoSrc, bufferList));
+        EXPECT_CALL(*m_gstWrapperMock, gstAppSrcPushBuffer(GST_APP_SRC(&videoSrc), &buffer1));
+        EXPECT_CALL(*m_gstWrapperMock, gstAppSrcPushBuffer(GST_APP_SRC(&videoSrc), &buffer2));
     }
     m_sut->attachData(firebolt::rialto::MediaSourceType::VIDEO);
 }
 
-TEST_F(GstGenericPlayerPrivateTest, shouldAttachAudioDataAsBufferListWhenBatchDecryptionIsEnabled)
+TEST_F(GstGenericPlayerPrivateTest, shouldMarkBatchEnd)
 {
     GstBuffer buffer{};
-    GstAppSrc audioSrc{};
-    GstAppSrc videoSrc{};
-    int dummyMemory{0};
-    GstBufferList *bufferList{reinterpret_cast<GstBufferList *>(&dummyMemory)};
     modifyContext(
         [&](GenericPlayerContext &context)
         {
             context.batchDecryption = true;
-            context.streamInfo[firebolt::rialto::MediaSourceType::AUDIO].buffers.emplace_back(&buffer);
-            context.streamInfo[firebolt::rialto::MediaSourceType::AUDIO].isDataNeeded = true;
-            context.streamInfo[firebolt::rialto::MediaSourceType::AUDIO].appSrc = GST_ELEMENT(&audioSrc);
-            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].appSrc = GST_ELEMENT(&videoSrc);
+            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].hasDrm = true;
         });
-    EXPECT_CALL(*m_gstWrapperMock, gstBufferListNewSized(1)).WillOnce(Return(bufferList));
-    EXPECT_CALL(*m_gstWrapperMock, gstBufferListInsert(bufferList, -1, &buffer));
-    EXPECT_CALL(*m_gstWrapperMock, gstAppSrcPushBufferList(&audioSrc, bufferList));
-    m_sut->attachData(firebolt::rialto::MediaSourceType::AUDIO);
+    m_sut->markBatchEnd(firebolt::rialto::MediaSourceType::VIDEO, &buffer);
+    EXPECT_TRUE(GST_BUFFER_FLAG_IS_SET(&buffer, kBatchEndBufferFlag));
 }
 
-TEST_F(GstGenericPlayerPrivateTest, shouldNotAttachBufferListWhenBuffersAreEmpty)
+TEST_F(GstGenericPlayerPrivateTest, shouldNotMarkBatchEndWhenBatchDecryptionIsDisabled)
 {
+    GstBuffer buffer{};
+    modifyContext([&](GenericPlayerContext &context)
+                  { context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].hasDrm = true; });
+    m_sut->markBatchEnd(firebolt::rialto::MediaSourceType::VIDEO, &buffer);
+    EXPECT_FALSE(GST_BUFFER_FLAG_IS_SET(&buffer, kBatchEndBufferFlag));
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotMarkBatchEndWhenSourceHasNoDrm)
+{
+    GstBuffer buffer{};
+    modifyContext(
+        [&](GenericPlayerContext &context)
+        {
+            context.batchDecryption = true;
+            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].hasDrm = false;
+        });
+    m_sut->markBatchEnd(firebolt::rialto::MediaSourceType::VIDEO, &buffer);
+    EXPECT_FALSE(GST_BUFFER_FLAG_IS_SET(&buffer, kBatchEndBufferFlag));
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotMarkBatchEndWhenSourceIsNotPresent)
+{
+    GstBuffer buffer{};
     modifyContext([&](GenericPlayerContext &context) { context.batchDecryption = true; });
-    m_sut->attachData(firebolt::rialto::MediaSourceType::VIDEO);
+    m_sut->markBatchEnd(firebolt::rialto::MediaSourceType::VIDEO, &buffer);
+    EXPECT_FALSE(GST_BUFFER_FLAG_IS_SET(&buffer, kBatchEndBufferFlag));
 }
 
 TEST_F(GstGenericPlayerPrivateTest, shouldAttachVideoSample)
@@ -2000,46 +2013,6 @@ TEST_F(GstGenericPlayerPrivateTest, shouldNotUpdateVideoCapsNoChange)
     m_sut->updateVideoCaps(kWidth, kHeight, kFrameRate, kCodecDataWithBuffer);
 }
 
-TEST_F(GstGenericPlayerPrivateTest, shouldPushPendingVideoBuffersBeforeCapsChangeWhenBatchDecryptionIsEnabled)
-{
-    GstAppSrc audioSrc{};
-    GstAppSrc videoSrc{};
-    GstCaps dummyCaps1;
-    GstCaps dummyCaps2;
-    GstBuffer buffer{};
-    int dummyMemory{0};
-    GstBufferList *bufferList{reinterpret_cast<GstBufferList *>(&dummyMemory)};
-    modifyContext(
-        [&](GenericPlayerContext &context)
-        {
-            context.batchDecryption = true;
-            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].buffers.emplace_back(&buffer);
-            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].isDataNeeded = true;
-            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].appSrc = GST_ELEMENT(&videoSrc);
-            context.streamInfo[firebolt::rialto::MediaSourceType::AUDIO].appSrc = GST_ELEMENT(&audioSrc);
-        });
-
-    EXPECT_CALL(*m_gstWrapperMock, gstAppSrcGetCaps(GST_APP_SRC(&videoSrc))).WillOnce(Return(&dummyCaps1));
-    EXPECT_CALL(*m_gstWrapperMock, gstCapsCopy(&dummyCaps1)).WillOnce(Return(&dummyCaps2));
-    EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleIntStub(&dummyCaps2, StrEq("width"), G_TYPE_INT, kWidth));
-    EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleIntStub(&dummyCaps2, StrEq("height"), G_TYPE_INT, kHeight));
-    EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleFractionStub(&dummyCaps2, StrEq("framerate"), GST_TYPE_FRACTION,
-                                                                kFrameRate.numerator, kFrameRate.denominator));
-    EXPECT_CALL(*m_gstWrapperMock, gstCapsIsEqual(&dummyCaps1, &dummyCaps2)).WillOnce(Return(false));
-    {
-        // Buffers received before the caps change must be pushed with the old caps
-        testing::InSequence s;
-        EXPECT_CALL(*m_gstWrapperMock, gstBufferListNewSized(1)).WillOnce(Return(bufferList));
-        EXPECT_CALL(*m_gstWrapperMock, gstBufferListInsert(bufferList, -1, &buffer));
-        EXPECT_CALL(*m_gstWrapperMock, gstAppSrcPushBufferList(&videoSrc, bufferList));
-        EXPECT_CALL(*m_gstWrapperMock, gstAppSrcSetCaps(GST_APP_SRC(&videoSrc), &dummyCaps2));
-    }
-    EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&dummyCaps1));
-    EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&dummyCaps2));
-
-    m_sut->updateVideoCaps(kWidth, kHeight, kFrameRate, kEmptyCodecData);
-}
-
 TEST_F(GstGenericPlayerPrivateTest, shouldNotPushPendingVideoBuffersWhenCapsDoNotChangeAndBatchDecryptionIsEnabled)
 {
     GstAppSrc audioSrc{};
@@ -2096,43 +2069,6 @@ TEST_F(GstGenericPlayerPrivateTest, shouldUpdateVideoCapsWithoutPendingBuffersWh
     EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&dummyCaps2));
 
     m_sut->updateVideoCaps(kWidth, kHeight, kFrameRate, kEmptyCodecData);
-}
-
-TEST_F(GstGenericPlayerPrivateTest, shouldPushPendingAudioBuffersBeforeCapsChangeWhenBatchDecryptionIsEnabled)
-{
-    GstAppSrc audioSrc{};
-    GstAppSrc videoSrc{};
-    GstCaps dummyCaps1;
-    GstCaps dummyCaps2;
-    GstBuffer buffer{};
-    int dummyMemory{0};
-    GstBufferList *bufferList{reinterpret_cast<GstBufferList *>(&dummyMemory)};
-    modifyContext(
-        [&](GenericPlayerContext &context)
-        {
-            context.batchDecryption = true;
-            context.streamInfo[firebolt::rialto::MediaSourceType::AUDIO].buffers.emplace_back(&buffer);
-            context.streamInfo[firebolt::rialto::MediaSourceType::AUDIO].isDataNeeded = true;
-            context.streamInfo[firebolt::rialto::MediaSourceType::AUDIO].appSrc = GST_ELEMENT(&audioSrc);
-            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].appSrc = GST_ELEMENT(&videoSrc);
-        });
-
-    EXPECT_CALL(*m_gstWrapperMock, gstAppSrcGetCaps(GST_APP_SRC(&audioSrc))).WillOnce(Return(&dummyCaps1));
-    EXPECT_CALL(*m_gstWrapperMock, gstCapsCopy(&dummyCaps1)).WillOnce(Return(&dummyCaps2));
-    EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleIntStub(&dummyCaps2, StrEq("rate"), G_TYPE_INT, kSampleRate));
-    EXPECT_CALL(*m_gstWrapperMock, gstCapsIsEqual(&dummyCaps1, &dummyCaps2)).WillOnce(Return(false));
-    {
-        // Buffers received before the caps change must be pushed with the old caps
-        testing::InSequence s;
-        EXPECT_CALL(*m_gstWrapperMock, gstBufferListNewSized(1)).WillOnce(Return(bufferList));
-        EXPECT_CALL(*m_gstWrapperMock, gstBufferListInsert(bufferList, -1, &buffer));
-        EXPECT_CALL(*m_gstWrapperMock, gstAppSrcPushBufferList(&audioSrc, bufferList));
-        EXPECT_CALL(*m_gstWrapperMock, gstAppSrcSetCaps(GST_APP_SRC(&audioSrc), &dummyCaps2));
-    }
-    EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&dummyCaps1));
-    EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&dummyCaps2));
-
-    m_sut->updateAudioCaps(kSampleRate, kInvalidNumberOfChannels, kEmptyCodecData);
 }
 
 TEST_F(GstGenericPlayerPrivateTest, shouldNotUpdateAudioVideoCapsWhenNoSrc)

@@ -485,8 +485,8 @@ public:
     /**
      * @brief Enables/disables batch decryption
      *
-     * Selects the decryptor element created for encrypted sources. Takes effect for
-     * sources set up after this call.
+     * Selects the decryptor element created for encrypted sources. Ignored once
+     * the source setup has finished.
      *
      * @param[in] batchDecryption      : true if batch decryption enabled.
      */

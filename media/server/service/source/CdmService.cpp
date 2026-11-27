@@ -31,9 +31,11 @@
 namespace firebolt::rialto::server::service
 {
 CdmService::CdmService(std::shared_ptr<IMediaKeysServerInternalFactory> &&mediaKeysFactory,
-                       std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory)
+                       std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory,
+                       std::shared_ptr<firebolt::rialto::wrappers::IOcdmFactory> &&ocdmFactory)
     : m_mediaKeysFactory{std::move(mediaKeysFactory)},
-      m_mediaKeysCapabilitiesFactory{std::move(mediaKeysCapabilitiesFactory)}, m_isActive{false}
+      m_mediaKeysCapabilitiesFactory{std::move(mediaKeysCapabilitiesFactory)}, m_ocdmFactory{std::move(ocdmFactory)},
+      m_isActive{false}
 {
     RIALTO_SERVER_LOG_DEBUG("CdmService is constructed");
 }
@@ -564,6 +566,19 @@ bool CdmService::isExtendedInterfaceUsed(int32_t keySessionId)
         return false;
     }
     return mediaKeysHandleIter->second.isExtendedInterfaceUsed;
+}
+
+bool CdmService::isBatchDecryptionSupported()
+{
+    RIALTO_SERVER_LOG_DEBUG("CdmService requested to check if batch decryption is supported");
+
+    std::shared_ptr<firebolt::rialto::wrappers::IOcdm> ocdm{m_ocdmFactory ? m_ocdmFactory->getOcdm() : nullptr};
+    if (!ocdm)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to get the ocdm instance");
+        return false;
+    }
+    return ocdm->isBatchDecryptionSupported();
 }
 
 MediaKeyErrorStatus CdmService::selectKeyId(int32_t keySessionId, const std::vector<uint8_t> &keyId)

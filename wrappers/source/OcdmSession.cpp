@@ -105,13 +105,6 @@ firebolt::rialto::KeyStatus convertKeyStatus(const KeyStatus &ocdmKeyStatus)
     }
     }
 }
-
-void *getOcdmLibraryHandle()
-{
-    // Keep the library handle for the lifetime of the process so the optional symbols remain valid.
-    static void *handle = dlopen("libocdm.so", RTLD_LAZY | RTLD_LOCAL);
-    return handle;
-}
 } // namespace
 
 namespace firebolt::rialto::wrappers

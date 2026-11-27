@@ -19,6 +19,7 @@
  */
 
 #include "GstBatchDecryptorPrivate.h"
+#include "GstBatchDecryptionFlags.h"
 
 GST_DEBUG_CATEGORY_EXTERN(gst_rialto_batch_decryptor_debug_category);
 #define GST_CAT_DEFAULT gst_rialto_batch_decryptor_debug_category
@@ -29,7 +30,19 @@ struct DecryptGroup
 {
     int32_t keySessionId{-1};
     std::vector<uint8_t> keyId;
+    firebolt::rialto::CipherMode cipherMode{firebolt::rialto::CipherMode::UNKNOWN};
+    bool encryptionPatternSet{false};
+    uint32_t crypt{0};
+    uint32_t skip{0};
     std::vector<GstBuffer *> buffers;
+    std::vector<size_t> bufferIndexes;
+
+    bool matches(const GstRialtoProtectionData &protectionData, const std::vector<uint8_t> &otherKeyId) const
+    {
+        return keySessionId == protectionData.keySessionId && keyId == otherKeyId &&
+               cipherMode == protectionData.cipherMode && encryptionPatternSet == protectionData.encryptionPatternSet &&
+               crypt == protectionData.crypt && skip == protectionData.skip;
+    }
 };
 } // namespace
 
@@ -40,10 +53,12 @@ GstRialtoBatchDecryptorPrivate::GstRialtoBatchDecryptorPrivate(
     const std::shared_ptr<firebolt::rialto::wrappers::IGlibWrapperFactory> &glibWrapperFactory)
     : GstRialtoDecryptorPrivate(parentElement, gstWrapperFactory, glibWrapperFactory)
 {
+    m_buffers.reserve(kMaxBatchSize);
 }
 
 GstRialtoBatchDecryptorPrivate::~GstRialtoBatchDecryptorPrivate()
 {
+    dropBuffers();
     if (m_sinkCaps)
     {
         m_gstWrapper->gstCapsUnref(m_sinkCaps);
@@ -55,42 +70,44 @@ void GstRialtoBatchDecryptorPrivate::setSrcPad(GstPad *srcPad)
     m_srcPad = srcPad;
 }
 
-GstFlowReturn GstRialtoBatchDecryptorPrivate::chainList(GstBufferList *bufferList)
+GstFlowReturn GstRialtoBatchDecryptorPrivate::chain(GstBuffer *buffer)
 {
-    const guint length = m_gstWrapper->gstBufferListLength(bufferList);
-    std::vector<GstBuffer *> buffers;
     GstFlowReturn ret = GST_FLOW_OK;
 
-    GST_TRACE_OBJECT(m_decryptorElement, "Received buffer list, length %u", length);
-
-    buffers.reserve(length);
-    for (guint i = 0; i < length; ++i)
+    const bool isBatchEnd{GST_BUFFER_FLAG_IS_SET(buffer, kBatchEndBufferFlag)};
+    if (isBatchEnd)
     {
-        buffers.push_back(m_gstWrapper->gstBufferRef(m_gstWrapper->gstBufferListGet(bufferList, i)));
+        // The flag is only meaningful for this element, don't pass it downstream
+        GST_BUFFER_FLAG_UNSET(buffer, kBatchEndBufferFlag);
     }
-    // Release the list's references, so the buffers become writable
-    m_gstWrapper->gstBufferListUnref(bufferList);
 
-    size_t first = 0;
-    while ((first < buffers.size()) && (ret == GST_FLOW_OK))
+    m_buffers.push_back(buffer);
+    if (isBatchEnd || m_buffers.size() >= kMaxBatchSize)
     {
-        const size_t count = std::min(kMaxBatchSize, buffers.size() - first);
-        std::vector<GstBuffer *> toProcess(buffers.begin() + first, buffers.begin() + first + count);
-        ret = processBuffers(toProcess);
-        first += count;
-    }
-    // Unref buffers not handled due to error
-    for (size_t i = first; i < buffers.size(); ++i)
-    {
-        m_gstWrapper->gstBufferUnref(buffers[i]);
+        ret = processBuffers();
     }
     return ret;
 }
 
 gboolean GstRialtoBatchDecryptorPrivate::sinkEvent(GstPad *pad, GstObject *parent, GstEvent *event)
 {
-    gboolean ret = true;
     GST_TRACE_OBJECT(m_decryptorElement, "Received event: %" GST_PTR_FORMAT, event);
+
+    if (GST_EVENT_TYPE(event) == GST_EVENT_FLUSH_STOP)
+    {
+        // Buffers received before the flush must not be pushed after it
+        dropBuffers();
+    }
+    else if (GST_EVENT_IS_SERIALIZED(event))
+    {
+        // Keep the order of buffers and serialized events (caps, segment, eos...)
+        const GstFlowReturn flowRet = processBuffers();
+        if (flowRet != GST_FLOW_OK)
+        {
+            GST_WARNING_OBJECT(m_decryptorElement, "Failed to push buffers before %s event: %s",
+                               GST_EVENT_TYPE_NAME(event), gst_flow_get_name(flowRet));
+        }
+    }
 
     if (GST_EVENT_TYPE(event) == GST_EVENT_CAPS)
     {
@@ -99,48 +116,56 @@ gboolean GstRialtoBatchDecryptorPrivate::sinkEvent(GstPad *pad, GstObject *paren
         // Keep encrypted caps for decryptMulti, as GstRialtoDecryptor does
         m_gstWrapper->gstCapsReplace(&m_sinkCaps, caps);
 
-        ret = m_gstWrapper->gstPadSetCaps(m_srcPad, caps);
+        const gboolean ret = m_gstWrapper->gstPadSetCaps(m_srcPad, caps);
         m_gstWrapper->gstEventUnref(event);
+        return ret;
     }
-    else
-    {
-        ret = m_gstWrapper->gstPadEventDefault(pad, parent, event);
-    }
-    return ret;
+    return m_gstWrapper->gstPadEventDefault(pad, parent, event);
 }
 
-GstFlowReturn GstRialtoBatchDecryptorPrivate::processBuffers(const std::vector<GstBuffer *> &buffers)
-{
-    GstFlowReturn ret = decryptMulti(buffers, m_sinkCaps);
-
-    size_t pushed = 0;
-    if (ret == GST_FLOW_OK)
-    {
-        while ((pushed < buffers.size()) && (ret == GST_FLOW_OK))
-        {
-            ret = m_gstWrapper->gstPadPush(m_srcPad, buffers[pushed++]);
-        }
-    }
-    else if (ret == GST_BASE_TRANSFORM_FLOW_DROPPED)
-    {
-        ret = GST_FLOW_OK;
-    }
-
-    for (size_t i = pushed; i < buffers.size(); ++i)
-    {
-        m_gstWrapper->gstBufferUnref(buffers[i]);
-    }
-    return ret;
-}
-
-GstFlowReturn GstRialtoBatchDecryptorPrivate::decryptMulti(const std::vector<GstBuffer *> &bufferVec, GstCaps *caps)
+GstFlowReturn GstRialtoBatchDecryptorPrivate::processBuffers()
 {
     GstFlowReturn ret = GST_FLOW_OK;
-    bool outputRestricted{false};
+
+    if (!m_buffers.empty())
+    {
+        const std::vector<bool> dropped = decryptMulti(m_sinkCaps);
+        for (size_t i = 0; i < m_buffers.size(); ++i)
+        {
+            const bool isDropped{i < dropped.size() && dropped[i]};
+            if (ret == GST_FLOW_OK && !isDropped)
+            {
+                ret = m_gstWrapper->gstPadPush(m_srcPad, m_buffers[i]);
+            }
+            else
+            {
+                // Dropped by decryption or not pushed after a push failure
+                m_gstWrapper->gstBufferUnref(m_buffers[i]);
+            }
+        }
+        m_buffers.clear();
+    }
+    return ret;
+}
+
+void GstRialtoBatchDecryptorPrivate::dropBuffers()
+{
+    for (GstBuffer *buffer : m_buffers)
+    {
+        m_gstWrapper->gstBufferUnref(buffer);
+    }
+    m_buffers.clear();
+}
+
+std::vector<bool> GstRialtoBatchDecryptorPrivate::decryptMulti(GstCaps *caps)
+{
+    std::vector<bool> dropped(m_buffers.size(), false);
+    bool decryptionFailed{false};
     std::vector<DecryptGroup> decryptElements;
 
-    for (GstBuffer *buffer : bufferVec)
+    for (size_t i = 0; i < m_buffers.size(); ++i)
     {
+        GstBuffer *buffer = m_buffers[i];
         GstRialtoProtectionData *protectionData = m_metadataWrapper->getProtectionMetadataData(buffer);
         if (!protectionData)
         {
@@ -154,8 +179,9 @@ GstFlowReturn GstRialtoBatchDecryptorPrivate::decryptMulti(const std::vector<Gst
         if (meta == nullptr)
         {
             GST_ERROR_OBJECT(m_decryptorElement, "Failed to add protection meta to the buffer");
-            ret = GST_BASE_TRANSFORM_FLOW_DROPPED;
-            break;
+            dropped[i] = true;
+            decryptionFailed = true;
+            continue;
         }
         GstMapInfo keyMap;
         std::vector<uint8_t> keyId;
@@ -172,74 +198,84 @@ GstFlowReturn GstRialtoBatchDecryptorPrivate::decryptMulti(const std::vector<Gst
             }
         }
 
-        if (decryptElements.empty())
+        if (!decryptElements.empty() && decryptElements.back().matches(*protectionData, keyId))
         {
-            decryptElements.push_back({protectionData->keySessionId, std::move(keyId), {buffer}});
+            decryptElements.back().buffers.push_back(buffer);
+            decryptElements.back().bufferIndexes.push_back(i);
         }
         else
         {
-            DecryptGroup &lastElement = decryptElements.back();
-            if (lastElement.keySessionId == protectionData->keySessionId && lastElement.keyId == keyId)
+            decryptElements.push_back({protectionData->keySessionId,
+                                       std::move(keyId),
+                                       protectionData->cipherMode,
+                                       protectionData->encryptionPatternSet,
+                                       protectionData->crypt,
+                                       protectionData->skip,
+                                       {buffer},
+                                       {i}});
+        }
+    }
+
+    // Groups are handled in order, so that the HDCP failure is reported in the same way as by GstRialtoDecryptor
+    for (DecryptGroup &decryptElement : decryptElements)
+    {
+        bool isDecrypted{false};
+        if (!m_decryptionService)
+        {
+            GST_ERROR_OBJECT(m_decryptorElement, "No decryption service object");
+            decryptionFailed = true;
+        }
+        else
+        {
+            if (!decryptElement.keyId.empty() && m_decryptionService->isExtendedInterfaceUsed(decryptElement.keySessionId))
             {
-                lastElement.buffers.push_back(buffer);
+                m_decryptionService->selectKeyId(decryptElement.keySessionId, decryptElement.keyId);
+            }
+            firebolt::rialto::MediaKeyErrorStatus status =
+                m_decryptionService->decryptMulti(decryptElement.keySessionId, decryptElement.buffers, caps);
+            if (firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED == status)
+            {
+                // Reported with the next successfully decrypted frames
+                m_hdcpOutputRestricted = true;
+            }
+            else if (firebolt::rialto::MediaKeyErrorStatus::OK != status)
+            {
+                GST_ERROR_OBJECT(m_decryptorElement, "Failed to decrypt %zu buffers of key session %d",
+                                 decryptElement.buffers.size(), decryptElement.keySessionId);
+                m_hdcpOutputRestricted = false;
+                decryptionFailed = true;
             }
             else
             {
-                decryptElements.push_back({protectionData->keySessionId, std::move(keyId), {buffer}});
+                GST_TRACE_OBJECT(m_decryptorElement, "Decryption successful");
+                isDecrypted = true;
+                if (m_hdcpOutputRestricted)
+                {
+                    postHdcpFailure();
+                    m_hdcpOutputRestricted = false;
+                }
             }
         }
-    }
 
-    if (!decryptElements.empty() && (ret == GST_FLOW_OK))
-    {
-        if (m_decryptionService)
+        if (!isDecrypted)
         {
-            for (DecryptGroup &decryptElement : decryptElements)
+            // Only the buffers of the failed group are dropped
+            for (size_t index : decryptElement.bufferIndexes)
             {
-                if (!decryptElement.keyId.empty() &&
-                    m_decryptionService->isExtendedInterfaceUsed(decryptElement.keySessionId))
-                {
-                    m_decryptionService->selectKeyId(decryptElement.keySessionId, decryptElement.keyId);
-                }
-                firebolt::rialto::MediaKeyErrorStatus status =
-                    m_decryptionService->decryptMulti(decryptElement.keySessionId, decryptElement.buffers, caps);
-                if (firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED == status)
-                {
-                    outputRestricted = true;
-                    ret = GST_BASE_TRANSFORM_FLOW_DROPPED;
-                    break;
-                }
-                else if (firebolt::rialto::MediaKeyErrorStatus::OK != status)
-                {
-                    GST_ERROR_OBJECT(m_decryptorElement, "Failed to decrypt the buffers");
-                    ret = GST_BASE_TRANSFORM_FLOW_DROPPED;
-                    break;
-                }
+                dropped[index] = true;
             }
-        }
-        else
-        {
-            GST_ERROR_OBJECT(m_decryptorElement, "No decryption service object");
-            ret = GST_BASE_TRANSFORM_FLOW_DROPPED;
         }
     }
 
-    for (GstBuffer *buffer : bufferVec)
+    for (GstBuffer *buffer : m_buffers)
     {
         m_metadataWrapper->removeProtectionMetadata(buffer);
     }
 
-    if (ret != GST_FLOW_OK)
+    if (decryptionFailed)
     {
-        if (outputRestricted)
-        {
-            postHdcpFailure();
-        }
-        else
-        {
-            postDecryptWarning("Failed to decrypt buffers, dropping frames and continuing");
-        }
+        postDecryptWarning("Failed to decrypt buffers, dropping frames and continuing");
     }
-    return ret;
+    return dropped;
 }
 }; // namespace firebolt::rialto::server

@@ -38,6 +38,13 @@ void SetBatchDecryption::execute() const
 {
     RIALTO_SERVER_LOG_DEBUG("Executing SetBatchDecryption, batch decryption: %s", m_batchDecryption ? "true" : "false");
 
-    m_context.batchDecryption = m_batchDecryption;
+    if (!m_context.setupSourceFinished)
+    {
+        m_context.batchDecryption = m_batchDecryption;
+    }
+    else
+    {
+        RIALTO_SERVER_LOG_DEBUG("SetBatchDecryption ignored - source setup already finished");
+    }
 }
 } // namespace firebolt::rialto::server::tasks::generic

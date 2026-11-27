@@ -67,7 +67,9 @@
 #include "tasks/generic/Underflow.h"
 #include "tasks/generic/UpdatePlaybackGroup.h"
 
+#include <algorithm>
 #include <gst/gst.h>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -1630,6 +1632,7 @@ void GenericTasksTestsBase::shouldAttachAllAudioSamples()
     EXPECT_CALL(testContext->m_gstPlayer,
                 addAudioClippingToBuffer(&testContext->m_audioBuffer, kClippingStart, kClippingEnd))
         .Times(2);
+    EXPECT_CALL(testContext->m_gstPlayer, markBatchEnd(MediaSourceType::AUDIO, &testContext->m_audioBuffer));
     EXPECT_CALL(testContext->m_gstPlayer, attachData(MediaSourceType::AUDIO)).Times(2);
     EXPECT_CALL(testContext->m_gstPlayer, notifyNeedMediaData(MediaSourceType::AUDIO));
 }
@@ -1644,6 +1647,7 @@ void GenericTasksTestsBase::shouldAttachAllAudioSamplesWithDelay()
     EXPECT_CALL(testContext->m_gstPlayer,
                 addAudioClippingToBuffer(&testContext->m_audioBuffer, kClippingStart, kClippingEnd))
         .Times(2);
+    EXPECT_CALL(testContext->m_gstPlayer, markBatchEnd(MediaSourceType::AUDIO, &testContext->m_audioBuffer));
     EXPECT_CALL(testContext->m_gstPlayer, attachData(MediaSourceType::AUDIO)).Times(2);
     EXPECT_CALL(testContext->m_gstPlayer, notifyNeedMediaDataWithDelay(MediaSourceType::AUDIO));
 }
@@ -1651,39 +1655,6 @@ void GenericTasksTestsBase::shouldAttachAllAudioSamplesWithDelay()
 void GenericTasksTestsBase::shouldAttachData(firebolt::rialto::MediaSourceType sourceType)
 {
     EXPECT_CALL(testContext->m_gstPlayer, attachData(sourceType)).Times(1);
-}
-
-void GenericTasksTestsBase::shouldAttachAllAudioSamplesInBatch()
-{
-    std::shared_ptr<firebolt::rialto::CodecData> kNullCodecData{};
-    EXPECT_CALL(testContext->m_gstPlayer, createBuffer(_)).Times(2).WillRepeatedly(Return(&testContext->m_audioBuffer));
-    EXPECT_CALL(testContext->m_gstPlayer, updateAudioCaps(kSampleRate, kNumberOfChannels, kNullCodecData));
-    EXPECT_CALL(testContext->m_gstPlayer, updateAudioCaps(kSampleRate, kNumberOfChannels, kCodecDataBuffer));
-    EXPECT_CALL(testContext->m_gstPlayer,
-                addAudioClippingToBuffer(&testContext->m_audioBuffer, kClippingStart, kClippingEnd))
-        .Times(2);
-    // All samples are attached at once, as a single buffer list
-    EXPECT_CALL(testContext->m_gstPlayer, attachData(MediaSourceType::AUDIO)).Times(1);
-    EXPECT_CALL(testContext->m_gstPlayer, notifyNeedMediaData(MediaSourceType::AUDIO));
-}
-
-void GenericTasksTestsBase::shouldAttachAllVideoSamplesInBatch()
-{
-    std::shared_ptr<firebolt::rialto::CodecData> kNullCodecData{};
-    EXPECT_CALL(testContext->m_gstPlayer, createBuffer(_)).Times(2).WillRepeatedly(Return(&testContext->m_videoBuffer));
-    EXPECT_CALL(testContext->m_gstPlayer, updateVideoCaps(kWidth, kHeight, kFrameRate, kNullCodecData));
-    EXPECT_CALL(testContext->m_gstPlayer, updateVideoCaps(kWidth, kHeight, kFrameRate, kCodecDataBuffer));
-    // All samples are attached at once, as a single buffer list
-    EXPECT_CALL(testContext->m_gstPlayer, attachData(MediaSourceType::VIDEO)).Times(1);
-    EXPECT_CALL(testContext->m_gstPlayer, notifyNeedMediaData(MediaSourceType::VIDEO));
-}
-
-void GenericTasksTestsBase::shouldAttachAllSubtitleSamplesInBatch()
-{
-    EXPECT_CALL(testContext->m_gstPlayer, createBuffer(_)).Times(2).WillRepeatedly(Return(&testContext->m_subtitleBuffer));
-    // All samples are attached at once, as a single buffer list
-    EXPECT_CALL(testContext->m_gstPlayer, attachData(MediaSourceType::SUBTITLE)).Times(1);
-    EXPECT_CALL(testContext->m_gstPlayer, notifyNeedMediaData(MediaSourceType::SUBTITLE));
 }
 
 void GenericTasksTestsBase::triggerAttachSamplesAudio()
@@ -1703,6 +1674,7 @@ void GenericTasksTestsBase::shouldAttachAllVideoSamples()
     EXPECT_CALL(testContext->m_gstPlayer, createBuffer(_)).Times(2).WillRepeatedly(Return(&testContext->m_videoBuffer));
     EXPECT_CALL(testContext->m_gstPlayer, updateVideoCaps(kWidth, kHeight, kFrameRate, kNullCodecData));
     EXPECT_CALL(testContext->m_gstPlayer, updateVideoCaps(kWidth, kHeight, kFrameRate, kCodecDataBuffer));
+    EXPECT_CALL(testContext->m_gstPlayer, markBatchEnd(MediaSourceType::VIDEO, &testContext->m_videoBuffer));
     EXPECT_CALL(testContext->m_gstPlayer, attachData(MediaSourceType::VIDEO)).Times(2);
     EXPECT_CALL(testContext->m_gstPlayer, notifyNeedMediaData(MediaSourceType::VIDEO));
 }
@@ -1717,6 +1689,42 @@ void GenericTasksTestsBase::triggerAttachSamplesVideo()
     auto videoStreamIt{testContext->m_context.streamInfo.find(firebolt::rialto::MediaSourceType::VIDEO)};
     ASSERT_NE(testContext->m_context.streamInfo.end(), videoStreamIt);
     EXPECT_EQ(videoStreamIt->second.buffers.size(), 2);
+}
+
+void GenericTasksTestsBase::shouldAttachAllAudioAndVideoSamples()
+{
+    std::shared_ptr<firebolt::rialto::CodecData> kNullCodecData{};
+    EXPECT_CALL(testContext->m_gstPlayer, createBuffer(_))
+        .Times(4)
+        .WillRepeatedly(Invoke(
+            [&](const IMediaPipeline::MediaSegment &mediaSegment)
+            {
+                return mediaSegment.getType() == MediaSourceType::AUDIO ? &testContext->m_audioBuffer
+                                                                        : &testContext->m_videoBuffer;
+            }));
+    EXPECT_CALL(testContext->m_gstPlayer, updateAudioCaps(kSampleRate, kNumberOfChannels, kNullCodecData));
+    EXPECT_CALL(testContext->m_gstPlayer, updateAudioCaps(kSampleRate, kNumberOfChannels, kCodecDataBuffer));
+    EXPECT_CALL(testContext->m_gstPlayer,
+                addAudioClippingToBuffer(&testContext->m_audioBuffer, kClippingStart, kClippingEnd))
+        .Times(2);
+    EXPECT_CALL(testContext->m_gstPlayer, updateVideoCaps(kWidth, kHeight, kFrameRate, kNullCodecData));
+    EXPECT_CALL(testContext->m_gstPlayer, updateVideoCaps(kWidth, kHeight, kFrameRate, kCodecDataBuffer));
+    // The end of the batch is marked for each media type
+    EXPECT_CALL(testContext->m_gstPlayer, markBatchEnd(MediaSourceType::AUDIO, &testContext->m_audioBuffer));
+    EXPECT_CALL(testContext->m_gstPlayer, markBatchEnd(MediaSourceType::VIDEO, &testContext->m_videoBuffer));
+    EXPECT_CALL(testContext->m_gstPlayer, attachData(MediaSourceType::AUDIO)).Times(2);
+    EXPECT_CALL(testContext->m_gstPlayer, attachData(MediaSourceType::VIDEO)).Times(2);
+    EXPECT_CALL(testContext->m_gstPlayer, notifyNeedMediaData(MediaSourceType::AUDIO));
+}
+
+void GenericTasksTestsBase::triggerAttachSamplesAudioAndVideo()
+{
+    auto samples = buildAudioSamples();
+    auto videoSamples = buildVideoSamples();
+    std::move(videoSamples.begin(), videoSamples.end(), std::back_inserter(samples));
+    firebolt::rialto::server::tasks::generic::AttachSamples task{testContext->m_context, testContext->m_gstWrapper,
+                                                                 testContext->m_gstPlayer, samples};
+    task.execute();
 }
 
 void GenericTasksTestsBase::shouldAttachAllSubtitleSamples()
@@ -3839,6 +3847,14 @@ void GenericTasksTestsBase::triggerSetBatchDecryption()
     task.execute();
 
     EXPECT_TRUE(testContext->m_context.batchDecryption);
+}
+
+void GenericTasksTestsBase::triggerSetBatchDecryptionAfterSetupSourceFinished()
+{
+    firebolt::rialto::server::tasks::generic::SetBatchDecryption task{testContext->m_context, true};
+    task.execute();
+
+    EXPECT_FALSE(testContext->m_context.batchDecryption);
 }
 
 void GenericTasksTestsBase::shouldSetLowLatency()

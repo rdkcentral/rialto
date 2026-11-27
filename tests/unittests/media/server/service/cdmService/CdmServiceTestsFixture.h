@@ -28,6 +28,8 @@
 #include "MediaKeysClientMock.h"
 #include "MediaKeysServerInternalFactoryMock.h"
 #include "MediaKeysServerInternalMock.h"
+#include "OcdmFactoryMock.h"
+#include "OcdmMock.h"
 #include "SharedMemoryBufferFactoryMock.h"
 #include "SharedMemoryBufferMock.h"
 #include <gtest/gtest.h>
@@ -123,6 +125,10 @@ public:
     void supportsServerCertificateReturnFalse();
     void getSupportedRobustnessLevelsShouldSucceed();
     void getSupportedRobustnessLevelsShouldFail();
+    void ocdmFactoryWillReturnOcdm();
+    void ocdmFactoryWillReturnNullptr();
+    void ocdmWillReturnBatchDecryptionSupported(bool isSupported);
+    void isBatchDecryptionSupportedShouldReturn(bool result);
 
 private:
     std::shared_ptr<StrictMock<firebolt::rialto::server::MediaKeysServerInternalFactoryMock>> m_mediaKeysFactoryMock;
@@ -133,6 +139,8 @@ private:
     StrictMock<firebolt::rialto::MediaKeysCapabilitiesMock> &m_mediaKeysCapabilitiesMock;
     std::shared_ptr<StrictMock<firebolt::rialto::MediaKeysClientMock>> m_mediaKeysClientMock;
     std::shared_ptr<StrictMock<firebolt::rialto::server::HeartbeatProcedureMock>> m_heartbeatProcedureMock;
+    std::shared_ptr<StrictMock<firebolt::rialto::wrappers::OcdmFactoryMock>> m_ocdmFactoryMock;
+    std::shared_ptr<StrictMock<firebolt::rialto::wrappers::OcdmMock>> m_ocdmMock;
     firebolt::rialto::server::service::CdmService m_sut;
 };
 

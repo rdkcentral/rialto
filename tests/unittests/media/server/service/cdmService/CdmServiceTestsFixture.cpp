@@ -61,7 +61,9 @@ CdmServiceTests::CdmServiceTests()
           dynamic_cast<StrictMock<firebolt::rialto::MediaKeysCapabilitiesMock> &>(*m_mediaKeysCapabilities)},
       m_mediaKeysClientMock{std::make_shared<StrictMock<firebolt::rialto::MediaKeysClientMock>>()},
       m_heartbeatProcedureMock{std::make_shared<StrictMock<firebolt::rialto::server::HeartbeatProcedureMock>>()},
-      m_sut{m_mediaKeysFactoryMock, m_mediaKeysCapabilitiesFactoryMock}
+      m_ocdmFactoryMock{std::make_shared<StrictMock<firebolt::rialto::wrappers::OcdmFactoryMock>>()},
+      m_ocdmMock{std::make_shared<StrictMock<firebolt::rialto::wrappers::OcdmMock>>()},
+      m_sut{m_mediaKeysFactoryMock, m_mediaKeysCapabilitiesFactoryMock, m_ocdmFactoryMock}
 {
 }
 
@@ -408,6 +410,26 @@ void CdmServiceTests::releaseKeySessionShouldReturnStatus(firebolt::rialto::Medi
 void CdmServiceTests::isExtendedInterfaceUsedShouldReturn(bool result)
 {
     EXPECT_EQ(result, m_sut.isExtendedInterfaceUsed(kKeySessionId));
+}
+
+void CdmServiceTests::ocdmFactoryWillReturnOcdm()
+{
+    EXPECT_CALL(*m_ocdmFactoryMock, getOcdm()).WillOnce(Return(m_ocdmMock));
+}
+
+void CdmServiceTests::ocdmFactoryWillReturnNullptr()
+{
+    EXPECT_CALL(*m_ocdmFactoryMock, getOcdm()).WillOnce(Return(nullptr));
+}
+
+void CdmServiceTests::ocdmWillReturnBatchDecryptionSupported(bool isSupported)
+{
+    EXPECT_CALL(*m_ocdmMock, isBatchDecryptionSupported()).WillOnce(Return(isSupported));
+}
+
+void CdmServiceTests::isBatchDecryptionSupportedShouldReturn(bool result)
+{
+    EXPECT_EQ(result, m_sut.isBatchDecryptionSupported());
 }
 
 void CdmServiceTests::getSupportedKeySystemsShouldSucceed()

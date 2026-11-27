@@ -28,3 +28,9 @@ TEST_F(SetBatchDecryptionTest, shouldSetBatchDecryption)
 {
     triggerSetBatchDecryption();
 }
+
+TEST_F(SetBatchDecryptionTest, shouldNotSetBatchDecryptionAfterSetupSourceFinished)
+{
+    setContextSetupSourceFinished();
+    triggerSetBatchDecryptionAfterSetupSourceFinished();
+}

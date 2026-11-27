@@ -1559,7 +1559,8 @@ public:
      *
      * @param[in] batchDecryption      : true if batch decryption enabled.
      *
-     * @retval true on success.
+     * @retval true on success, false if called after allSourcesAttached() or if batch
+     *         decryption is not supported by the platform.
      */
     virtual bool setBatchDecryption(bool batchDecryption) = 0;
 

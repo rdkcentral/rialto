@@ -434,12 +434,42 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, SetBatchDecryptionSu
     loadGstPlayer();
 
     mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(m_decryptionServiceMock, isBatchDecryptionSupported()).WillOnce(Return(true));
     EXPECT_CALL(*m_gstPlayerMock, setBatchDecryption(true));
     EXPECT_TRUE(m_mediaPipeline->setBatchDecryption(true));
 
     mainThreadWillEnqueueTaskAndWait();
     EXPECT_CALL(*m_gstPlayerMock, setBatchDecryption(false));
     EXPECT_TRUE(m_mediaPipeline->setBatchDecryption(false));
+}
+
+/**
+ * Test that SetBatchDecryption returns failure if batch decryption is not supported
+ */
+TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, SetBatchDecryptionFailureDueToBatchDecryptionNotSupported)
+{
+    loadGstPlayer();
+
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(m_decryptionServiceMock, isBatchDecryptionSupported()).WillOnce(Return(false));
+    EXPECT_CALL(*m_gstPlayerMock, setBatchDecryption(_)).Times(0);
+    EXPECT_FALSE(m_mediaPipeline->setBatchDecryption(true));
+}
+
+/**
+ * Test that SetBatchDecryption returns failure if called after all sources were attached
+ */
+TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, SetBatchDecryptionFailureAfterAllSourcesAttached)
+{
+    loadGstPlayer();
+
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, allSourcesAttached());
+    EXPECT_TRUE(m_mediaPipeline->allSourcesAttached());
+
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, setBatchDecryption(_)).Times(0);
+    EXPECT_FALSE(m_mediaPipeline->setBatchDecryption(true));
 }
 
 /**

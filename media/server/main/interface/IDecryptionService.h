@@ -35,6 +35,7 @@ public:
     virtual MediaKeyErrorStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) = 0;
     virtual MediaKeyErrorStatus decryptMulti(int32_t keySessionId, std::vector<GstBuffer *> &bufferVec, GstCaps *caps) = 0;
     virtual bool isExtendedInterfaceUsed(int32_t keySessionId) = 0;
+    virtual bool isBatchDecryptionSupported() = 0;
     virtual MediaKeyErrorStatus selectKeyId(int32_t keySessionId, const std::vector<uint8_t> &keyId) = 0;
     virtual void incrementSessionIdUsageCounter(int32_t keySessionId) = 0;
     virtual void decrementSessionIdUsageCounter(int32_t keySessionId) = 0;

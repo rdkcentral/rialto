@@ -31,6 +31,7 @@
 #include <stdexcept>
 
 #include "FlushWatcher.h"
+#include "GstBatchDecryptionFlags.h"
 #include "GstDispatcherThread.h"
 #include "GstGenericPlayer.h"
 #include "GstProfiler.h"
@@ -1564,21 +1565,9 @@ void GstGenericPlayer::attachData(const firebolt::rialto::MediaSourceType mediaT
             m_context.lastAudioSampleTimestamps = static_cast<int64_t>(GST_BUFFER_PTS(streamInfo.buffers.back()));
         }
 
-        if (m_context.batchDecryption)
+        for (GstBuffer *buffer : streamInfo.buffers)
         {
-            GstBufferList *bufferList = m_gstWrapper->gstBufferListNewSized(streamInfo.buffers.size());
-            for (GstBuffer *buffer : streamInfo.buffers)
-            {
-                m_gstWrapper->gstBufferListInsert(bufferList, -1, buffer);
-            }
-            m_gstWrapper->gstAppSrcPushBufferList(GST_APP_SRC(streamInfo.appSrc), bufferList);
-        }
-        else
-        {
-            for (GstBuffer *buffer : streamInfo.buffers)
-            {
-                m_gstWrapper->gstAppSrcPushBuffer(GST_APP_SRC(streamInfo.appSrc), buffer);
-            }
+            m_gstWrapper->gstAppSrcPushBuffer(GST_APP_SRC(streamInfo.appSrc), buffer);
         }
         streamInfo.buffers.clear();
         streamInfo.isDataPushed = true;
@@ -1599,6 +1588,18 @@ void GstGenericPlayer::attachData(const firebolt::rialto::MediaSourceType mediaT
         if (eosInfoIt != m_context.endOfStreamInfo.end() && eosInfoIt->second == EosState::PENDING)
         {
             setEos(mediaType);
+        }
+    }
+}
+
+void GstGenericPlayer::markBatchEnd(const firebolt::rialto::MediaSourceType mediaType, GstBuffer *buffer)
+{
+    if (m_context.batchDecryption)
+    {
+        auto elem = m_context.streamInfo.find(mediaType);
+        if (elem != m_context.streamInfo.end() && elem->second.hasDrm)
+        {
+            GST_BUFFER_FLAG_SET(buffer, kBatchEndBufferFlag);
         }
     }
 }
@@ -1628,10 +1629,6 @@ void GstGenericPlayer::updateAudioCaps(int32_t rate, int32_t channels, const std
 
         if (!m_gstWrapper->gstCapsIsEqual(currentCaps, newCaps))
         {
-            if (m_context.batchDecryption)
-            {
-                attachData(MediaSourceType::AUDIO);
-            }
             m_gstWrapper->gstAppSrcSetCaps(GST_APP_SRC(streamInfo.appSrc), newCaps);
         }
 
@@ -1671,10 +1668,6 @@ void GstGenericPlayer::updateVideoCaps(int32_t width, int32_t height, Fraction f
 
         if (!m_gstWrapper->gstCapsIsEqual(currentCaps, newCaps))
         {
-            if (m_context.batchDecryption)
-            {
-                attachData(MediaSourceType::VIDEO);
-            }
             m_gstWrapper->gstAppSrcSetCaps(GST_APP_SRC(streamInfo.appSrc), newCaps);
         }
 

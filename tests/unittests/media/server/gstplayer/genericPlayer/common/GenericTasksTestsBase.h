@@ -177,13 +177,12 @@ protected:
     void triggerAttachSamplesAudio();
     void shouldAttachAllVideoSamples();
     void triggerAttachSamplesVideo();
+    void shouldAttachAllAudioAndVideoSamples();
+    void triggerAttachSamplesAudioAndVideo();
     void shouldAttachAllSubtitleSamples();
     void shouldSkipAttachingSubtitleSamples();
     void triggerAttachSamplesSubtitle();
     void checkSubtitleSamplesAttached();
-    void shouldAttachAllAudioSamplesInBatch();
-    void shouldAttachAllVideoSamplesInBatch();
-    void shouldAttachAllSubtitleSamplesInBatch();
 
     // AttachSource test methods
     void shouldAttachAudioSource();
@@ -316,6 +315,7 @@ protected:
 
     // SetBatchDecryption test methods
     void triggerSetBatchDecryption();
+    void triggerSetBatchDecryptionAfterSetupSourceFinished();
 
     // immediate-output sink property test methods
     void shouldSetImmediateOutput();

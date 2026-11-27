@@ -35,8 +35,8 @@ G_DEFINE_TYPE_WITH_PRIVATE(GstRialtoBatchDecryptor, gst_rialto_batch_decryptor, 
 static void gst_rialto_batch_decryptor_finalize(GObject *);                           // NOLINT(build/function_format)
 static gboolean gst_rialto_batch_decryptor_sink_event(GstPad *pad, GstObject *parent, // NOLINT(build/function_format)
                                                       GstEvent *event);
-static GstFlowReturn gst_rialto_batch_decryptor_chain_list(GstPad *pad, // NOLINT(build/function_format)
-                                                           GstObject *parent, GstBufferList *bufList);
+static GstFlowReturn gst_rialto_batch_decryptor_chain(GstPad *pad, // NOLINT(build/function_format)
+                                                      GstObject *parent, GstBuffer *buffer);
 
 GstRialtoBatchDecryptorPrivate *
 gst_rialto_batch_decryptor_get_priv(GstRialtoBatchDecryptor *decryptor) // NOLINT(build/function_format)
@@ -68,7 +68,7 @@ static void gst_rialto_batch_decryptor_init(GstRialtoBatchDecryptor *self) // NO
 
     GstPad *sinkPad = gst_pad_new_from_static_template(&sinkTemplate, "sink");
     gst_pad_set_event_function(sinkPad, GST_DEBUG_FUNCPTR(gst_rialto_batch_decryptor_sink_event));
-    gst_pad_set_chain_list_function(sinkPad, GST_DEBUG_FUNCPTR(gst_rialto_batch_decryptor_chain_list));
+    gst_pad_set_chain_function(sinkPad, GST_DEBUG_FUNCPTR(gst_rialto_batch_decryptor_chain));
     gst_element_add_pad(GST_ELEMENT(self), sinkPad);
 
     GstPad *srcPad = gst_pad_new_from_static_template(&srcTemplate, "src");
@@ -86,10 +86,10 @@ static void gst_rialto_batch_decryptor_finalize(GObject *object) // NOLINT(build
     GST_CALL_PARENT(G_OBJECT_CLASS, finalize, (object));
 }
 
-static GstFlowReturn gst_rialto_batch_decryptor_chain_list(GstPad *pad, // NOLINT(build/function_format)
-                                                           GstObject *parent, GstBufferList *bufList)
+static GstFlowReturn gst_rialto_batch_decryptor_chain(GstPad *pad, // NOLINT(build/function_format)
+                                                      GstObject *parent, GstBuffer *buffer)
 {
-    return GST_RIALTO_BATCH_DECRYPTOR(parent)->priv->chainList(bufList);
+    return GST_RIALTO_BATCH_DECRYPTOR(parent)->priv->chain(buffer);
 }
 
 static gboolean gst_rialto_batch_decryptor_sink_event(GstPad *pad, GstObject *parent, // NOLINT(build/function_format)

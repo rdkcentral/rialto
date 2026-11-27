@@ -21,6 +21,14 @@
 #include "DecryptorPrivateTestBase.h"
 #include "GstBatchDecryptorPrivate.h"
 
+namespace
+{
+const std::vector<bool> kNoneDropped{false, false};
+const std::vector<bool> kBothDropped{true, true};
+const std::vector<bool> kFirstDropped{true, false};
+const std::vector<bool> kSecondDropped{false, true};
+} // namespace
+
 class RialtoServerDecryptorPrivateDecryptMultiTest
     : public RialtoServerDecryptorPrivateTestBase<GstRialtoBatchDecryptorPrivate>
 {
@@ -30,8 +38,25 @@ protected:
     GstRialtoProtectionData m_protectionData2 = m_protectionData;
     const int32_t m_keySessionId2 = static_cast<int32_t>(m_keySessionId + 1);
     std::vector<GstBuffer *> m_bufferVec{&m_buffer, &m_buffer2};
+    GstStructure m_hdcpFailureStructure{};
+    GstMessage m_hdcpFailureMessage{};
 
-    std::vector<GstBuffer *> &getBufferVec() { return m_bufferVec; }
+    /**
+     * Passes the buffers to the decryptor and decrypts them. The buffers are not marked as batch end and there are
+     * less of them than the batch size, so the decryptor only accumulates them until decryptMulti is called.
+     *
+     * @retval for each buffer, true if it is dropped.
+     */
+    std::vector<bool> decryptMulti()
+    {
+        for (GstBuffer *buffer : m_bufferVec)
+        {
+            EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->chain(buffer));
+            // The accumulated buffers are released when the decryptor is destroyed
+            EXPECT_CALL(*m_gstWrapperMock, gstBufferUnref(buffer));
+        }
+        return m_gstRialtoDecryptorPrivate->decryptMulti(&m_caps);
+    }
 
     void expectGetProtectionData(GstBuffer *buffer, GstRialtoProtectionData *protectionData)
     {
@@ -110,6 +135,94 @@ protected:
         EXPECT_CALL(*m_protectionMetadataWrapperMock, removeProtectionMetadata(&m_buffer2));
     }
 
+    void expectCreateProtectionMetaInfo(const GstRialtoProtectionData &protectionData)
+    {
+        EXPECT_CALL(*m_gstWrapperMock,
+                    gstStructureNewBufferStub(StrEq("application/x-cenc"), StrEq("kid"), GST_TYPE_BUFFER, &m_key))
+            .WillOnce(Return(&m_structure))
+            .RetiresOnSaturation();
+        EXPECT_CALL(*m_gstWrapperMock,
+                    gstStructureNewBufferStub(StrEq("application/x-cenc"), StrEq("iv"), GST_TYPE_BUFFER, &m_iv))
+            .WillOnce(Return(&m_structure))
+            .RetiresOnSaturation();
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureNewUintStub(StrEq("application/x-cenc"), StrEq("subsample_count"),
+                                                               G_TYPE_UINT, m_subsampleCount))
+            .WillOnce(Return(&m_structure))
+            .RetiresOnSaturation();
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureNewBufferStub(StrEq("application/x-cenc"), StrEq("subsamples"),
+                                                                 GST_TYPE_BUFFER, &m_subsamples))
+            .WillOnce(Return(&m_structure))
+            .RetiresOnSaturation();
+        EXPECT_CALL(*m_gstWrapperMock,
+                    gstStructureNewUintStub(StrEq("application/x-cenc"), StrEq("encryption_scheme"), G_TYPE_UINT, 0))
+            .WillOnce(Return(&m_structure))
+            .RetiresOnSaturation();
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureNewUintStub(StrEq("application/x-cenc"), StrEq("init_with_last_15"),
+                                                               G_TYPE_UINT, m_initWithLast15))
+            .WillOnce(Return(&m_structure))
+            .RetiresOnSaturation();
+        EXPECT_CALL(*m_gstWrapperMock,
+                    gstStructureNewStringStub(StrEq("application/x-cenc"), StrEq("cipher-mode"), G_TYPE_STRING,
+                                              StrEq(toString(protectionData.cipherMode))))
+            .WillOnce(Return(&m_structure))
+            .RetiresOnSaturation();
+        if (protectionData.encryptionPatternSet)
+        {
+            EXPECT_CALL(*m_gstWrapperMock, gstStructureSetUintStub(&m_structure, StrEq("crypt_byte_block"), G_TYPE_UINT,
+                                                                   protectionData.crypt))
+                .RetiresOnSaturation();
+            EXPECT_CALL(*m_gstWrapperMock, gstStructureSetUintStub(&m_structure, StrEq("skip_byte_block"), G_TYPE_UINT,
+                                                                   protectionData.skip))
+                .RetiresOnSaturation();
+        }
+    }
+
+    void expectBuffersDecryptedSeparately()
+    {
+        expectGetProtectionData(&m_buffer, &m_protectionData);
+        expectGetProtectionData(&m_buffer2, &m_protectionData2);
+        // Newest expectations are matched first, so the first buffer's expectations are set last
+        expectCreateProtectionMetaInfo(m_protectionData2);
+        expectCreateProtectionMetaInfo(m_protectionData);
+        expectAddProtectionMeta(&m_buffer, &m_protectionMeta);
+        expectAddProtectionMeta(&m_buffer2, &m_protectionMeta2);
+        expectKeyMapping(2);
+
+        EXPECT_CALL(*m_decryptionServiceMock, isExtendedInterfaceUsed(m_keySessionId)).Times(2).WillRepeatedly(Return(false));
+        EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer), &m_caps))
+            .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer2), &m_caps))
+            .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        expectRemoveProtectionMetadata();
+    }
+
+    void expectHdcpFailure()
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureNewStringStub(StrEq("HDCPProtectionFailure"), StrEq("message"),
+                                                                 G_TYPE_STRING, StrEq("HDCP Output Protection Error")))
+            .WillOnce(Return(&m_hdcpFailureStructure));
+        EXPECT_CALL(*m_gstWrapperMock,
+                    gstMessageNewApplication(GST_OBJECT_CAST(&m_decryptorElement), &m_hdcpFailureStructure))
+            .WillOnce(Return(&m_hdcpFailureMessage));
+        EXPECT_CALL(*m_gstWrapperMock,
+                    gstElementPostMessage(GST_ELEMENT_CAST(&m_decryptorElement), &m_hdcpFailureMessage))
+            .WillOnce(Return(TRUE));
+    }
+
+    void expectDecryptBySessions(firebolt::rialto::MediaKeyErrorStatus firstStatus,
+                                 firebolt::rialto::MediaKeyErrorStatus secondStatus)
+    {
+        m_protectionData2.keySessionId = m_keySessionId2;
+        expectBothBuffersEncrypted();
+        expectExtendedInterfaceUsed(m_keySessionId, false);
+        expectExtendedInterfaceUsed(m_keySessionId2, false);
+        EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer), &m_caps))
+            .WillOnce(Return(firstStatus));
+        EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId2, ::testing::ElementsAre(&m_buffer2), &m_caps))
+            .WillOnce(Return(secondStatus));
+        expectRemoveProtectionMetadata();
+    }
+
     void expectDecryptMulti(firebolt::rialto::MediaKeyErrorStatus status)
     {
         expectExtendedInterfaceUsed(m_keySessionId, false);
@@ -128,7 +241,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, SuccessClear)
     expectGetProtectionData(&m_buffer2, nullptr);
     expectRemoveProtectionMetadata();
 
-    EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decryptMulti(getBufferVec(), &m_caps));
+    EXPECT_EQ(kNoneDropped, decryptMulti());
 }
 
 /**
@@ -140,7 +253,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, SuccessEncrypted)
     expectDecryptMulti(firebolt::rialto::MediaKeyErrorStatus::OK);
     expectRemoveProtectionMetadata();
 
-    EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decryptMulti(getBufferVec(), &m_caps));
+    EXPECT_EQ(kNoneDropped, decryptMulti());
 }
 
 /**
@@ -158,7 +271,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, SuccessClearAndEncrypted)
         .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
     expectRemoveProtectionMetadata();
 
-    EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decryptMulti(getBufferVec(), &m_caps));
+    EXPECT_EQ(kNoneDropped, decryptMulti());
 }
 
 /**
@@ -171,29 +284,77 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DecryptionServiceDecryptFai
     expectRemoveProtectionMetadata();
     expectDecryptWarning();
 
-    EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decryptMulti(getBufferVec(), &m_caps));
+    EXPECT_EQ(kBothDropped, decryptMulti());
 }
 
 /**
- * Test GstRialtoBatchDecryptorPrivate decryptMulti drops samples and posts HDCP message when output is restricted.
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti keeps clear samples when decryption of encrypted samples fails.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, KeepClearSampleWhenDecryptionFails)
+{
+    expectGetProtectionData(&m_buffer, nullptr);
+    expectGetProtectionData(&m_buffer2, &m_protectionData2);
+    expectCreateProtectionMetaInfo(1);
+    expectAddProtectionMeta(&m_buffer2, &m_protectionMeta2);
+    expectKeyMapping(1);
+    expectExtendedInterfaceUsed(m_keySessionId, false);
+    EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer2), &m_caps))
+        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::FAIL));
+    expectRemoveProtectionMetadata();
+    expectDecryptWarning();
+
+    EXPECT_EQ(kSecondDropped, decryptMulti());
+}
+
+/**
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti drops samples without posting any message when output is restricted.
+ * The HDCP failure is reported with the next successfully decrypted samples, as GstRialtoDecryptor does.
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestricted)
 {
-    GstStructure hdcpFailureStructure{};
-    GstMessage hdcpFailureMessage{};
-
     expectBothBuffersEncrypted();
     expectDecryptMulti(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED);
     expectRemoveProtectionMetadata();
-    EXPECT_CALL(*m_gstWrapperMock, gstStructureNewStringStub(StrEq("HDCPProtectionFailure"), StrEq("message"),
-                                                             G_TYPE_STRING, StrEq("HDCP Output Protection Error")))
-        .WillOnce(Return(&hdcpFailureStructure));
-    EXPECT_CALL(*m_gstWrapperMock, gstMessageNewApplication(GST_OBJECT_CAST(&m_decryptorElement), &hdcpFailureStructure))
-        .WillOnce(Return(&hdcpFailureMessage));
-    EXPECT_CALL(*m_gstWrapperMock, gstElementPostMessage(GST_ELEMENT_CAST(&m_decryptorElement), &hdcpFailureMessage))
-        .WillOnce(Return(TRUE));
 
-    EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decryptMulti(getBufferVec(), &m_caps));
+    EXPECT_EQ(kBothDropped, decryptMulti());
+}
+
+/**
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti posts HDCP message when samples are successfully decrypted after
+ * output was restricted.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedReportedOnNextSuccessfulDecryption)
+{
+    expectDecryptBySessions(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED,
+                            firebolt::rialto::MediaKeyErrorStatus::OK);
+    expectHdcpFailure();
+
+    EXPECT_EQ(kFirstDropped, decryptMulti());
+}
+
+/**
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti does not post HDCP message when restricted output is followed by
+ * another decryption failure.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedClearedByDecryptionFailure)
+{
+    expectDecryptBySessions(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED,
+                            firebolt::rialto::MediaKeyErrorStatus::FAIL);
+    expectDecryptWarning();
+
+    EXPECT_EQ(kBothDropped, decryptMulti());
+}
+
+/**
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti does not post HDCP message when samples are successfully decrypted
+ * before output is restricted.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedAfterSuccessfulDecryption)
+{
+    expectDecryptBySessions(firebolt::rialto::MediaKeyErrorStatus::OK,
+                            firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED);
+
+    EXPECT_EQ(kSecondDropped, decryptMulti());
 }
 
 /**
@@ -207,21 +368,22 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, NoDecryptionService)
     expectRemoveProtectionMetadata();
     expectDecryptWarning();
 
-    EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decryptMulti(getBufferVec(), &m_caps));
+    EXPECT_EQ(kBothDropped, decryptMulti());
 }
 
 /**
- * Test GstRialtoBatchDecryptorPrivate decryptMulti drops samples when protection meta cannot be added.
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti drops only the sample whose protection meta cannot be added.
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, AddProtectionMetaFailure)
 {
     expectGetProtectionData(&m_buffer, &m_protectionData);
+    expectGetProtectionData(&m_buffer2, nullptr);
     expectCreateProtectionMetaInfo(1);
     expectAddProtectionMeta(&m_buffer, nullptr);
     expectRemoveProtectionMetadata();
     expectDecryptWarning();
 
-    EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decryptMulti(getBufferVec(), &m_caps));
+    EXPECT_EQ(kFirstDropped, decryptMulti());
 }
 
 /**
@@ -240,11 +402,12 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentKeySessions)
         .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
     expectRemoveProtectionMetadata();
 
-    EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decryptMulti(getBufferVec(), &m_caps));
+    EXPECT_EQ(kNoneDropped, decryptMulti());
 }
 
 /**
- * Test GstRialtoBatchDecryptorPrivate decryptMulti stops decryption and drops samples when one of key sessions fails.
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti drops only the samples of the first key session, when its
+ * decryption fails, and still decrypts the samples of the second one.
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentKeySessionsFirstFailure)
 {
@@ -252,12 +415,36 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentKeySessionsFirstFa
 
     expectBothBuffersEncrypted();
     expectExtendedInterfaceUsed(m_keySessionId, false);
+    expectExtendedInterfaceUsed(m_keySessionId2, false);
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer), &m_caps))
+        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::FAIL));
+    EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId2, ::testing::ElementsAre(&m_buffer2), &m_caps))
+        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+    expectRemoveProtectionMetadata();
+    expectDecryptWarning();
+
+    EXPECT_EQ(kFirstDropped, decryptMulti());
+}
+
+/**
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti keeps the samples of the first key session, when decryption of the
+ * second one fails.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentKeySessionsSecondFailure)
+{
+    m_protectionData2.keySessionId = m_keySessionId2;
+
+    expectBothBuffersEncrypted();
+    expectExtendedInterfaceUsed(m_keySessionId, false);
+    expectExtendedInterfaceUsed(m_keySessionId2, false);
+    EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer), &m_caps))
+        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+    EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId2, ::testing::ElementsAre(&m_buffer2), &m_caps))
         .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::FAIL));
     expectRemoveProtectionMetadata();
     expectDecryptWarning();
 
-    EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decryptMulti(getBufferVec(), &m_caps));
+    EXPECT_EQ(kSecondDropped, decryptMulti());
 }
 
 /**
@@ -274,7 +461,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, SuccessWithKeyIdSelection)
         .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
     expectRemoveProtectionMetadata();
 
-    EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decryptMulti(getBufferVec(), &m_caps));
+    EXPECT_EQ(kNoneDropped, decryptMulti());
 }
 
 /**
@@ -291,5 +478,54 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, SuccessWhenKeyMappingFails)
         .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
     expectRemoveProtectionMetadata();
 
-    EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decryptMulti(getBufferVec(), &m_caps));
+    EXPECT_EQ(kNoneDropped, decryptMulti());
+}
+
+/**
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti decrypts samples with different cipher modes in separate batches.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentCipherModes)
+{
+    m_protectionData2.cipherMode = firebolt::rialto::CipherMode::CBCS;
+
+    expectBuffersDecryptedSeparately();
+
+    EXPECT_EQ(kNoneDropped, decryptMulti());
+}
+
+/**
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti decrypts samples with different crypt byte blocks in separate batches.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentCryptByteBlocks)
+{
+    m_protectionData2.crypt = m_crypt + 1;
+
+    expectBuffersDecryptedSeparately();
+
+    EXPECT_EQ(kNoneDropped, decryptMulti());
+}
+
+/**
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti decrypts samples with different skip byte blocks in separate batches.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentSkipByteBlocks)
+{
+    m_protectionData2.skip = m_skip + 1;
+
+    expectBuffersDecryptedSeparately();
+
+    EXPECT_EQ(kNoneDropped, decryptMulti());
+}
+
+/**
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti decrypts samples with different encryption pattern presence in
+ * separate batches.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentEncryptionPatternSet)
+{
+    m_protectionData2.encryptionPatternSet = false;
+
+    expectBuffersDecryptedSeparately();
+
+    EXPECT_EQ(kNoneDropped, decryptMulti());
 }

@@ -121,7 +121,6 @@ protected:
      */
     std::unique_ptr<IGstProtectionMetadataHelper> m_metadataWrapper;
 
-private:
     /**
      * @brief The flag indicating if the output restricted error occurred in the previous decryption attempt.
      */
