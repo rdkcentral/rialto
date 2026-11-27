@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <mutex>
+#include <vector>
 
 // The only two symbols this library exports. RialtoPlayerJSBindings.map enforces that.
 #define RIALTO_JSBINDING_EXPORT __attribute__((visibility("default")))
@@ -31,12 +32,25 @@ struct PlayerCore
     bool shutdownDone{false};
 };
 
+// Teardown state of one context, shared by the context registry and every player object in it.
+// It outlives the registry entry, so finalize on a GC thread can hand callbacks over even while
+// UnloadJS is removing the context. Its mutex is never held across a JavaScriptCore call.
+struct ContextTeardown
+{
+    std::mutex mutex;
+    // Callbacks detached by finalize that UnloadJS has yet to unprotect.
+    std::vector<JSObjectRef> orphanedCallbacks;
+    // Set once UnloadJS has claimed the callbacks. It then shuts down the remaining players itself.
+    bool unloaded{false};
+};
+
 // Private data of a RialtoMediaPlayer object. Created by the constructor and freed by
 // finalize. It is never touched by UnloadJS.
 struct RialtoPlayerPrivate
 {
     JSGlobalContextRef context; // identity only; not retained
     std::shared_ptr<PlayerCore> core;
+    std::shared_ptr<ContextTeardown> teardown;
 };
 
 } // namespace jsbinding

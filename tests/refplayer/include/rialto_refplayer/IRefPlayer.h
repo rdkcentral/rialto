@@ -79,7 +79,8 @@ public:
     // until it returns. The task runs on the command worker, so it cannot overlap load, stop or
     // teardown. The pipeline reference is valid only inside the task.
     //  - InvalidState: not ready, or no pipeline is loaded.
-    //  - RialtoError: the worker did not start the task within the timeout; the task is dropped.
+    //  - RialtoError: the worker did not start the task within the timeout and the task is
+    //    dropped, or the task threw. An exception never escapes the worker.
     // Must not be called from onEvent() or from inside the task.
     virtual Result runOnPipeline(const PipelineTask &task, std::chrono::milliseconds timeout) = 0;
 };

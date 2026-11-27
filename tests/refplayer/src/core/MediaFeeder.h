@@ -43,6 +43,14 @@ public:
     // Drops queued requests for one source.
     void cancel(int32_t sourceId);
 
+    // Seek, in two steps around IMediaPipeline::setPosition(). beginSeek() stops serving,
+    // drops the queued requests, waits for the request in flight and moves both cursors: the
+    // video cursor to the last keyframe at or before the target, the audio cursor to the sample
+    // covering that keyframe. Requests that arrive meanwhile are held. endSeek() resumes serving.
+    // Call both from the same thread, and always call endSeek() after beginSeek().
+    void beginSeek(int64_t positionNs);
+    void endSeek();
+
 private:
     struct Request
     {
@@ -70,6 +78,8 @@ private:
     std::deque<Request> m_queue;
     bool m_active{false};
     bool m_stop{false};
+    bool m_seeking{false};
+    bool m_feeding{false};
     std::thread m_thread;
 };
 

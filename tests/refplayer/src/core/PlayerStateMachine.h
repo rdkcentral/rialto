@@ -10,6 +10,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -21,7 +22,8 @@ namespace rialto_refplayer
 // Owns the AAMP-coded player state. Rialto callbacks are the only thing that moves it
 // to PLAYING, PAUSED, SEEKING, BUFFERING, STOPPED, COMPLETE or ERROR. The worker sets
 // the states it owns (INITIALIZING, PREPARING, PREPARED, STOPPING, ...). Every change
-// is published once, after the lock is released.
+// is queued in transition order under the lock and published once, by a single
+// drainer, after the lock is released.
 class PlayerStateMachine
 {
 public:
@@ -54,17 +56,23 @@ public:
     void resetForLoad();
 
 private:
-    struct Pending
+    struct Outgoing
     {
-        std::vector<std::string> logs;
-        std::vector<Event> events;
+        bool isLog{false};
+        std::string log;
+        Event event;
     };
 
-    void transitionLocked(PlayerState next, const std::string &reason, Pending &pending);
-    void failLocked(const std::string &description, Pending &pending);
-    void setBufferingLocked(bool buffering, Pending &pending);
+    void logLocked(const std::string &line);
+    void publishLocked(const Event &event);
+    void transitionLocked(PlayerState next, const std::string &reason);
+    void failLocked(const std::string &description);
+    void setBufferingLocked(bool buffering);
     PlayerState resolveSeekLocked() const;
-    void flush(const Pending &pending);
+
+    // Only one thread drains at a time, so listeners see events in queue order. A caller
+    // that finds a drain in progress leaves its entries for that drainer.
+    void drain();
 
     std::shared_ptr<EventBus> m_bus;
     std::shared_ptr<Logger> m_logger;
@@ -75,6 +83,8 @@ private:
     PlayerState m_preSeekState{PlayerState::Playing};
     PlayerState m_stateBeforeBuffering{PlayerState::Playing};
     bool m_buffering{false};
+    std::deque<Outgoing> m_outbox;
+    bool m_draining{false};
 };
 
 } // namespace rialto_refplayer

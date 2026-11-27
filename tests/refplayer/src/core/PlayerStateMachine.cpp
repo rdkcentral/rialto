@@ -15,38 +15,37 @@ PlayerStateMachine::PlayerStateMachine(std::shared_ptr<EventBus> bus, std::share
 
 void PlayerStateMachine::setState(PlayerState next, const std::string &reason)
 {
-    Pending pending;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        transitionLocked(next, reason, pending);
+        transitionLocked(next, reason);
     }
-    flush(pending);
+    drain();
 }
 
 void PlayerStateMachine::fail(const std::string &description)
 {
-    Pending pending;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        failLocked(description, pending);
+        failLocked(description);
     }
-    flush(pending);
+    drain();
 }
 
 void PlayerStateMachine::reject(const std::string &description)
 {
-    Pending pending;
-    pending.logs.push_back("rejected: " + description);
-    Event event;
-    event.type = EventType::Failed;
-    event.description = description;
-    pending.events.push_back(event);
-    flush(pending);
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        logLocked("rejected: " + description);
+        Event event;
+        event.type = EventType::Failed;
+        event.description = description;
+        publishLocked(event);
+    }
+    drain();
 }
 
 void PlayerStateMachine::onPlaybackState(PlaybackState rialtoState)
 {
-    Pending pending;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         const PlayerState current = m_state.load();
@@ -55,50 +54,50 @@ void PlayerStateMachine::onPlaybackState(PlaybackState rialtoState)
         // Stopping: a stop finishes on STOPPED alone, so a late PLAYING or PAUSED must not undo it.
         if (current == PlayerState::Initializing)
         {
-            pending.logs.push_back("ignoring Rialto " + toString(rialtoState) + " while initializing");
+            logLocked("ignoring Rialto " + toString(rialtoState) + " while initializing");
         }
         else if (current == PlayerState::Stopping && rialtoState != PlaybackState::STOPPED &&
                  rialtoState != PlaybackState::FAILURE)
         {
-            pending.logs.push_back("ignoring Rialto " + toString(rialtoState) + " while stopping");
+            logLocked("ignoring Rialto " + toString(rialtoState) + " while stopping");
         }
         else
         {
             switch (rialtoState)
             {
             case PlaybackState::PLAYING:
-                transitionLocked(PlayerState::Playing, "Rialto PLAYING", pending);
+                transitionLocked(PlayerState::Playing, "Rialto PLAYING");
                 break;
             case PlaybackState::PAUSED:
-                transitionLocked(PlayerState::Paused, "Rialto PAUSED", pending);
+                transitionLocked(PlayerState::Paused, "Rialto PAUSED");
                 break;
             case PlaybackState::SEEKING:
                 if (current != PlayerState::Seeking)
                 {
                     m_preSeekState = current;
                 }
-                transitionLocked(PlayerState::Seeking, "Rialto SEEKING", pending);
+                transitionLocked(PlayerState::Seeking, "Rialto SEEKING");
                 break;
             case PlaybackState::SEEK_DONE:
-                transitionLocked(resolveSeekLocked(), "Rialto SEEK_DONE", pending);
+                transitionLocked(resolveSeekLocked(), "Rialto SEEK_DONE");
                 break;
             case PlaybackState::STOPPED:
-                transitionLocked(PlayerState::Stopped, "Rialto STOPPED", pending);
+                transitionLocked(PlayerState::Stopped, "Rialto STOPPED");
                 break;
             case PlaybackState::END_OF_STREAM:
-                transitionLocked(PlayerState::Complete, "Rialto END_OF_STREAM", pending);
+                transitionLocked(PlayerState::Complete, "Rialto END_OF_STREAM");
                 break;
             case PlaybackState::FAILURE:
-                failLocked("Rialto reported FAILURE", pending);
+                failLocked("Rialto reported FAILURE");
                 break;
             case PlaybackState::IDLE:
             case PlaybackState::UNKNOWN:
-                pending.logs.push_back("Rialto playback state " + toString(rialtoState) + " ignored");
+                logLocked("Rialto playback state " + toString(rialtoState) + " ignored");
                 break;
             }
         }
     }
-    flush(pending);
+    drain();
 }
 
 void PlayerStateMachine::onPlaybackError(const std::string &description)
@@ -113,12 +112,11 @@ void PlayerStateMachine::onPlaybackError(const std::string &description)
 
 void PlayerStateMachine::onNetworkState(NetworkState rialtoState)
 {
-    Pending pending;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (m_state.load() == PlayerState::Initializing)
         {
-            pending.logs.push_back("ignoring Rialto network state " + toString(rialtoState) + " while initializing");
+            logLocked("ignoring Rialto network state " + toString(rialtoState) + " while initializing");
         }
         else
         switch (rialtoState)
@@ -126,23 +124,23 @@ void PlayerStateMachine::onNetworkState(NetworkState rialtoState)
         case NetworkState::BUFFERING:
         case NetworkState::BUFFERING_PROGRESS:
         case NetworkState::STALLED:
-            setBufferingLocked(true, pending);
+            setBufferingLocked(true);
             break;
         case NetworkState::BUFFERED:
         case NetworkState::IDLE:
-            setBufferingLocked(false, pending);
+            setBufferingLocked(false);
             break;
         case NetworkState::FORMAT_ERROR:
         case NetworkState::NETWORK_ERROR:
         case NetworkState::DECODE_ERROR:
-            failLocked("Rialto network state " + toString(rialtoState), pending);
+            failLocked("Rialto network state " + toString(rialtoState));
             break;
         case NetworkState::UNKNOWN:
-            pending.logs.push_back("Rialto network state UNKNOWN ignored");
+            logLocked("Rialto network state UNKNOWN ignored");
             break;
         }
     }
-    flush(pending);
+    drain();
 }
 
 bool PlayerStateMachine::waitForState(PlayerState target, std::chrono::milliseconds timeout)
@@ -159,7 +157,7 @@ void PlayerStateMachine::resetForLoad()
     m_stateBeforeBuffering = PlayerState::Playing;
 }
 
-void PlayerStateMachine::transitionLocked(PlayerState next, const std::string &reason, Pending &pending)
+void PlayerStateMachine::transitionLocked(PlayerState next, const std::string &reason)
 {
     const PlayerState previous = m_state.load();
     if (previous == next)
@@ -167,26 +165,26 @@ void PlayerStateMachine::transitionLocked(PlayerState next, const std::string &r
         return;
     }
     m_state.store(next);
-    pending.logs.push_back(std::string("state ") + toString(previous) + " -> " + toString(next) + " (" + reason + ")");
+    logLocked(std::string("state ") + toString(previous) + " -> " + toString(next) + " (" + reason + ")");
 
     Event event;
     event.type = EventType::StateChanged;
     event.state = next;
-    pending.events.push_back(event);
+    publishLocked(event);
     m_cv.notify_all();
 }
 
-void PlayerStateMachine::failLocked(const std::string &description, Pending &pending)
+void PlayerStateMachine::failLocked(const std::string &description)
 {
-    transitionLocked(PlayerState::Error, description, pending);
+    transitionLocked(PlayerState::Error, description);
 
     Event event;
     event.type = EventType::Failed;
     event.description = description;
-    pending.events.push_back(event);
+    publishLocked(event);
 }
 
-void PlayerStateMachine::setBufferingLocked(bool buffering, Pending &pending)
+void PlayerStateMachine::setBufferingLocked(bool buffering)
 {
     if (buffering == m_buffering)
     {
@@ -197,17 +195,17 @@ void PlayerStateMachine::setBufferingLocked(bool buffering, Pending &pending)
     Event event;
     event.type = EventType::BufferingChanged;
     event.buffering = buffering;
-    pending.events.push_back(event);
+    publishLocked(event);
 
     const PlayerState current = m_state.load();
     if (buffering && current == PlayerState::Playing)
     {
         m_stateBeforeBuffering = current;
-        transitionLocked(PlayerState::Buffering, "buffering", pending);
+        transitionLocked(PlayerState::Buffering, "buffering");
     }
     else if (!buffering && current == PlayerState::Buffering)
     {
-        transitionLocked(m_stateBeforeBuffering, "buffered", pending);
+        transitionLocked(m_stateBeforeBuffering, "buffered");
     }
 }
 
@@ -224,16 +222,45 @@ PlayerState PlayerStateMachine::resolveSeekLocked() const
     }
 }
 
-void PlayerStateMachine::flush(const Pending &pending)
+void PlayerStateMachine::logLocked(const std::string &line)
 {
-    for (const auto &line : pending.logs)
+    Outgoing out;
+    out.isLog = true;
+    out.log = line;
+    m_outbox.push_back(std::move(out));
+}
+
+void PlayerStateMachine::publishLocked(const Event &event)
+{
+    Outgoing out;
+    out.event = event;
+    m_outbox.push_back(std::move(out));
+}
+
+void PlayerStateMachine::drain()
+{
+    std::unique_lock<std::mutex> lock(m_mutex);
+    if (m_draining)
     {
-        m_logger->info(line);
+        return;
     }
-    for (const auto &event : pending.events)
+    m_draining = true;
+    while (!m_outbox.empty())
     {
-        m_bus->publish(event);
+        Outgoing out = std::move(m_outbox.front());
+        m_outbox.pop_front();
+        lock.unlock();
+        if (out.isLog)
+        {
+            m_logger->info(out.log);
+        }
+        else
+        {
+            m_bus->publish(out.event);
+        }
+        lock.lock();
     }
+    m_draining = false;
 }
 
 } // namespace rialto_refplayer

@@ -28,8 +28,8 @@ struct ContextState
     JSObjectRef constructor{nullptr};
     // Players still alive. Each entry is removed by finalize or by UnloadJS.
     std::vector<std::shared_ptr<PlayerCore>> instances;
-    // Callbacks that finalize detached before UnloadJS ran. UnloadJS unprotects them.
-    std::vector<JSObjectRef> orphanedCallbacks;
+    // Where finalize leaves detached callbacks for UnloadJS to unprotect.
+    std::shared_ptr<ContextTeardown> teardown{std::make_shared<ContextTeardown>()};
 };
 
 // Guards g_contexts. Finalize takes it on a GC thread, so no JavaScriptCore call is made while it is held.
@@ -75,6 +75,13 @@ JSClassRef classForContext(JSContextRef ctx)
     std::lock_guard<std::mutex> lock(g_registryMutex);
     const ContextState *state = findContextLocked(context);
     return state ? state->classRef : nullptr;
+}
+
+std::shared_ptr<ContextTeardown> teardownForContext(JSGlobalContextRef context)
+{
+    std::lock_guard<std::mutex> lock(g_registryMutex);
+    const ContextState *state = findContextLocked(context);
+    return state ? state->teardown : nullptr;
 }
 
 // Idempotent. Stops delivery, removes the pending dispatch source and destroys the library object.
@@ -616,7 +623,8 @@ JSObjectRef jsConstruct(JSContextRef ctx, JSObjectRef /*constructor*/, size_t /*
 {
     const JSGlobalContextRef context = JSContextGetGlobalContext(ctx);
     const JSClassRef classRef = classForContext(ctx);
-    if (!classRef)
+    const std::shared_ptr<ContextTeardown> teardown = teardownForContext(context);
+    if (!classRef || !teardown)
     {
         throwError(ctx, exception, "RialtoMediaPlayer is not registered in this context");
         return nullptr;
@@ -634,7 +642,7 @@ JSObjectRef jsConstruct(JSContextRef ctx, JSObjectRef /*constructor*/, size_t /*
     // The library holds only a weak_ptr. PlayerCore keeps the listener alive.
     core->player->setClient(core->listener);
 
-    auto *self = new RialtoPlayerPrivate{context, core};
+    auto *self = new RialtoPlayerPrivate{context, core, teardown};
     JSObjectRef object = JSObjectMake(ctx, classRef, nullptr);
     if (!JSObjectSetPrivate(object, self))
     {
@@ -656,14 +664,22 @@ void jsFinalize(JSObjectRef object)
         return;
     }
     const std::shared_ptr<PlayerCore> core = self->core;
-    std::vector<JSObjectRef> callbacks = shutdownCore(*core);
+    {
+        // Shutting down and handing the callbacks over happen under one lock. UnloadJS either
+        // finds the callbacks in the list or has already claimed this player's shutdown.
+        std::lock_guard<std::mutex> lock(self->teardown->mutex);
+        if (!self->teardown->unloaded)
+        {
+            std::vector<JSObjectRef> callbacks = shutdownCore(*core);
+            self->teardown->orphanedCallbacks.insert(self->teardown->orphanedCallbacks.end(), callbacks.begin(),
+                                                     callbacks.end());
+        }
+    }
     {
         std::lock_guard<std::mutex> lock(g_registryMutex);
         if (ContextState *state = findContextLocked(self->context))
         {
             eraseInstanceLocked(*state, core);
-            // UnloadJS unprotects these. Without the hand-off they would stay protected until the context is released.
-            state->orphanedCallbacks.insert(state->orphanedCallbacks.end(), callbacks.begin(), callbacks.end());
         }
     }
     delete self;
@@ -736,6 +752,14 @@ void unloadContext(void *context)
         return;
     }
 
+    // Claim the handed-over callbacks. A finalize that runs after this leaves its player to the loop below.
+    std::vector<JSObjectRef> orphaned;
+    {
+        std::lock_guard<std::mutex> lock(state.teardown->mutex);
+        state.teardown->unloaded = true;
+        orphaned.swap(state.teardown->orphanedCallbacks);
+    }
+
     // Destroy every live instance first, so no player outlives its context.
     for (const std::shared_ptr<PlayerCore> &core : state.instances)
     {
@@ -745,7 +769,7 @@ void unloadContext(void *context)
         }
     }
     state.instances.clear();
-    for (JSObjectRef callback : state.orphanedCallbacks)
+    for (JSObjectRef callback : orphaned)
     {
         JSValueUnprotect(global, callback);
     }

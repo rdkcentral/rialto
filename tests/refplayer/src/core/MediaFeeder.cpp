@@ -35,6 +35,8 @@ void MediaFeeder::start(firebolt::rialto::IMediaPipeline &pipeline, const demux:
         std::lock_guard<std::mutex> lock(m_mutex);
         m_queue.clear();
         m_stop = false;
+        m_seeking = false;
+        m_feeding = false;
         m_active = true;
     }
     m_thread = std::thread(&MediaFeeder::run, this);
@@ -82,21 +84,53 @@ void MediaFeeder::cancel(int32_t sourceId)
                   m_queue.end());
 }
 
+void MediaFeeder::beginSeek(int64_t positionNs)
+{
+    std::unique_lock<std::mutex> lock(m_mutex);
+    if (!m_active)
+    {
+        return;
+    }
+    m_seeking = true;
+    m_queue.clear();
+    m_cv.wait(lock, [this] { return !m_feeding; });
+
+    // The thread is idle and holds no cursor, so they can be moved here.
+    const demux::Track &video = m_tracks->video;
+    m_nextVideoSample = video.seekIndex(positionNs);
+    const int64_t startNs = video.samples.empty() ? positionNs : video.samples[m_nextVideoSample].ptsNs;
+    m_nextAudioSample = m_tracks->hasAudio ? m_tracks->audio.seekIndex(startNs) : 0;
+    m_logger->debug("Feeder seek to " + std::to_string(positionNs / 1000000) + " ms: video sample " +
+                    std::to_string(m_nextVideoSample) + ", audio sample " + std::to_string(m_nextAudioSample));
+}
+
+void MediaFeeder::endSeek()
+{
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_seeking = false;
+    }
+    m_cv.notify_all();
+}
+
 void MediaFeeder::run()
 {
     std::unique_lock<std::mutex> lock(m_mutex);
     while (true)
     {
-        m_cv.wait(lock, [this] { return m_stop || !m_queue.empty(); });
+        m_cv.wait(lock, [this] { return m_stop || (!m_seeking && !m_queue.empty()); });
         if (m_stop)
         {
             return;
         }
         const Request request = m_queue.front();
         m_queue.pop_front();
+        m_feeding = true;
         lock.unlock();
         feedRequest(request);
         lock.lock();
+        m_feeding = false;
+        m_cv.notify_all();
     }
 }
 

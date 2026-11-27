@@ -18,6 +18,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -133,11 +134,28 @@ struct CodecData
     CodecDataType type{CodecDataType::UNDEFINED};
 };
 
+enum class Format
+{
+    S8, U8, S16LE, S16BE, U16LE, U16BE, S24_32LE, S24_32BE, U24_32LE, U24_32BE, S32LE, S32BE, U32LE, U32BE,
+    S24LE, S24BE, U24LE, U24BE, S20LE, S20BE, U20LE, U20BE, S18LE, S18BE, U18LE, U18BE, F32LE, F32BE, F64LE, F64BE
+};
+
+enum class Layout
+{
+    INTERLEAVED,
+    NON_INTERLEAVED
+};
+
 struct AudioConfig
 {
     uint32_t numberOfChannels{0};
     uint32_t sampleRate{0};
     std::vector<uint8_t> codecSpecificConfig;
+    std::optional<Format> format;
+    std::optional<Layout> layout;
+    std::optional<uint64_t> channelMask;
+    std::vector<std::vector<uint8_t>> streamHeader;
+    std::optional<bool> framed;
 };
 
 struct MediaPlayerShmInfo
@@ -343,6 +361,12 @@ public:
     virtual AddSegmentStatus addSegment(uint32_t needDataRequestId,
                                         const std::unique_ptr<MediaSegment> &segment) = 0;
     virtual bool haveData(MediaSourceStatus status, uint32_t needDataRequestId) = 0;
+    virtual bool getStats(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames) = 0;
+    virtual bool setImmediateOutput(int32_t sourceId, bool immediateOutput) = 0;
+    virtual bool getImmediateOutput(int32_t sourceId, bool &immediateOutput) = 0;
+    virtual bool setReportDecodeErrors(int32_t sourceId, bool reportDecodeErrors) = 0;
+    virtual bool getQueuedFrames(int32_t sourceId, uint32_t &queuedFrames) = 0;
+    virtual bool renderFrame() = 0;
 };
 
 // Test-visible counters for the scripted server. Mock mode only.
@@ -373,6 +397,11 @@ struct MockAttachedSource
     uint32_t channels{0};
     uint32_t sampleRate{0};
     std::vector<uint8_t> audioConfigData;
+    std::vector<std::vector<uint8_t>> streamHeader;
+    std::optional<Format> pcmFormat;
+    std::optional<Layout> layout;
+    std::optional<uint64_t> channelMask;
+    std::optional<bool> framed;
 };
 inline std::mutex g_mockAttachedMutex;
 inline std::vector<MockAttachedSource> g_mockAttachedSources;
@@ -440,12 +469,21 @@ public:
                 record.channels = audio->getAudioConfig().numberOfChannels;
                 record.sampleRate = audio->getAudioConfig().sampleRate;
                 record.audioConfigData = audio->getAudioConfig().codecSpecificConfig;
+                record.streamHeader = audio->getAudioConfig().streamHeader;
+                record.pcmFormat = audio->getAudioConfig().format;
+                record.layout = audio->getAudioConfig().layout;
+                record.channelMask = audio->getAudioConfig().channelMask;
+                record.framed = audio->getAudioConfig().framed;
             }
             std::lock_guard<std::mutex> attachedLock(g_mockAttachedMutex);
             g_mockAttachedSources.push_back(std::move(record));
         }
         std::lock_guard<std::mutex> lock(m_mutex);
         m_sourceIds.push_back(source->getId());
+        if (source->getType() == MediaSourceType::AUDIO)
+        {
+            m_audioSourceId = source->getId();
+        }
         return true;
     }
 
@@ -453,6 +491,11 @@ public:
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_sourceIds.erase(std::remove(m_sourceIds.begin(), m_sourceIds.end(), id), m_sourceIds.end());
+        m_streamSyncMode.erase(id);
+        if (id == m_audioSourceId)
+        {
+            m_audioSourceId = -1;
+        }
         return true;
     }
 
@@ -469,15 +512,17 @@ public:
     bool play(bool &async) override
     {
         async = true;
-        post([](IMediaPipelineClient &c) {
+        const int64_t position = startPlayingModel();
+        post([position](IMediaPipelineClient &c) {
             c.notifyPlaybackState(PlaybackState::PLAYING);
-            c.notifyPosition(0);
+            c.notifyPosition(position);
         });
         return true;
     }
 
     bool pause() override
     {
+        freezePositionModel();
         post([](IMediaPipelineClient &c) { c.notifyPlaybackState(PlaybackState::PAUSED); });
         return true;
     }
@@ -485,6 +530,7 @@ public:
     bool stop() override
     {
         ++g_mockPipelineCounters.stopsIssued;
+        freezePositionModel();
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             m_jobs.clear(); // a stopped server sends nothing but STOPPED
@@ -500,10 +546,22 @@ public:
         return true;
     }
 
-    bool setPlaybackRate(double rate) override { (void)rate; return true; }
+    bool setPlaybackRate(double rate) override
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_positionNs = positionLocked();
+        m_playStart = std::chrono::steady_clock::now();
+        m_rate = rate;
+        return true;
+    }
 
     bool setPosition(int64_t position) override
     {
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_positionNs = position;
+            m_playStart = std::chrono::steady_clock::now();
+        }
         post([position](IMediaPipelineClient &c) {
             c.notifyPlaybackState(PlaybackState::SEEKING);
             c.notifyPosition(position);
@@ -512,7 +570,12 @@ public:
         return true;
     }
 
-    bool getPosition(int64_t &position) override { position = 0; return true; }
+    bool getPosition(int64_t &position) override
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        position = positionLocked();
+        return true;
+    }
 
     bool setVideoWindow(uint32_t x, uint32_t y, uint32_t width, uint32_t height) override
     {
@@ -547,8 +610,21 @@ public:
     bool setSync(bool sync) override { (void)sync; return true; }
     bool getSync(bool &sync) override { sync = true; return true; }
     bool setSyncOff(bool syncOff) override { (void)syncOff; return true; }
-    bool setStreamSyncMode(int32_t sourceId, int32_t mode) override { (void)sourceId; (void)mode; return true; }
-    bool getStreamSyncMode(int32_t &mode) override { mode = 1; return true; }
+    bool setStreamSyncMode(int32_t sourceId, int32_t mode) override
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_streamSyncMode[sourceId] = mode;
+        return true;
+    }
+
+    // Like the server, reads the audio source's mode. Defaults to 1 until one is set.
+    bool getStreamSyncMode(int32_t &mode) override
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        const auto it = m_streamSyncMode.find(m_audioSourceId);
+        mode = it != m_streamSyncMode.end() ? it->second : 1;
+        return true;
+    }
     bool flush(int32_t sourceId, bool resetTime, bool &async) override
     {
         (void)sourceId; (void)resetTime; async = false;
@@ -566,6 +642,64 @@ public:
     bool setUseBuffering(bool useBuffering) override { (void)useBuffering; return true; }
     bool getUseBuffering(bool &useBuffering) override { useBuffering = true; return true; }
     bool getDuration(int64_t &duration) override { duration = 10000000000LL; return true; }
+
+    // Every segment the scripted server accepted counts as a rendered frame.
+    bool getStats(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames) override
+    {
+        if (!hasSource(sourceId))
+        {
+            return false;
+        }
+        renderedFrames = static_cast<uint64_t>(g_mockPipelineCounters.segmentsAccepted.load());
+        droppedFrames = 0;
+        return true;
+    }
+
+    bool setImmediateOutput(int32_t sourceId, bool immediateOutput) override
+    {
+        if (!hasSource(sourceId))
+        {
+            return false;
+        }
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_immediateOutput[sourceId] = immediateOutput;
+        return true;
+    }
+
+    bool getImmediateOutput(int32_t sourceId, bool &immediateOutput) override
+    {
+        if (!hasSource(sourceId))
+        {
+            return false;
+        }
+        std::lock_guard<std::mutex> lock(m_mutex);
+        const auto it = m_immediateOutput.find(sourceId);
+        immediateOutput = it != m_immediateOutput.end() && it->second;
+        return true;
+    }
+
+    bool setReportDecodeErrors(int32_t sourceId, bool reportDecodeErrors) override
+    {
+        if (!hasSource(sourceId))
+        {
+            return false;
+        }
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_reportDecodeErrors[sourceId] = reportDecodeErrors;
+        return true;
+    }
+
+    bool getQueuedFrames(int32_t sourceId, uint32_t &queuedFrames) override
+    {
+        if (!hasSource(sourceId))
+        {
+            return false;
+        }
+        queuedFrames = 0;
+        return true;
+    }
+
+    bool renderFrame() override { return true; }
 
     AddSegmentStatus addSegment(uint32_t needDataRequestId, const std::unique_ptr<MediaSegment> &segment) override
     {
@@ -609,6 +743,12 @@ public:
 private:
     using Job = std::function<void(IMediaPipelineClient &)>;
 
+    bool hasSource(int32_t sourceId)
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return std::find(m_sourceIds.begin(), m_sourceIds.end(), sourceId) != m_sourceIds.end();
+    }
+
     void requestData(IMediaPipelineClient &client, int32_t sourceId)
     {
         uint32_t requestId = 0;
@@ -627,6 +767,36 @@ private:
             m_requestSource[requestId] = sourceId;
         }
         client.notifyNeedMediaData(sourceId, 8, requestId, nullptr);
+    }
+
+    // The position runs from the last play, seek or rate change while playing, and holds otherwise.
+    int64_t positionLocked() const
+    {
+        if (!m_playing)
+        {
+            return m_positionNs;
+        }
+        const auto elapsed = std::chrono::steady_clock::now() - m_playStart;
+        const auto elapsedNs = std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
+        return m_positionNs + static_cast<int64_t>(static_cast<double>(elapsedNs) * m_rate);
+    }
+
+    int64_t startPlayingModel()
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (!m_playing)
+        {
+            m_playing = true;
+            m_playStart = std::chrono::steady_clock::now();
+        }
+        return positionLocked();
+    }
+
+    void freezePositionModel()
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_positionNs = positionLocked();
+        m_playing = false;
     }
 
     void post(Job job)
@@ -670,7 +840,15 @@ private:
     std::vector<int32_t> m_sourceIds;
     bool m_shutdown{false};
     double m_volume{0.5};
+    bool m_playing{false};
+    int64_t m_positionNs{0};
+    double m_rate{1.0};
+    std::chrono::steady_clock::time_point m_playStart{};
     std::map<int32_t, bool> m_mute;
+    std::map<int32_t, int32_t> m_streamSyncMode;
+    int32_t m_audioSourceId{-1};
+    std::map<int32_t, bool> m_immediateOutput;
+    std::map<int32_t, bool> m_reportDecodeErrors;
     int32_t m_nextSourceId{0};
     uint32_t m_nextRequestId{0};
     std::map<uint32_t, int32_t> m_requestSource;

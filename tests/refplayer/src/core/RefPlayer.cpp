@@ -6,6 +6,8 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <exception>
+#include <limits>
 #include <mutex>
 
 namespace rialto_refplayer
@@ -16,6 +18,7 @@ namespace
 constexpr const char *kLocalMp4Mime = "video/mp4";
 constexpr std::chrono::milliseconds kStopTimeout{2000};
 constexpr int64_t kNsPerMs = 1000000;
+constexpr int64_t kMaxSeekMs = std::numeric_limits<int64_t>::max() / kNsPerMs;
 
 RefPlayer::Dependencies defaultDependencies()
 {
@@ -92,7 +95,7 @@ RefPlayer::RefPlayer(Dependencies dependencies)
     : m_logger(std::make_shared<Logger>()), m_bus(std::make_shared<EventBus>())
 {
     m_state = std::make_shared<PlayerStateMachine>(m_bus, m_logger);
-    m_position = std::make_shared<PositionTracker>(m_bus, m_options.progressIntervalMs);
+    m_position = std::make_shared<PositionTracker>(m_bus, m_logger, m_options.progressIntervalMs);
     m_feeder = std::make_shared<MediaFeeder>(m_logger);
     m_sources = std::make_shared<SourceManager>(m_logger, std::move(dependencies.source));
     m_session = std::make_unique<RialtoSession>(m_logger, [this](firebolt::rialto::ApplicationState state) {
@@ -222,6 +225,12 @@ Result RefPlayer::stop()
 
 Result RefPlayer::seek(int64_t positionMs)
 {
+    // doSeek() converts to nanoseconds, so the position must fit in int64_t after that.
+    if (positionMs < 0 || positionMs > kMaxSeekMs)
+    {
+        m_logger->warning("seek() rejected: position " + std::to_string(positionMs) + " ms is out of range");
+        return Result::InvalidArgument;
+    }
     if (!ready())
     {
         return rejectCall("seek");
@@ -331,8 +340,21 @@ Result RefPlayer::runOnPipeline(const PipelineTask &task, std::chrono::milliseco
         if (m_sessionLoaded && m_session->hasPipeline())
         {
             const PipelineSources sources{m_sources->videoSourceId(), m_sources->audioSourceId()};
-            task(*m_session->pipeline(), sources);
-            result = Result::Ok;
+            try
+            {
+                task(*m_session->pipeline(), sources);
+                result = Result::Ok;
+            }
+            catch (const std::exception &e)
+            {
+                m_logger->warning(std::string("runOnPipeline() task threw: ") + e.what());
+                result = Result::RialtoError;
+            }
+            catch (...)
+            {
+                m_logger->warning("runOnPipeline() task threw a non-standard exception");
+                result = Result::RialtoError;
+            }
         }
         else
         {
@@ -419,6 +441,10 @@ void RefPlayer::doLoad(const std::string &url, bool autoplay)
     {
         teardown();
     }
+    // The previous load may have installed its duration fallback after load() reset the caches,
+    // and a late callback from the old pipeline may have changed the per-load state flags.
+    m_state->resetForLoad();
+    m_position->reset();
 
     std::string error;
     if (!m_sources->open(url, kLocalMp4Mime, error))
@@ -457,6 +483,7 @@ void RefPlayer::doLoad(const std::string &url, bool autoplay)
         failLoad("IMediaPipeline::allSourcesAttached() returned false");
         return;
     }
+    m_position->onDurationFallback(m_sources->tracks().durationNs());
     m_state->setState(PlayerState::Prepared, "all sources attached");
 
     if (autoplay)
@@ -514,7 +541,13 @@ void RefPlayer::doSeek(int64_t positionMs)
         m_state->reject(std::string("seek() rejected in state ") + toString(current));
         return;
     }
-    if (!m_session->pipeline()->setPosition(positionMs * kNsPerMs))
+    // The feeder moves to the keyframe first and holds new requests until the backend has
+    // repositioned, so no sample from the old position reaches the new segment.
+    const int64_t positionNs = positionMs * kNsPerMs;
+    m_feeder->beginSeek(positionNs);
+    const bool positioned = m_session->pipeline()->setPosition(positionNs);
+    m_feeder->endSeek();
+    if (!positioned)
     {
         m_state->fail("IMediaPipeline::setPosition() returned false");
         return;
