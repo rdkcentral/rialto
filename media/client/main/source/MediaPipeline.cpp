@@ -599,19 +599,6 @@ bool MediaPipeline::flush(int32_t sourceId, bool resetTime, bool &async)
         m_attachedSources.setFlushing(sourceId, true);
     }
 
-    // Clear all need datas for flushed source
-    std::lock_guard<std::mutex> lock{m_needDataRequestMapMutex};
-    for (auto it = m_needDataRequestMap.begin(); it != m_needDataRequestMap.end();)
-    {
-        if (it->second->sourceId == sourceId)
-        {
-            it = m_needDataRequestMap.erase(it);
-        }
-        else
-        {
-            ++it;
-        }
-    }
     return true;
 }
 
