@@ -58,7 +58,12 @@ public:
     MOCK_METHOD(MediaKeyErrorStatus, getDrmTime, (uint64_t & drmTime), (override));
     MOCK_METHOD(MediaKeyErrorStatus, getCdmKeySessionId, (int32_t keySessionId, std::string &cdmKeySessionId),
                 (override));
-    MOCK_METHOD(MediaKeyErrorStatus, decrypt, (int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps), (override));
+    MOCK_METHOD(wrappers::DecryptionStatus, decrypt, (int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps),
+                (override));
+    MOCK_METHOD(std::unique_ptr<IDecryptionServiceSubscription>, subscribeForKeyStatusChange,
+                (int32_t keySessionId, const std::vector<uint8_t> &key, IDecryptionServiceClient *client,
+                 KeyStatus &currentState),
+                (override));
     MOCK_METHOD(void, ping, (std::unique_ptr<IHeartbeatHandler> && heartbeatHandler), (override));
     MOCK_METHOD(MediaKeyErrorStatus, releaseKeySession, (int32_t keySessionId), (override));
     MOCK_METHOD(MediaKeyErrorStatus, getMetricSystemData, (std::vector<uint8_t> & buffer), (override));

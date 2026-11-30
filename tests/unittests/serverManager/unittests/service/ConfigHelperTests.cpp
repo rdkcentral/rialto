@@ -49,12 +49,16 @@ const ServerManagerConfig kServerManagerConfig{kEnvVarSet1,
                                                std::chrono::milliseconds{3},
                                                std::chrono::seconds{4},
                                                {7, 7, 7, "user1", "group1"},
-                                               5};
+                                               5,
+                                               std::chrono::milliseconds{8},
+                                               9};
 constexpr unsigned kJsonNumOfPreloadedServers{10};
 const std::string kJsonSessionServerPath{"/usr/bin/RialtoServer"};
 constexpr std::chrono::milliseconds kJsonStartupTimeout{0};
 constexpr std::chrono::seconds kJsonHealthcheckInterval{5};
 const SocketPermissions kJsonSocketPermissions{5, 5, 5, "user2", "group2"};
+constexpr std::chrono::milliseconds kJsonDecryptionWaitTime{100};
+constexpr unsigned kJsonDecryptionMaxRetries{1};
 constexpr unsigned kJsonNumOfFailedPingsBeforeRecovery{3};
 const LoggingLevels kJsonLoggingLevels{LoggingLevel::DEBUG, LoggingLevel::DEBUG, LoggingLevel::DEBUG,
                                        LoggingLevel::DEBUG, LoggingLevel::DEBUG, LoggingLevel::DEBUG};
@@ -63,6 +67,8 @@ const std::string kJsonSocSessionServerPath{"/usr/sbin/RialtoServer"};
 constexpr std::chrono::milliseconds kJsonSocStartupTimeout{2};
 constexpr std::chrono::seconds kJsonSocHealthcheckInterval{3};
 const SocketPermissions kJsonSocSocketPermissions{6, 0, 0, "user3", "group3"};
+constexpr std::chrono::milliseconds kJsonSocDecryptionWaitTime{200};
+constexpr unsigned kJsonSocDecryptionMaxRetries{2};
 constexpr unsigned kJsonSocNumOfFailedPingsBeforeRecovery{5};
 const LoggingLevels kJsonSocLoggingLevels{LoggingLevel::MILESTONE, LoggingLevel::MILESTONE, LoggingLevel::MILESTONE,
                                           LoggingLevel::MILESTONE, LoggingLevel::MILESTONE, LoggingLevel::MILESTONE};
@@ -71,6 +77,8 @@ const std::string kJsonOverrideSessionServerPath{"/tmp/RialtoServer"};
 constexpr std::chrono::milliseconds kJsonOverrideStartupTimeout{12};
 constexpr std::chrono::seconds kJsonOverrideHealthcheckInterval{4};
 const SocketPermissions kJsonOverrideSocketPermissions{7, 3, 4, "user4", "group4"};
+constexpr std::chrono::milliseconds kJsonOverrideDecryptionWaitTime{300};
+constexpr unsigned kJsonOverrideDecryptionMaxRetries{3};
 constexpr unsigned kJsonOverrideNumOfFailedPingsBeforeRecovery{7};
 const LoggingLevels kJsonOverrideLoggingLevels{LoggingLevel::INFO, LoggingLevel::INFO, LoggingLevel::INFO,
                                                LoggingLevel::INFO, LoggingLevel::INFO, LoggingLevel::INFO};
@@ -104,6 +112,8 @@ public:
         EXPECT_EQ(m_sut->getSocketPermissions().group, kServerManagerConfig.sessionManagementSocketPermissions.group);
         EXPECT_EQ(m_sut->getNumOfPreloadedServers(), kServerManagerConfig.numOfPreloadedServers);
         EXPECT_EQ(m_sut->getNumOfFailedPingsBeforeRecovery(), kServerManagerConfig.numOfFailedPingsBeforeRecovery);
+        EXPECT_EQ(m_sut->getDecryptionWaitTime(), kServerManagerConfig.decryptionWaitTime);
+        EXPECT_EQ(m_sut->getDecryptionMaxRetries(), kServerManagerConfig.decryptionMaxRetries);
         EXPECT_EQ(m_sut->getLoggingLevels().defaultLoggingLevel, LoggingLevel::UNCHANGED);
         EXPECT_EQ(m_sut->getLoggingLevels().clientLoggingLevel, LoggingLevel::UNCHANGED);
         EXPECT_EQ(m_sut->getLoggingLevels().sessionServerLoggingLevel, LoggingLevel::UNCHANGED);
@@ -125,6 +135,8 @@ public:
         EXPECT_EQ(m_sut->getSocketPermissions().group, kJsonSocketPermissions.group);
         EXPECT_EQ(m_sut->getNumOfPreloadedServers(), kJsonNumOfPreloadedServers);
         EXPECT_EQ(m_sut->getNumOfFailedPingsBeforeRecovery(), kJsonNumOfFailedPingsBeforeRecovery);
+        EXPECT_EQ(m_sut->getDecryptionWaitTime(), kJsonDecryptionWaitTime);
+        EXPECT_EQ(m_sut->getDecryptionMaxRetries(), kJsonDecryptionMaxRetries);
         EXPECT_EQ(m_sut->getLoggingLevels().defaultLoggingLevel, kJsonLoggingLevels.defaultLoggingLevel);
         EXPECT_EQ(m_sut->getLoggingLevels().clientLoggingLevel, kJsonLoggingLevels.clientLoggingLevel);
         EXPECT_EQ(m_sut->getLoggingLevels().sessionServerLoggingLevel, kJsonLoggingLevels.sessionServerLoggingLevel);
@@ -146,6 +158,8 @@ public:
         EXPECT_EQ(m_sut->getSocketPermissions().group, kJsonOverrideSocketPermissions.group);
         EXPECT_EQ(m_sut->getNumOfPreloadedServers(), kJsonOverrideNumOfPreloadedServers);
         EXPECT_EQ(m_sut->getNumOfFailedPingsBeforeRecovery(), kJsonOverrideNumOfFailedPingsBeforeRecovery);
+        EXPECT_EQ(m_sut->getDecryptionWaitTime(), kJsonOverrideDecryptionWaitTime);
+        EXPECT_EQ(m_sut->getDecryptionMaxRetries(), kJsonOverrideDecryptionMaxRetries);
         EXPECT_EQ(m_sut->getLoggingLevels().defaultLoggingLevel, kJsonOverrideLoggingLevels.defaultLoggingLevel);
         EXPECT_EQ(m_sut->getLoggingLevels().clientLoggingLevel, kJsonOverrideLoggingLevels.clientLoggingLevel);
         EXPECT_EQ(m_sut->getLoggingLevels().sessionServerLoggingLevel,
@@ -169,6 +183,8 @@ public:
         EXPECT_EQ(m_sut->getSocketPermissions().group, kJsonSocSocketPermissions.group);
         EXPECT_EQ(m_sut->getNumOfPreloadedServers(), kJsonSocNumOfPreloadedServers);
         EXPECT_EQ(m_sut->getNumOfFailedPingsBeforeRecovery(), kJsonSocNumOfFailedPingsBeforeRecovery);
+        EXPECT_EQ(m_sut->getDecryptionWaitTime(), kJsonSocDecryptionWaitTime);
+        EXPECT_EQ(m_sut->getDecryptionMaxRetries(), kJsonSocDecryptionMaxRetries);
         EXPECT_EQ(m_sut->getLoggingLevels().defaultLoggingLevel, kJsonSocLoggingLevels.defaultLoggingLevel);
         EXPECT_EQ(m_sut->getLoggingLevels().clientLoggingLevel, kJsonSocLoggingLevels.clientLoggingLevel);
         EXPECT_EQ(m_sut->getLoggingLevels().sessionServerLoggingLevel, kJsonSocLoggingLevels.sessionServerLoggingLevel);
@@ -199,6 +215,8 @@ public:
         EXPECT_CALL(*m_configReaderMock, getNumOfPreloadedServers()).WillOnce(Return(std::nullopt));
         EXPECT_CALL(*m_configReaderMock, getLoggingLevels()).WillOnce(Return(std::nullopt));
         EXPECT_CALL(*m_configReaderMock, getNumOfPingsBeforeRecovery()).WillOnce(Return(std::nullopt));
+        EXPECT_CALL(*m_configReaderMock, getDecryptionWaitTime()).WillOnce(Return(std::nullopt));
+        EXPECT_CALL(*m_configReaderMock, getDecryptionMaxRetries()).WillOnce(Return(std::nullopt));
     }
 
     void jsonConfigReaderWillReturnNewValues(const std::list<std::string> &envVars,
@@ -218,6 +236,8 @@ public:
         EXPECT_CALL(*m_configReaderMock, getLoggingLevels()).WillRepeatedly(Return(kJsonLoggingLevels));
         EXPECT_CALL(*m_configReaderMock, getNumOfPingsBeforeRecovery())
             .WillRepeatedly(Return(kJsonNumOfFailedPingsBeforeRecovery));
+        EXPECT_CALL(*m_configReaderMock, getDecryptionWaitTime()).WillRepeatedly(Return(kJsonDecryptionWaitTime));
+        EXPECT_CALL(*m_configReaderMock, getDecryptionMaxRetries()).WillRepeatedly(Return(kJsonDecryptionMaxRetries));
     }
 
     void jsonConfigOverridesReaderWillFailToReadFile()
@@ -244,6 +264,8 @@ public:
         EXPECT_CALL(*m_configOverridesReaderMock, getNumOfPreloadedServers()).WillOnce(Return(std::nullopt));
         EXPECT_CALL(*m_configOverridesReaderMock, getLoggingLevels()).WillOnce(Return(std::nullopt));
         EXPECT_CALL(*m_configOverridesReaderMock, getNumOfPingsBeforeRecovery()).WillOnce(Return(std::nullopt));
+        EXPECT_CALL(*m_configOverridesReaderMock, getDecryptionWaitTime()).WillOnce(Return(std::nullopt));
+        EXPECT_CALL(*m_configOverridesReaderMock, getDecryptionMaxRetries()).WillOnce(Return(std::nullopt));
     }
 
     void jsonConfigOverridesReaderWillReturnNewValues(const std::list<std::string> &envVars,
@@ -271,6 +293,10 @@ public:
         EXPECT_CALL(*m_configOverridesReaderMock, getLoggingLevels()).WillRepeatedly(Return(kJsonOverrideLoggingLevels));
         EXPECT_CALL(*m_configOverridesReaderMock, getNumOfPingsBeforeRecovery())
             .WillRepeatedly(Return(kJsonOverrideNumOfFailedPingsBeforeRecovery));
+        EXPECT_CALL(*m_configOverridesReaderMock, getDecryptionWaitTime())
+            .WillRepeatedly(Return(kJsonOverrideDecryptionWaitTime));
+        EXPECT_CALL(*m_configOverridesReaderMock, getDecryptionMaxRetries())
+            .WillRepeatedly(Return(kJsonOverrideDecryptionMaxRetries));
     }
 
     void jsonConfigSocReaderWillFailToReadFile()
@@ -297,6 +323,8 @@ public:
         EXPECT_CALL(*m_configSocReaderMock, getNumOfPreloadedServers()).WillOnce(Return(std::nullopt));
         EXPECT_CALL(*m_configSocReaderMock, getLoggingLevels()).WillOnce(Return(std::nullopt));
         EXPECT_CALL(*m_configSocReaderMock, getNumOfPingsBeforeRecovery()).WillOnce(Return(std::nullopt));
+        EXPECT_CALL(*m_configSocReaderMock, getDecryptionWaitTime()).WillOnce(Return(std::nullopt));
+        EXPECT_CALL(*m_configSocReaderMock, getDecryptionMaxRetries()).WillOnce(Return(std::nullopt));
     }
 
     void jsonConfigSocReaderWillReturnNewValues(const std::list<std::string> &envVars,
@@ -317,6 +345,8 @@ public:
         EXPECT_CALL(*m_configSocReaderMock, getLoggingLevels()).WillRepeatedly(Return(kJsonSocLoggingLevels));
         EXPECT_CALL(*m_configSocReaderMock, getNumOfPingsBeforeRecovery())
             .WillRepeatedly(Return(kJsonSocNumOfFailedPingsBeforeRecovery));
+        EXPECT_CALL(*m_configSocReaderMock, getDecryptionWaitTime()).WillRepeatedly(Return(kJsonSocDecryptionWaitTime));
+        EXPECT_CALL(*m_configSocReaderMock, getDecryptionMaxRetries()).WillRepeatedly(Return(kJsonSocDecryptionMaxRetries));
     }
 
     void initSut(std::unique_ptr<StrictMock<ConfigReaderFactoryMock>> &&configReaderFactory)
