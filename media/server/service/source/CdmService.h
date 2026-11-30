@@ -23,6 +23,7 @@
 #include "ICdmService.h"
 #include "IDecryptionService.h"
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <map>
@@ -50,6 +51,8 @@ public:
 
     bool switchToActive() override;
     void switchToInactive() override;
+    void setDecryptionWaitTime(std::chrono::milliseconds decryptionWaitTime) override;
+    void setDecryptionMaxRetries(unsigned int decryptionMaxRetries) override;
 
     bool createMediaKeys(int mediaKeysHandle, std::string keySystem) override;
     bool destroyMediaKeys(int mediaKeysHandle) override;
@@ -84,17 +87,25 @@ public:
     bool getSupportedKeySystemVersion(const std::string &keySystem, std::string &version) override;
     bool isServerCertificateSupported(const std::string &keySystem) override;
     bool getSupportedRobustnessLevels(const std::string &keySystem, std::vector<std::string> &robustnessLevels) override;
-    MediaKeyErrorStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) override;
+    wrappers::DecryptionStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) override;
     bool isExtendedInterfaceUsed(int32_t keySessionId) override;
     MediaKeyErrorStatus selectKeyId(int32_t keySessionId, const std::vector<uint8_t> &keyId) override;
     void incrementSessionIdUsageCounter(int32_t keySessionId) override;
     void decrementSessionIdUsageCounter(int32_t keySessionId) override;
+    std::unique_ptr<IDecryptionServiceSubscription> subscribeForKeyStatusChange(int32_t keySessionId,
+                                                                                const std::vector<uint8_t> &key,
+                                                                                IDecryptionServiceClient *client,
+                                                                                KeyStatus &currentState) override;
+    std::chrono::milliseconds getDecryptionWaitTime() const override;
+    unsigned int getDecryptionMaxRetries() const override;
     void ping(const std::shared_ptr<IHeartbeatProcedure> &heartbeatProcedure) override;
 
 private:
     std::shared_ptr<IMediaKeysServerInternalFactory> m_mediaKeysFactory;
     std::shared_ptr<IMediaKeysCapabilitiesFactory> m_mediaKeysCapabilitiesFactory;
     std::atomic<bool> m_isActive;
+    std::atomic<std::chrono::milliseconds> m_decryptionWaitTime;
+    std::atomic<unsigned int> m_decryptionMaxRetries;
     std::map<int, std::unique_ptr<IMediaKeysServerInternal>> m_mediaKeys;
     std::map<int, std::shared_ptr<IMediaKeysClient>> m_mediaKeysClients;
     std::map<int32_t, MediaKeySessionInfo> m_sessionInfo;
