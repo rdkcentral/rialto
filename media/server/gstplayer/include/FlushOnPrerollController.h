@@ -50,6 +50,7 @@ private:
     std::condition_variable m_conditionVariable{};
     std::set<MediaSourceType> m_flushingSources{};
     std::optional<GstState> m_targetState{std::nullopt};
+    GstState m_currentState{GST_STATE_NULL};
     bool m_isPrerolled{false};
 };
 } // namespace firebolt::rialto::server

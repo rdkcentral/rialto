@@ -56,6 +56,7 @@ void FlushOnPrerollController::stateReached(const GstState &newPipelineState)
     RIALTO_SERVER_LOG_DEBUG("FlushOnPrerollController: State reached %s", gst_element_state_get_name(newPipelineState));
     std::unique_lock lock{m_mutex};
     m_isPrerolled = true;
+    m_currentState = newPipelineState;
     if (m_targetState.has_value() && newPipelineState == m_targetState.value())
     {
         RIALTO_SERVER_LOG_DEBUG("FlushOnPrerollController: Clear state after state reached %s",
@@ -70,6 +71,14 @@ void FlushOnPrerollController::setTargetState(const GstState &state)
     std::unique_lock lock{m_mutex};
     m_targetState = state;
     RIALTO_SERVER_LOG_DEBUG("FlushOnPrerollController: Set target state %s", gst_element_state_get_name(state));
+    if (!m_flushingSources.empty() && state <= m_currentState)
+    {
+        RIALTO_SERVER_LOG_DEBUG("FlushOnPrerollController: Clear state after request to change the pipeline state to: "
+                                "%s",
+                                gst_element_state_get_name(state));
+        m_flushingSources.clear();
+        m_conditionVariable.notify_all();
+    }
 }
 
 void FlushOnPrerollController::reset()
