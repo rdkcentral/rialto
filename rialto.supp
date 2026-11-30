@@ -1214,3 +1214,18 @@
    fun:pthread_create*
    ...
 }
+{
+   ignore_gst_g_object_new_leak
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:malloc
+   fun:g_malloc
+   fun:g_strdup
+   ...
+   obj:*/libgstreamer-1.0.so*
+   ...
+   fun:g_object_new_valist
+   fun:g_object_new
+   ...
+   obj:*/libgstreamer-1.0.so*
+}
