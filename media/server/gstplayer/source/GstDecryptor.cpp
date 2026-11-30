@@ -308,8 +308,11 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
             {
                 firebolt::rialto::MediaKeyErrorStatus status =
                     m_decryptionService->decrypt(protectionData->keySessionId, buffer, caps);
-                if (firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED == status)
-                {
+                
+                const std::string appName = firebolt::rialto::logging::getApplicationName();
+
+                if (firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED == status && appName == "com.comcast.viper_ipa")
+                {    
                     m_hdcpOutputRestricted = true;
                     m_metadataWrapper->removeProtectionMetadata(buffer);
                     return GST_BASE_TRANSFORM_FLOW_DROPPED;

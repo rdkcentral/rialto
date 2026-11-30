@@ -433,4 +433,9 @@ void setApplicationName(const char *appName)
     std::unique_lock<std::mutex> lock{g_logHandlerMutex};
     g_applicationName = appName;
 }
+
+std::string getApplicationName()
+{
+    return g_applicationName;
+}
 } // namespace firebolt::rialto::logging

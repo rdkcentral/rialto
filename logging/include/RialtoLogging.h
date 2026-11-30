@@ -171,6 +171,7 @@ extern "C"
 #ifdef __cplusplus
 
 #include <functional>
+#include <string>
 
 namespace firebolt::rialto::logging
 {
@@ -234,6 +235,13 @@ bool isConsoleLoggingEnabled();
  * @param[in] appName   : The application name to set for logging.
  */
 void setApplicationName(const char *appName);
+
+/**
+ * @brief Get the application name used in logging.
+ *
+ * @retval The current application name. Empty when not set.
+ */
+const std::string getApplicationName();
 
 } // namespace firebolt::rialto::logging
 
