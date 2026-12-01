@@ -645,8 +645,8 @@ void GstGenericPlayer::registerMetricElement(GstElement *element, MediaSourceTyp
     mapper->UnregisterElement(element);
     mapper->RegisterElement(element, static_cast<uint32_t>(sessionId), static_cast<uint32_t>(sourceId));
     if (std::find_if(m_registeredMetricElements.begin(), m_registeredMetricElements.end(),
-                     [element](const PendingMetricElement &registered) { return registered.element == element; }) ==
-        m_registeredMetricElements.end())
+                     [element](const PendingMetricElement &registered)
+                     { return registered.element == element; }) == m_registeredMetricElements.end())
     {
         m_registeredMetricElements.push_back({element, type});
     }
