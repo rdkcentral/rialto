@@ -1502,7 +1502,10 @@ void MediaPipelineTestMethods::shouldSetReportDecodeErrors(bool reportDecodeErro
 void MediaPipelineTestMethods::shouldSetReportOutputProtection(bool reportOutputProtection)
 {
     EXPECT_CALL(*m_mediaPipelineModuleMock,
-                setReportOutputProtection(_, setReportOutputProtectionRequestMatcher(kSessionId, kVideoSourceId), _, _))
+                setReportOutputProtection(_,
+                                          setReportOutputProtectionRequestMatcher(kSessionId, kVideoSourceId,
+                                                                                  reportOutputProtection),
+                                          _, _))
         .WillOnce(DoAll(SetArgPointee<2>(m_mediaPipelineModuleMock->SetReportOutputProtectionResponse()),
                         WithArgs<0, 3>(Invoke(&(*m_mediaPipelineModuleMock), &MediaPipelineModuleMock::defaultReturn))));
 }

@@ -562,6 +562,10 @@ void GstGenericPlayer::attachSource(const std::unique_ptr<IMediaPipeline::MediaS
 
 void GstGenericPlayer::removeSource(const MediaSourceType &mediaSourceType)
 {
+    {
+        std::unique_lock lock{m_context.propertyMutex};
+        m_context.reportOutputProtection.erase(mediaSourceType);
+    }
     if (m_workerThread)
     {
         m_workerThread->enqueueTask(m_taskFactory->createRemoveSource(m_context, *this, mediaSourceType));

@@ -456,8 +456,7 @@ enum class PlaybackError
     UNKNOWN,
     DECRYPTION,        /* Player failed to decrypt a buffer and the frame has been dropped */
     OUTPUT_PROTECTION, /* Output protection (HDCP) restored after a restriction; protected frames are decrypted again */
-    OUTPUT_RESTRICTED  /* Output protection (HDCP) lost; protected frames are dropped until it is restored.
-                          Only reported when enabled with IMediaPipeline::setReportOutputProtection() */
+    OUTPUT_RESTRICTED  /* Output protection (HDCP) lost; protected frames dropped until restored. Opt-in only */
 };
 
 /**

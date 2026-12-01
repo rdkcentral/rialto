@@ -380,11 +380,12 @@ MATCHER_P2(setReportDecodeErrorsRequestMatcher, sessionId, sourceId, "")
     return (kRequest->session_id() == sessionId) && (kRequest->source_id() == sourceId);
 }
 
-MATCHER_P2(setReportOutputProtectionRequestMatcher, sessionId, sourceId, "")
+MATCHER_P3(setReportOutputProtectionRequestMatcher, sessionId, sourceId, reportOutputProtection, "")
 {
     const ::firebolt::rialto::SetReportOutputProtectionRequest *kRequest =
         dynamic_cast<const ::firebolt::rialto::SetReportOutputProtectionRequest *>(arg);
-    return (kRequest->session_id() == sessionId) && (kRequest->source_id() == sourceId);
+    return (kRequest->session_id() == sessionId) && (kRequest->source_id() == sourceId) &&
+           (kRequest->report_output_protection() == reportOutputProtection);
 }
 
 MATCHER_P2(getQueuedFramesRequestMatcher, sessionId, sourceId, "")

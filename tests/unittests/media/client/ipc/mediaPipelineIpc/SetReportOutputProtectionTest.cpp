@@ -48,10 +48,24 @@ TEST_F(RialtoClientMediaPipelineIpcSetReportOutputProtectionTest, Success)
     expectIpcApiCallSuccess();
 
     EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("setReportOutputProtection"), m_controllerMock.get(),
-                                           setReportOutputProtectionRequestMatcher(m_sessionId, m_kSourceId), _,
+                                           setReportOutputProtectionRequestMatcher(m_sessionId, m_kSourceId, true), _,
                                            m_blockingClosureMock.get()));
 
     EXPECT_TRUE(m_mediaPipelineIpc->setReportOutputProtection(m_kSourceId, true));
+}
+
+/**
+ * Test that setReportOutputProtection serializes a disabled opt-in.
+ */
+TEST_F(RialtoClientMediaPipelineIpcSetReportOutputProtectionTest, SuccessDisable)
+{
+    expectIpcApiCallSuccess();
+
+    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("setReportOutputProtection"), m_controllerMock.get(),
+                                           setReportOutputProtectionRequestMatcher(m_sessionId, m_kSourceId, false), _,
+                                           m_blockingClosureMock.get()));
+
+    EXPECT_TRUE(m_mediaPipelineIpc->setReportOutputProtection(m_kSourceId, false));
 }
 
 /**

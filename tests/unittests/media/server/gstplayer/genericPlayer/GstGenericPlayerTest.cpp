@@ -157,6 +157,20 @@ TEST_F(GstGenericPlayerTest, shouldRemoveSource)
     m_sut->removeSource(MediaSourceType::AUDIO);
 }
 
+TEST_F(GstGenericPlayerTest, shouldClearReportOutputProtectionOnRemoveSource)
+{
+    EXPECT_TRUE(m_sut->setReportOutputProtection(MediaSourceType::AUDIO, true));
+
+    std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};
+    EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*task), execute());
+    EXPECT_CALL(m_taskFactoryMock, createRemoveSource(_, _, MediaSourceType::AUDIO))
+        .WillOnce(Return(ByMove(std::move(task))));
+    m_sut->removeSource(MediaSourceType::AUDIO);
+
+    getContext([&](GenericPlayerContext &m_context)
+               { EXPECT_EQ(m_context.reportOutputProtection.count(MediaSourceType::AUDIO), 0u); });
+}
+
 TEST_F(GstGenericPlayerTest, shouldAllSourcesAttached)
 {
     std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};
