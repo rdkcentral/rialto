@@ -24,6 +24,7 @@
 #include <dlfcn.h>
 #include <unistd.h>
 
+#include <chrono>
 #include <cstdlib>
 #include <vector>
 
@@ -60,6 +61,7 @@ public:
         for (int fd : m_clientFds)
             close(fd);
         unsetenv("RIALTO_VIDEO_FRAME_CAPTURE_TARGET_SLOTS");
+        unsetenv("RIALTO_VIDEO_FRAME_CAPTURE_PAUSED_TIMEOUT_MS");
         if (m_reset)
             m_reset();
         if (m_hal)
@@ -246,9 +248,10 @@ TEST_F(VideoFrameCaptureAdmissionTest, shouldRefuseASingleSlotHalAndAdmitOnRetry
 }
 
 /*
- * Component Test: The HAL becomes ready after two "not available yet" answers
+ * Component Test: The HAL becomes ready after two SESSION_NOT_READY answers
  * Expected Results:
- *  Admission retries within the READY timeout and the commit succeeds after the third query.
+ *  With the sink at configured PAUSED (its state change still asynchronous), admission retries within the PAUSED
+ *  budget and the commit succeeds after the third query.
  *
  * Code:
  */
@@ -266,5 +269,37 @@ TEST_F(VideoFrameCaptureAdmissionTest, shouldCommitWhenTheHalBecomesReadyLate)
     EXPECT_EQ(m_callCount(FAKE_CAPTURE_HAL_CREATE_POOL), 1);
 
     tearDown();
+}
+
+/*
+ * Component Test: The HAL never becomes ready at configured PAUSED
+ * Expected Results:
+ *  With RIALTO_VIDEO_FRAME_CAPTURE_PAUSED_TIMEOUT_MS=200, admission keeps retrying SESSION_NOT_READY for about
+ *  200 ms, then the commit fails, the sink is discarded, the HAL session is deleted and no pool is created.
+ *
+ * Code:
+ */
+TEST_F(VideoFrameCaptureAdmissionTest, shouldRollBackWhenTheHalIsNeverReadyAtPaused)
+{
+    setenv("RIALTO_VIDEO_FRAME_CAPTURE_PAUSED_TIMEOUT_MS", "200", 1);
+    m_captureId = createCapture();
+    createSession();
+    prepareCommit(true);
+
+    const auto kNotReady{static_cast<std::uint32_t>(capture::CaptureStatus::SESSION_NOT_READY)};
+    for (int i = 0; i < 100; ++i) // more answers than 200 ms of 10 ms retries can use
+        m_pushResult(FAKE_CAPTURE_HAL_GET_CAPABILITIES, kNotReady);
+    const auto kStart{std::chrono::steady_clock::now()};
+    commitShouldBeRefusedByAdmission();
+    const auto kElapsed{std::chrono::steady_clock::now() - kStart};
+    EXPECT_GE(kElapsed, std::chrono::milliseconds{200});
+    EXPECT_LT(kElapsed, std::chrono::milliseconds{3000}); // far below the 5000 ms default
+    EXPECT_GT(m_callCount(FAKE_CAPTURE_HAL_GET_CAPABILITIES), 1);
+    EXPECT_EQ(m_callCount(FAKE_CAPTURE_HAL_CREATE_POOL), 0);
+    EXPECT_EQ(liveHalSessions(), 0);
+
+    gstPlayerWillBeDestructed();
+    destroySession();
+    destroyCapture(m_captureId);
 }
 } // namespace firebolt::rialto::server::ct
