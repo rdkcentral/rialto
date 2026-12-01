@@ -172,7 +172,8 @@ TEST_F(GstGenericPlayerTest, shouldClearReportOutputProtectionOnRemoveSource)
         [&](GenericPlayerContext &m_context)
         {
             EXPECT_EQ(m_context.reportOutputProtection.count(MediaSourceType::AUDIO), 0u);
-            EXPECT_EQ(m_context.outputRestricted.count(MediaSourceType::AUDIO), 0u);
+            // Restriction state mirrors the retained decryptor, so it survives source removal
+            EXPECT_EQ(m_context.outputRestricted.count(MediaSourceType::AUDIO), 1u);
         });
 }
 

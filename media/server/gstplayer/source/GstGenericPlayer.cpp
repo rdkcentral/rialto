@@ -565,7 +565,6 @@ void GstGenericPlayer::removeSource(const MediaSourceType &mediaSourceType)
     {
         std::unique_lock lock{m_context.propertyMutex};
         m_context.reportOutputProtection.erase(mediaSourceType);
-        m_context.outputRestricted.erase(mediaSourceType);
     }
     if (m_workerThread)
     {

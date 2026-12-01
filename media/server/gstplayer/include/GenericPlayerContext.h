@@ -193,6 +193,7 @@ struct GenericPlayerContext
 
     /**
      * @brief Sources whose decryptor currently reports output protection (HDCP) restricted.
+     *        Mirrors the decryptor state, which outlives source removal; cleared only on recovery.
      *        Guarded by propertyMutex.
      */
     std::set<MediaSourceType> outputRestricted{};
