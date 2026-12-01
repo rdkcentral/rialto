@@ -33,6 +33,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <unordered_map>
 #include <vector>
 
@@ -189,6 +190,12 @@ struct GenericPlayerContext
      * Protected by propertyMutex.
      */
     std::map<MediaSourceType, bool> reportOutputProtection{};
+
+    /**
+     * @brief Sources whose decryptor currently reports output protection (HDCP) restricted.
+     *        Guarded by propertyMutex.
+     */
+    std::set<MediaSourceType> outputRestricted{};
 
     /**
      * @brief Pending low latency

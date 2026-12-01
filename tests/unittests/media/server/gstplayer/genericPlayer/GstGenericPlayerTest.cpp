@@ -459,6 +459,20 @@ TEST_F(GstGenericPlayerTest, shouldSetReportOutputProtection)
     EXPECT_TRUE(m_sut->setReportOutputProtection(MediaSourceType::VIDEO, false));
 }
 
+TEST_F(GstGenericPlayerTest, shouldNotifyOngoingOutputRestrictionOnLateOptIn)
+{
+    getContext([&](GenericPlayerContext &m_context) { m_context.outputRestricted.insert(MediaSourceType::VIDEO); });
+    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(MediaSourceType::VIDEO, PlaybackError::OUTPUT_RESTRICTED));
+    EXPECT_TRUE(m_sut->setReportOutputProtection(MediaSourceType::VIDEO, true));
+    EXPECT_TRUE(m_sut->setReportOutputProtection(MediaSourceType::VIDEO, true));
+}
+
+TEST_F(GstGenericPlayerTest, shouldNotNotifyOutputRestrictionOnOptInWhenNotRestricted)
+{
+    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(_, _)).Times(0);
+    EXPECT_TRUE(m_sut->setReportOutputProtection(MediaSourceType::AUDIO, true));
+}
+
 TEST_F(GstGenericPlayerTest, shouldSetReportDecodeErrors)
 {
     std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};

@@ -700,10 +700,11 @@ void MediaPipelineModuleServiceTests::mediaPipelineServiceWillSetReportDecodeErr
         .WillOnce(Return(true));
 }
 
-void MediaPipelineModuleServiceTests::mediaPipelineServiceWillSetReportOutputProtection()
+void MediaPipelineModuleServiceTests::mediaPipelineServiceWillSetReportOutputProtection(int sessionId)
 {
     expectRequestSuccess();
-    EXPECT_CALL(m_mediaPipelineServiceMock, setReportOutputProtection(kHardcodedSessionId, _, kReportOutputProtectionVal))
+    EXPECT_CALL(*m_controllerMock, getClient()).WillOnce(Return(m_clientMock));
+    EXPECT_CALL(m_mediaPipelineServiceMock, setReportOutputProtection(sessionId, _, kReportOutputProtectionVal))
         .WillOnce(Return(true));
 }
 
@@ -714,11 +715,19 @@ void MediaPipelineModuleServiceTests::mediaPipelineServiceWillFailToSetReportDec
         .WillOnce(Return(false));
 }
 
-void MediaPipelineModuleServiceTests::mediaPipelineServiceWillFailToSetReportOutputProtection()
+void MediaPipelineModuleServiceTests::mediaPipelineServiceWillFailToSetReportOutputProtection(int sessionId)
 {
     expectRequestFailure();
-    EXPECT_CALL(m_mediaPipelineServiceMock, setReportOutputProtection(kHardcodedSessionId, _, kReportOutputProtectionVal))
+    EXPECT_CALL(*m_controllerMock, getClient()).WillOnce(Return(m_clientMock));
+    EXPECT_CALL(m_mediaPipelineServiceMock, setReportOutputProtection(sessionId, _, kReportOutputProtectionVal))
         .WillOnce(Return(false));
+}
+
+void MediaPipelineModuleServiceTests::mediaPipelineServiceWillRejectSetReportOutputProtectionForNotOwnedSession()
+{
+    expectRequestFailure();
+    EXPECT_CALL(*m_controllerMock, getClient()).WillOnce(Return(m_clientMock));
+    EXPECT_CALL(m_mediaPipelineServiceMock, setReportOutputProtection(_, _, _)).Times(0);
 }
 
 void MediaPipelineModuleServiceTests::mediaPipelineServiceWillGetQueuedFrames()
@@ -1451,12 +1460,12 @@ void MediaPipelineModuleServiceTests::sendSetReportDecodeErrorsRequestAndReceive
     m_service->setReportDecodeErrors(m_controllerMock.get(), &request, &response, m_closureMock.get());
 }
 
-void MediaPipelineModuleServiceTests::sendSetReportOutputProtectionRequestAndReceiveResponse()
+void MediaPipelineModuleServiceTests::sendSetReportOutputProtectionRequestAndReceiveResponse(int sessionId)
 {
     firebolt::rialto::SetReportOutputProtectionRequest request;
     firebolt::rialto::SetReportOutputProtectionResponse response;
 
-    request.set_session_id(kHardcodedSessionId);
+    request.set_session_id(sessionId);
     request.set_report_output_protection(kReportOutputProtectionVal);
 
     m_service->setReportOutputProtection(m_controllerMock.get(), &request, &response, m_closureMock.get());
@@ -1473,12 +1482,12 @@ void MediaPipelineModuleServiceTests::sendSetReportDecodeErrorsRequestAndReceive
     m_service->setReportDecodeErrors(m_controllerMock.get(), &request, &response, m_closureMock.get());
 }
 
-void MediaPipelineModuleServiceTests::sendSetReportOutputProtectionRequestAndReceiveFail()
+void MediaPipelineModuleServiceTests::sendSetReportOutputProtectionRequestAndReceiveFail(int sessionId)
 {
     firebolt::rialto::SetReportOutputProtectionRequest request;
     firebolt::rialto::SetReportOutputProtectionResponse response;
 
-    request.set_session_id(kHardcodedSessionId);
+    request.set_session_id(sessionId);
     request.set_report_output_protection(kReportOutputProtectionVal);
 
     m_service->setReportOutputProtection(m_controllerMock.get(), &request, &response, m_closureMock.get());

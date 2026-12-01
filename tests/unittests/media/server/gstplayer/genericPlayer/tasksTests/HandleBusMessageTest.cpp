@@ -926,6 +926,7 @@ TEST_F(HandleBusMessageTest, shouldHandleWarningMessageForUnknownSrcTypeDecrypti
 TEST_F(HandleBusMessageTest, shouldHandleApplicationMessageForVideoOutputProtection)
 {
     GstObject *decryptor = GST_OBJECT_CAST(g_object_new(GST_TYPE_BIN, nullptr));
+    m_context.outputRestricted.insert(firebolt::rialto::MediaSourceType::VIDEO);
     gst_object_set_name(decryptor, "rialtodecryptorvideo_0");
     GstStructure *hdcpFailureStructure =
         gst_structure_new("HDCPProtectionFailure", "message", G_TYPE_STRING, "HDCP Output Protection Error", NULL);
@@ -946,6 +947,7 @@ TEST_F(HandleBusMessageTest, shouldHandleApplicationMessageForVideoOutputProtect
                                                                     m_glibWrapper,      message,
                                                                     m_flushWatcherMock};
     task.execute();
+    EXPECT_EQ(m_context.outputRestricted.count(firebolt::rialto::MediaSourceType::VIDEO), 0u);
 
     gst_message_unref(message);
     g_object_unref(decryptor);
@@ -1007,6 +1009,7 @@ TEST_F(HandleBusMessageTest, shouldNotifyOutputRestrictedWhenReportingEnabled)
                                                                     m_glibWrapper,      message,
                                                                     m_flushWatcherMock};
     task.execute();
+    EXPECT_EQ(m_context.outputRestricted.count(firebolt::rialto::MediaSourceType::VIDEO), 1u);
 
     gst_message_unref(message);
     g_object_unref(decryptor);

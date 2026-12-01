@@ -892,6 +892,23 @@ void MediaPipelineModuleService::setReportOutputProtection(
     ::firebolt::rialto::SetReportOutputProtectionResponse *response, ::google::protobuf::Closure *done)
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
+    auto ipcController = dynamic_cast<firebolt::rialto::ipc::IController *>(controller);
+    if (!ipcController)
+    {
+        RIALTO_SERVER_LOG_ERROR("ipc library provided incompatible controller object");
+        controller->SetFailed("ipc library provided incompatible controller object");
+        done->Run();
+        return;
+    }
+    const auto kClientSessionsIter = m_clientSessions.find(ipcController->getClient());
+    if (kClientSessionsIter == m_clientSessions.end() ||
+        kClientSessionsIter->second.find(request->session_id()) == kClientSessionsIter->second.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Set Report Output Protection requested for a session not owned by the client");
+        controller->SetFailed("Operation failed");
+        done->Run();
+        return;
+    }
     if (!m_mediaPipelineService.setReportOutputProtection(request->session_id(), request->source_id(),
                                                           request->report_output_protection()))
     {

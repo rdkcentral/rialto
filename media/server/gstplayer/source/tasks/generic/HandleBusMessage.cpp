@@ -300,11 +300,13 @@ void HandleBusMessage::execute() const
                 const gchar *kElementName = GST_ELEMENT_NAME(GST_ELEMENT(GST_MESSAGE_SRC(m_message)));
                 if (g_strrstr(kElementName, "video"))
                 {
+                    clearOutputRestricted(firebolt::rialto::MediaSourceType::VIDEO);
                     m_gstPlayerClient->notifyPlaybackError(firebolt::rialto::MediaSourceType::VIDEO,
                                                            PlaybackError::OUTPUT_PROTECTION);
                 }
                 else if (g_strrstr(kElementName, "audio"))
                 {
+                    clearOutputRestricted(firebolt::rialto::MediaSourceType::AUDIO);
                     m_gstPlayerClient->notifyPlaybackError(firebolt::rialto::MediaSourceType::AUDIO,
                                                            PlaybackError::OUTPUT_PROTECTION);
                 }
@@ -348,6 +350,7 @@ void HandleBusMessage::handleOutputRestricted() const
     bool reportOutputProtection{false};
     {
         std::unique_lock lock{m_context.propertyMutex};
+        m_context.outputRestricted.insert(sourceType.value());
         auto it = m_context.reportOutputProtection.find(sourceType.value());
         reportOutputProtection = (it != m_context.reportOutputProtection.end()) && it->second;
     }
@@ -360,6 +363,12 @@ void HandleBusMessage::handleOutputRestricted() const
     RIALTO_SERVER_LOG_MIL("Output restricted on %s, notifying client",
                           common::convertMediaSourceType(sourceType.value()));
     m_gstPlayerClient->notifyPlaybackError(sourceType.value(), PlaybackError::OUTPUT_RESTRICTED);
+}
+
+void HandleBusMessage::clearOutputRestricted(MediaSourceType sourceType) const
+{
+    std::unique_lock lock{m_context.propertyMutex};
+    m_context.outputRestricted.erase(sourceType);
 }
 
 bool HandleBusMessage::allSourcesEos() const

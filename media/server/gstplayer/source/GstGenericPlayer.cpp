@@ -1347,8 +1347,21 @@ bool GstGenericPlayer::setReportOutputProtection(const MediaSourceType &mediaSou
 {
     RIALTO_SERVER_LOG_INFO("Set report output protection for %s source to %s",
                            common::convertMediaSourceType(mediaSourceType), reportOutputProtection ? "TRUE" : "FALSE");
-    std::unique_lock lock{m_context.propertyMutex};
-    m_context.reportOutputProtection[mediaSourceType] = reportOutputProtection;
+    bool notifyOngoingRestriction{false};
+    {
+        std::unique_lock lock{m_context.propertyMutex};
+        const auto kIt = m_context.reportOutputProtection.find(mediaSourceType);
+        const bool kWasReporting{kIt != m_context.reportOutputProtection.end() && kIt->second};
+        m_context.reportOutputProtection[mediaSourceType] = reportOutputProtection;
+        notifyOngoingRestriction = reportOutputProtection && !kWasReporting &&
+                                   m_context.outputRestricted.count(mediaSourceType) > 0;
+    }
+    if (notifyOngoingRestriction && m_gstPlayerClient)
+    {
+        RIALTO_SERVER_LOG_MIL("Output already restricted on %s, notifying client",
+                              common::convertMediaSourceType(mediaSourceType));
+        m_gstPlayerClient->notifyPlaybackError(mediaSourceType, PlaybackError::OUTPUT_RESTRICTED);
+    }
     return true;
 }
 

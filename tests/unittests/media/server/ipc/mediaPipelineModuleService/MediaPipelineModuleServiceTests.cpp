@@ -343,9 +343,9 @@ TEST_F(MediaPipelineModuleServiceTests, shouldSetReportDecodeErrors)
 TEST_F(MediaPipelineModuleServiceTests, shouldSetReportOutputProtection)
 {
     mediaPipelineServiceWillCreateSession();
-    sendCreateSessionRequestAndReceiveResponse();
-    mediaPipelineServiceWillSetReportOutputProtection();
-    sendSetReportOutputProtectionRequestAndReceiveResponse();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    mediaPipelineServiceWillSetReportOutputProtection(sessionId);
+    sendSetReportOutputProtectionRequestAndReceiveResponse(sessionId);
 }
 
 TEST_F(MediaPipelineModuleServiceTests, shouldFailToSetReportDecodeErrors)
@@ -359,9 +359,17 @@ TEST_F(MediaPipelineModuleServiceTests, shouldFailToSetReportDecodeErrors)
 TEST_F(MediaPipelineModuleServiceTests, shouldFailToSetReportOutputProtection)
 {
     mediaPipelineServiceWillCreateSession();
-    sendCreateSessionRequestAndReceiveResponse();
-    mediaPipelineServiceWillFailToSetReportOutputProtection();
-    sendSetReportOutputProtectionRequestAndReceiveFail();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    mediaPipelineServiceWillFailToSetReportOutputProtection(sessionId);
+    sendSetReportOutputProtectionRequestAndReceiveFail(sessionId);
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldRejectSetReportOutputProtectionForNotOwnedSession)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    mediaPipelineServiceWillRejectSetReportOutputProtectionForNotOwnedSession();
+    sendSetReportOutputProtectionRequestAndReceiveFail(sessionId + 1);
 }
 
 TEST_F(MediaPipelineModuleServiceTests, shouldGetQueuedFrames)
