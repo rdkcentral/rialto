@@ -31,8 +31,8 @@ protected:
     const uint32_t m_kNumFrames{3};
     const uint32_t m_kNeedDataRequestId{0};
     const bool m_kIsBufferFull{true};
-    const std::chrono::milliseconds m_kDefaultNeedMediaDataResendTimeout{15};
-    const std::chrono::milliseconds m_kLowLatencyNeedMediaDataResendTimeout{5};
+    const std::chrono::microseconds m_kDefaultNeedMediaDataResendTimeout{15000};
+    const std::chrono::microseconds m_kLowLatencyNeedMediaDataResendTimeout{250};
 
     RialtoServerMediaPipelineHaveDataTest() { createMediaPipeline(); }
 

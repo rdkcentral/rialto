@@ -59,7 +59,7 @@ public:
      *
      * @retval the new timer instance or null on error.
      */
-    virtual std::unique_ptr<ITimer> createTimer(const std::chrono::milliseconds &timeout,
+    virtual std::unique_ptr<ITimer> createTimer(const std::chrono::microseconds &timeout,
                                                 const std::function<void()> &callback,
                                                 TimerType timerType = TimerType::ONE_SHOT) const = 0;
 };

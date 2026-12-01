@@ -31,7 +31,7 @@ public:
     TimerFactoryMock() = default;
     virtual ~TimerFactoryMock() = default;
     MOCK_METHOD(std::unique_ptr<common::ITimer>, createTimer,
-                (const std::chrono::milliseconds &timeout, const std::function<void()> &callback,
+                (const std::chrono::microseconds &timeout, const std::function<void()> &callback,
                  common::TimerType timerType),
                 (const, override));
 };

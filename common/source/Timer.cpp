@@ -34,7 +34,7 @@ class CommonTimerLoop
 {
 public:
     using Clock = std::chrono::steady_clock;
-    using Duration = std::chrono::milliseconds;
+    using Duration = std::chrono::microseconds;
     using Callback = std::function<void()>;
 
     static CommonTimerLoop &instance()
@@ -235,13 +235,13 @@ std::shared_ptr<ITimerFactory> ITimerFactory::getFactory()
     return factory;
 }
 
-std::unique_ptr<ITimer> TimerFactory::createTimer(const std::chrono::milliseconds &timeout,
+std::unique_ptr<ITimer> TimerFactory::createTimer(const std::chrono::microseconds &timeout,
                                                   const std::function<void()> &callback, TimerType timerType) const
 {
     return std::make_unique<Timer>(timeout, callback, timerType);
 }
 
-Timer::Timer(const std::chrono::milliseconds &timeout, const std::function<void()> &callback, TimerType timerType)
+Timer::Timer(const std::chrono::microseconds &timeout, const std::function<void()> &callback, TimerType timerType)
 {
     if (!callback)
     {

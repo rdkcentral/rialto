@@ -1563,10 +1563,6 @@ void GstGenericPlayer::attachData(const firebolt::rialto::MediaSourceType mediaT
             m_context.lastAudioSampleTimestamps = static_cast<int64_t>(GST_BUFFER_PTS(streamInfo.buffers.back()));
         }
 
-        for (GstBuffer *buffer : streamInfo.buffers)
-        {
-            m_gstWrapper->gstAppSrcPushBuffer(GST_APP_SRC(streamInfo.appSrc), buffer);
-        }
         streamInfo.buffers.clear();
         streamInfo.isDataPushed = true;
 

@@ -1790,13 +1790,13 @@ void MediaPipelineServerInternal::scheduleNotifyNeedMediaData(MediaSourceType me
                           });
 }
 
-std::chrono::milliseconds MediaPipelineServerInternal::getNeedMediaDataTimeout(MediaSourceType mediaSourceType)
+std::chrono::microseconds MediaPipelineServerInternal::getNeedMediaDataTimeout(MediaSourceType mediaSourceType)
 {
-    constexpr std::chrono::milliseconds kNeedMediaDataResendTimeMsForLowLatency{5};
+    constexpr std::chrono::microseconds kNeedMediaDataResendTimeUsForLowLatency{250};
     if ((mediaSourceType == MediaSourceType::VIDEO && m_IsLowLatencyVideoPlayer) ||
         (mediaSourceType == MediaSourceType::AUDIO && m_IsLowLatencyAudioPlayer))
     {
-        return kNeedMediaDataResendTimeMsForLowLatency;
+        return kNeedMediaDataResendTimeUsForLowLatency;
     }
     return m_needDataDelayCalculator.getNeedMediaDataDelay(mediaSourceType);
 }

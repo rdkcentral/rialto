@@ -39,14 +39,14 @@ public:
      */
     static std::weak_ptr<ITimerFactory> m_factory;
 
-    std::unique_ptr<ITimer> createTimer(const std::chrono::milliseconds &timeout, const std::function<void()> &callback,
+    std::unique_ptr<ITimer> createTimer(const std::chrono::microseconds &timeout, const std::function<void()> &callback,
                                         TimerType timerType = TimerType::ONE_SHOT) const override;
 };
 
 class Timer : public ITimer
 {
 public:
-    Timer(const std::chrono::milliseconds &timeout, const std::function<void()> &callback,
+    Timer(const std::chrono::microseconds &timeout, const std::function<void()> &callback,
           TimerType timerType = TimerType::ONE_SHOT);
     ~Timer();
     Timer(const Timer &) = delete;
