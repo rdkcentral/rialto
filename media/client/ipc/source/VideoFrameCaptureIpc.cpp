@@ -32,21 +32,21 @@ firebolt::rialto::VideoFrameCaptureStatus toPublicStatus(firebolt::rialto::Video
     using firebolt::rialto::VideoFrameCaptureStatus;
     switch (status)
     {
-    case firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_OK:
+    case firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK:
         return VideoFrameCaptureStatus::OK;
-    case firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_NEW_FRAME:
+    case firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_NEW_FRAME:
         return VideoFrameCaptureStatus::NO_NEW_FRAME;
-    case firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME:
+    case firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_FRAME:
         return VideoFrameCaptureStatus::NO_FRAME;
-    case firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_UNSUPPORTED:
+    case firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_UNSUPPORTED:
         return VideoFrameCaptureStatus::UNSUPPORTED;
-    case firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT:
+    case firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT:
         return VideoFrameCaptureStatus::INVALID_ARGUMENT;
-    case firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_RESOURCES:
+    case firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_RESOURCES:
         return VideoFrameCaptureStatus::NO_RESOURCES;
-    case firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR:
+    case firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR:
         return VideoFrameCaptureStatus::FATAL_ERROR;
-    case firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_SESSION_NOT_READY:
+    case firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY:
         return VideoFrameCaptureStatus::SESSION_NOT_READY;
     }
     return VideoFrameCaptureStatus::FATAL_ERROR; // a value this client does not know
@@ -57,17 +57,17 @@ firebolt::rialto::client::CaptureAcquireStatus toAcquireStatus(firebolt::rialto:
     using firebolt::rialto::client::CaptureAcquireStatus;
     switch (status)
     {
-    case firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_OK:
+    case firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK:
         return CaptureAcquireStatus::OK;
-    case firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_NEW_FRAME:
+    case firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_NEW_FRAME:
         return CaptureAcquireStatus::NO_NEW_FRAME;
-    case firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME:
+    case firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_FRAME:
         return CaptureAcquireStatus::NO_FRAME;
-    case firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_UNSUPPORTED:
+    case firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_UNSUPPORTED:
         return CaptureAcquireStatus::UNSUPPORTED;
-    case firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT:
+    case firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT:
         return CaptureAcquireStatus::INVALID_ARGUMENT;
-    case firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_RESOURCES:
+    case firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_RESOURCES:
         return CaptureAcquireStatus::NO_RESOURCES;
     default:
         return CaptureAcquireStatus::FATAL_ERROR;
@@ -156,7 +156,7 @@ bool VideoFrameCaptureIpc::createVideoFrameCapture(GraphicsAPIType api, std::uin
         RIALTO_CLIENT_LOG_WARN("Failed to create a video frame capture due to '%s'", ipcController->ErrorText().c_str());
         return false;
     }
-    if (response.status() != firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_OK || !response.has_capture_id())
+    if (response.status() != firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK || !response.has_capture_id())
     {
         RIALTO_CLIENT_LOG_WARN("Server did not create a video frame capture, status %d",
                                static_cast<int>(response.status()));
@@ -280,7 +280,7 @@ bool VideoFrameCaptureIpc::releaseFrame(std::uint32_t captureId, std::uint32_t p
     m_videoFrameCaptureStub->releaseFrame(ipcController.get(), &request, &response, blockingClosure.get());
     blockingClosure->wait();
 
-    if (ipcController->Failed() || response.status() != firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_OK)
+    if (ipcController->Failed() || response.status() != firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK)
     {
         RIALTO_CLIENT_LOG_WARN("Failed to release video frame slot %u of capture %u", slotIndex, captureId);
         return false;
@@ -304,7 +304,7 @@ bool VideoFrameCaptureIpc::getPool(std::uint32_t captureId, CapturePoolDescripti
     m_videoFrameCaptureStub->getPool(ipcController.get(), &request, &response, blockingClosure.get());
     blockingClosure->wait();
 
-    if (ipcController->Failed() || response.status() != firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_OK)
+    if (ipcController->Failed() || response.status() != firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK)
     {
         RIALTO_CLIENT_LOG_WARN("Failed to get the pool of video frame capture %u", captureId);
         return false;

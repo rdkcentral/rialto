@@ -17,8 +17,8 @@
  * limitations under the License.
  */
 
-#ifndef FIREBOLT_RIALTO_SERVER_IPC_VIDEO_FRAME_CAPTURE_STATUS_H_
-#define FIREBOLT_RIALTO_SERVER_IPC_VIDEO_FRAME_CAPTURE_STATUS_H_
+#ifndef FIREBOLT_RIALTO_SERVER_IPC_VIDEO_FRAME_CAPTURE_WIRE_STATUS_H_
+#define FIREBOLT_RIALTO_SERVER_IPC_VIDEO_FRAME_CAPTURE_WIRE_STATUS_H_
 
 #include "ICaptureSession.h"
 #include "videoframecapturemodule.pb.h"
@@ -34,4 +34,4 @@ namespace firebolt::rialto::server::ipc
 ::firebolt::rialto::VideoFrameCaptureWireStatus toWireStatus(capture::CaptureStatus status);
 } // namespace firebolt::rialto::server::ipc
 
-#endif // FIREBOLT_RIALTO_SERVER_IPC_VIDEO_FRAME_CAPTURE_STATUS_H_
+#endif // FIREBOLT_RIALTO_SERVER_IPC_VIDEO_FRAME_CAPTURE_WIRE_STATUS_H_

@@ -18,9 +18,11 @@
  */
 
 #include "VideoFrameCaptureStatus.h"
+#include "videoframecapturemodule.pb.h"
 
 #include <gtest/gtest.h>
 
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -30,18 +32,27 @@ using firebolt::rialto::server::ipc::toWireStatus;
 TEST(VideoFrameCaptureStatusTest, ShouldMapEveryHalStatus)
 {
     const std::vector<std::pair<CaptureStatus, firebolt::rialto::VideoFrameCaptureWireStatus>> kTable{
-        {CaptureStatus::OK, firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_OK},
-        {CaptureStatus::NO_NEW_FRAME, firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_NEW_FRAME},
-        {CaptureStatus::UNSUPPORTED, firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_UNSUPPORTED},
-        {CaptureStatus::INVALID_ARGUMENT, firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT},
-        {CaptureStatus::NO_RESOURCES, firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_RESOURCES},
-        {CaptureStatus::NO_FRAME, firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME},
-        {CaptureStatus::FATAL_ERROR, firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR},
+        {CaptureStatus::OK, firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK},
+        {CaptureStatus::NO_NEW_FRAME, firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_NEW_FRAME},
+        {CaptureStatus::UNSUPPORTED, firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_UNSUPPORTED},
+        {CaptureStatus::INVALID_ARGUMENT, firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT},
+        {CaptureStatus::NO_RESOURCES, firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_RESOURCES},
+        {CaptureStatus::NO_FRAME, firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_FRAME},
+        {CaptureStatus::FATAL_ERROR, firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR},
         // a bug after admission: fatal
-        {CaptureStatus::SESSION_NOT_READY, firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR},
+        {CaptureStatus::SESSION_NOT_READY, firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR},
         // an unknown value: fatal
-        {static_cast<CaptureStatus>(99), firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR},
+        {static_cast<CaptureStatus>(99), firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR},
     };
     for (const auto &[kHal, kWire] : kTable)
         EXPECT_EQ(toWireStatus(kHal), kWire) << "HAL status " << static_cast<unsigned>(kHal);
+}
+
+TEST(VideoFrameCaptureStatusTest, ShouldKeepWireNumbersAfterRename)
+{
+    firebolt::rialto::GetVideoFrameCaptureCapabilitiesResponse response;
+    response.set_status(firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY);
+
+    // field 1 as a varint (tag 0x08) holding 7: the encoding before the value names gained WIRE_
+    EXPECT_EQ(response.SerializeAsString(), std::string("\x08\x07", 2));
 }

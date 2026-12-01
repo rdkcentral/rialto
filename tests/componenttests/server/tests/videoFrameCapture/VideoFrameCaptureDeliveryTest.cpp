@@ -122,7 +122,7 @@ public:
         request.set_pool_id(frame.pool_id());
         request.set_slot_index(frame.slot_index());
         request.set_acquisition_token(frame.acquisition_token());
-        VideoFrameCaptureWireStatus status{VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR};
+        VideoFrameCaptureWireStatus status{VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR};
         ConfigureAction<ReleaseVideoFrame>(m_clientStub)
             .send(request)
             .expectSuccess()
@@ -186,7 +186,7 @@ TEST_F(VideoFrameCaptureDeliveryTest, shouldAcquireAndReleaseFramesWithOwnedDesc
             .send(request)
             .expectSuccess()
             .matchResponse([](const AcquireCurrentVideoFrameResponse &response)
-                           { EXPECT_EQ(response.status(), VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME); });
+                           { EXPECT_EQ(response.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_FRAME); });
     }
     destroyCapture(m_captureId);
 
@@ -195,7 +195,7 @@ TEST_F(VideoFrameCaptureDeliveryTest, shouldAcquireAndReleaseFramesWithOwnedDesc
 
     // Step 2: a frame
     const auto kFrame = acquire();
-    ASSERT_EQ(kFrame.status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    ASSERT_EQ(kFrame.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     EXPECT_EQ(kFrame.pool_id(), kStandInPoolId);
     EXPECT_EQ(kFrame.exported_dma_bufs_size(), kFrame.frame_metadata().dma_buf_objects_size());
     ASSERT_EQ(kFrame.exported_dma_bufs_size(), 1);
@@ -214,14 +214,14 @@ TEST_F(VideoFrameCaptureDeliveryTest, shouldAcquireAndReleaseFramesWithOwnedDesc
     // Step 3: no new frame, no frame
     m_pushResult(FAKE_CAPTURE_HAL_ACQUIRE_CURRENT_FRAME, static_cast<uint32_t>(capture::CaptureStatus::NO_NEW_FRAME));
     const auto kNoNewFrame = acquire();
-    EXPECT_EQ(kNoNewFrame.status(), VIDEO_FRAME_CAPTURE_STATUS_NO_NEW_FRAME);
+    EXPECT_EQ(kNoNewFrame.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_NEW_FRAME);
     EXPECT_EQ(kNoNewFrame.exported_dma_bufs_size(), 0);
     m_pushResult(FAKE_CAPTURE_HAL_ACQUIRE_CURRENT_FRAME, static_cast<uint32_t>(capture::CaptureStatus::NO_FRAME));
-    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME);
+    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_FRAME);
 
     // Step 4: release and close
-    EXPECT_EQ(release(kFrame), VIDEO_FRAME_CAPTURE_STATUS_OK);
-    EXPECT_EQ(release(kFrame), VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT); // once only
+    EXPECT_EQ(release(kFrame), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
+    EXPECT_EQ(release(kFrame), VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT); // once only
     EXPECT_EQ(m_callCount(FAKE_CAPTURE_HAL_RELEASE_FRAME), 1);
     closeClientFds();
     EXPECT_EQ(openFrameFiles(), kBaseline);
@@ -322,7 +322,7 @@ TEST_F(VideoFrameCaptureDeliveryTest, shouldSerializeConcurrentAcquisitionsAndRe
                         .matchResponse([&](const AcquireCurrentVideoFrameResponse &response) { frame = response; });
                     for (const auto &kExported : frame.exported_dma_bufs())
                         close(kExported.fd());
-                    if (frame.status() != VIDEO_FRAME_CAPTURE_STATUS_OK)
+                    if (frame.status() != VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK)
                         continue; // NO_NEW_FRAME while every slot is held
                     ++acquired;
                     ReleaseVideoFrameRequest releaseRequest;
@@ -335,7 +335,7 @@ TEST_F(VideoFrameCaptureDeliveryTest, shouldSerializeConcurrentAcquisitionsAndRe
                         .matchResponse(
                             [&](const ReleaseVideoFrameResponse &response)
                             {
-                                if (response.status() == VIDEO_FRAME_CAPTURE_STATUS_OK)
+                                if (response.status() == VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK)
                                     ++released;
                             });
                 }
@@ -378,9 +378,9 @@ TEST_F(VideoFrameCaptureDeliveryTest, shouldDeliverFramesWhateverTheApplicationS
     for (int i = 0; i < 3; ++i)
     {
         const auto kFrame = acquire();
-        ASSERT_EQ(kFrame.status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+        ASSERT_EQ(kFrame.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
         EXPECT_EQ(kFrame.exported_dma_bufs_size(), 1);
-        EXPECT_EQ(release(kFrame), VIDEO_FRAME_CAPTURE_STATUS_OK);
+        EXPECT_EQ(release(kFrame), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     }
     closeClientFds();
 
@@ -405,14 +405,14 @@ TEST_F(VideoFrameCaptureTeardownTest, shouldDeleteTheSessionAfterALateReleaseFol
 {
     commitWithCapture();
     const auto kFrame = acquire();
-    ASSERT_EQ(kFrame.status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    ASSERT_EQ(kFrame.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
 
     willStop();
     stop(); // playbin reaches NULL: the session is retired with its sink at NULL
-    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME);
+    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_FRAME);
     EXPECT_EQ(liveSessions(), 1); // the frame is still held
 
-    EXPECT_EQ(release(kFrame), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    EXPECT_EQ(release(kFrame), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     EXPECT_EQ(liveSessions(), 0); // deleted after the release
 
     tearDownCommittedPipeline();
@@ -428,17 +428,17 @@ TEST_F(VideoFrameCaptureTeardownTest, shouldDeleteTheSessionAfterTheLastReleaseF
     commitWithCapture();
     const auto kFirst = acquire();
     const auto kSecond = acquire();
-    ASSERT_EQ(kFirst.status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
-    ASSERT_EQ(kSecond.status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    ASSERT_EQ(kFirst.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
+    ASSERT_EQ(kSecond.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
 
     captureSinkWillBeDropped();
     gstPlayerWillBeDestructed();
     destroySession();
     EXPECT_EQ(liveSessions(), 1);
 
-    EXPECT_EQ(release(kFirst), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    EXPECT_EQ(release(kFirst), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     EXPECT_EQ(liveSessions(), 1);
-    EXPECT_EQ(release(kSecond), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    EXPECT_EQ(release(kSecond), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     EXPECT_EQ(liveSessions(), 0);
     destroyCapture(m_captureId);
 }
@@ -453,7 +453,7 @@ TEST_F(VideoFrameCaptureTeardownTest, shouldReleaseAndDeleteACaptureFatalSession
 {
     commitWithCapture();
     const auto kHeld = acquire();
-    ASSERT_EQ(kHeld.status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    ASSERT_EQ(kHeld.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     void *hal = dlopen(FAKE_CAPTURE_HAL_PATH, RTLD_NOW | RTLD_NOLOAD);
     ASSERT_NE(hal, nullptr);
     auto setInvalid =
@@ -461,10 +461,10 @@ TEST_F(VideoFrameCaptureTeardownTest, shouldReleaseAndDeleteACaptureFatalSession
     dlclose(hal);
     ASSERT_NE(setInvalid, nullptr);
     setInvalid(true);
-    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR);
-    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR);
+    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR);
+    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR);
 
-    EXPECT_EQ(release(kHeld), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    EXPECT_EQ(release(kHeld), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     captureSinkWillBeDropped();
     gstPlayerWillBeDestructed();
     destroySession();
@@ -489,7 +489,7 @@ TEST_F(VideoFrameCaptureTeardownTest, shouldReleaseDeleteAndUnloadInOrderWhenThe
     commitWithCapture();
     constexpr int kHeldFrames{2};
     for (int i = 0; i < kHeldFrames; ++i)
-        ASSERT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+        ASSERT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     closeClientFds();
     std::FILE *truncated = std::fopen(logPath, "w"); // only the teardown's events count
     ASSERT_NE(truncated, nullptr);

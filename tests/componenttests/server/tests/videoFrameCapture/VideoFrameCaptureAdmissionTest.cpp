@@ -179,8 +179,8 @@ TEST_F(VideoFrameCaptureAdmissionTest, shouldAdmitTheTargetSlotCountAndReportIt)
     prepareCommit(true);
 
     // Step 1: not committed
-    EXPECT_EQ(getCapabilities().status(), VIDEO_FRAME_CAPTURE_STATUS_SESSION_NOT_READY);
-    EXPECT_EQ(getPool().status(), VIDEO_FRAME_CAPTURE_STATUS_SESSION_NOT_READY);
+    EXPECT_EQ(getCapabilities().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY);
+    EXPECT_EQ(getPool().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY);
 
     // Step 2: committed
     commitShouldSucceed();
@@ -188,28 +188,28 @@ TEST_F(VideoFrameCaptureAdmissionTest, shouldAdmitTheTargetSlotCountAndReportIt)
 
     // Step 3: the admitted session
     const auto kCapabilities = getCapabilities();
-    ASSERT_EQ(kCapabilities.status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    ASSERT_EQ(kCapabilities.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     EXPECT_EQ(kCapabilities.max_concurrent_frames(), 2U);
     EXPECT_EQ(kCapabilities.max_resources_per_frame(), 1U);
     ASSERT_EQ(kCapabilities.drm_fourccs_size(), 1);
     EXPECT_EQ(kCapabilities.drm_fourccs(0), 0x3231564eU); // NV12
 
     const auto kPool = getPool();
-    ASSERT_EQ(kPool.status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    ASSERT_EQ(kPool.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     EXPECT_NE(kPool.pool_id(), 0U);
     EXPECT_EQ(kPool.slots_size(), 2);
     EXPECT_EQ(kPool.minimum_slots(), 1U);
     EXPECT_EQ(kPool.maximum_slots(), 4U);
 
     const auto kFrame = acquire();
-    ASSERT_EQ(kFrame.status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    ASSERT_EQ(kFrame.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     EXPECT_EQ(kFrame.pool_id(), kPool.pool_id());
     release(kFrame);
 
     // Step 4: stopped
     willStop();
     stop();
-    EXPECT_EQ(getCapabilities().status(), VIDEO_FRAME_CAPTURE_STATUS_SESSION_NOT_READY);
+    EXPECT_EQ(getCapabilities().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY);
 
     tearDown();
 }

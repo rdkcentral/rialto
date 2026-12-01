@@ -72,7 +72,7 @@ TEST_F(VideoFrameCaptureRegistrationTest, createAndDestroyGlCapture)
                CreateVideoFrameCaptureResponse *response, ::google::protobuf::Closure *done)
             {
                 EXPECT_EQ(request->api(), GRAPHICS_API_TYPE_GL);
-                response->set_status(VIDEO_FRAME_CAPTURE_STATUS_OK);
+                response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
                 response->set_capture_id(kCaptureId);
                 done->Run();
             }));
@@ -105,7 +105,7 @@ TEST_F(VideoFrameCaptureRegistrationTest, noCaptureWhenServerReportsUnsupported)
             [](::google::protobuf::RpcController *, const CreateVideoFrameCaptureRequest *,
                CreateVideoFrameCaptureResponse *response, ::google::protobuf::Closure *done)
             {
-                response->set_status(VIDEO_FRAME_CAPTURE_STATUS_UNSUPPORTED);
+                response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_UNSUPPORTED);
                 done->Run();
             }));
     EXPECT_EQ(IVideoFrameCaptureFactory::createFactory()->createGLVideoFrameCapture(nullptr, nullptr), nullptr);

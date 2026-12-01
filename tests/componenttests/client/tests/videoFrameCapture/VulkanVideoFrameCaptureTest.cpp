@@ -46,7 +46,7 @@ public:
                    CreateVideoFrameCaptureResponse *response, ::google::protobuf::Closure *done)
                 {
                     EXPECT_EQ(request->api(), GRAPHICS_API_TYPE_VULKAN);
-                    response->set_status(VIDEO_FRAME_CAPTURE_STATUS_OK);
+                    response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
                     response->set_capture_id(kCaptureId);
                     done->Run();
                 }));

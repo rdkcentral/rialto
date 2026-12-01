@@ -8,7 +8,7 @@
 
 ## 2. Wire value names (D2)
 
-- [ ] 2.1 In `proto/videoframecapturemodule.proto`, rename every `VIDEO_FRAME_CAPTURE_STATUS_<X>` value to `VIDEO_FRAME_CAPTURE_WIRE_STATUS_<X>`, including every field default, and keep the numbers. Update the comment to say the value names follow the interim proto at d1cf732. Rename the uses in `VideoFrameCaptureStatus.cpp`, `VideoFrameCaptureModuleService.cpp`, `VideoFrameCaptureIpc.cpp` and the IPC unit and component tests. Verify: `./build_ut.py -s serveripc clientipc -j 6` passes. Add one unit test that serialises a capabilities reply with `SESSION_NOT_READY` and checks that the encoded status field is 7 (Spec Q "Wire numbers unchanged").
+- [x] 2.1 In `proto/videoframecapturemodule.proto`, rename every `VIDEO_FRAME_CAPTURE_STATUS_<X>` value to `VIDEO_FRAME_CAPTURE_WIRE_STATUS_<X>`, including every field default, and keep the numbers. Update the comment to say the value names follow the interim proto at d1cf732. Rename the uses in `VideoFrameCaptureStatus.cpp`, `VideoFrameCaptureModuleService.cpp`, `VideoFrameCaptureIpc.cpp` and the IPC unit and component tests. Verify: `./build_ut.py -s serveripc clientipc -j 6` passes. Add one unit test that serialises a capabilities reply with `SESSION_NOT_READY` and checks that the encoded status field is 7 (Spec Q "Wire numbers unchanged").
 
 ## 3. One-argument capabilities query (D1)
 

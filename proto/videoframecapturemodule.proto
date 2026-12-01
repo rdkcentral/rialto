@@ -53,18 +53,18 @@ enum VideoFrameCaptureGraphicsAPIType {
  * @brief Result of a Video Frame Capture operation.
  *
  * Not named VideoFrameCaptureStatus: this proto's package is firebolt.rialto, so that name would clash with the
- * public firebolt::rialto::VideoFrameCaptureStatus in IVideoFrameCapture.h. Only the type name differs; the wire is
- * unaffected.
+ * public firebolt::rialto::VideoFrameCaptureStatus in IVideoFrameCapture.h. The type and value names follow the
+ * interim proto at platform-architecture-docs d1cf732; the numbers are unchanged, so the wire is unaffected.
  */
 enum VideoFrameCaptureWireStatus {
-    VIDEO_FRAME_CAPTURE_STATUS_OK = 0;
-    VIDEO_FRAME_CAPTURE_STATUS_NO_NEW_FRAME = 1;
-    VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME = 2;
-    VIDEO_FRAME_CAPTURE_STATUS_UNSUPPORTED = 3;
-    VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT = 4;
-    VIDEO_FRAME_CAPTURE_STATUS_NO_RESOURCES = 5;
-    VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR = 6;
-    VIDEO_FRAME_CAPTURE_STATUS_SESSION_NOT_READY = 7;
+    VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK = 0;
+    VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_NEW_FRAME = 1;
+    VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_FRAME = 2;
+    VIDEO_FRAME_CAPTURE_WIRE_STATUS_UNSUPPORTED = 3;
+    VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT = 4;
+    VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_RESOURCES = 5;
+    VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR = 6;
+    VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY = 7;
 }
 
 /**
@@ -82,7 +82,7 @@ message GetVideoFrameCaptureCapabilitiesRequest {
     optional uint32 capture_id = 2;
 }
 message GetVideoFrameCaptureCapabilitiesResponse {
-    optional VideoFrameCaptureWireStatus status = 1 [default = VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR];
+    optional VideoFrameCaptureWireStatus status = 1 [default = VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR];
     optional uint32 max_concurrent_frames = 2;
     optional uint32 max_resources_per_frame = 3;
     optional uint32 supports_protected_content = 4;
@@ -101,7 +101,7 @@ message CreateVideoFrameCaptureRequest {
     optional VideoFrameCaptureGraphicsAPIType api = 1 [default = GRAPHICS_API_TYPE_UNKNOWN];
 }
 message CreateVideoFrameCaptureResponse {
-    optional VideoFrameCaptureWireStatus status = 1 [default = VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR];
+    optional VideoFrameCaptureWireStatus status = 1 [default = VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR];
     optional uint32 capture_id = 2;
 }
 
@@ -201,7 +201,7 @@ message GetVideoFrameCapturePoolRequest {
     optional uint32 capture_id = 1;
 }
 message GetVideoFrameCapturePoolResponse {
-    optional VideoFrameCaptureWireStatus status = 1 [default = VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR];
+    optional VideoFrameCaptureWireStatus status = 1 [default = VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR];
     optional uint32 pool_id = 2;
     optional uint32 drm_fourcc = 3;
     optional uint64 drm_modifier = 4;
@@ -266,7 +266,7 @@ message VideoFrameCaptureFrameMetadata {
 }
 
 message AcquireCurrentVideoFrameResponse {
-    optional VideoFrameCaptureWireStatus status = 1 [default = VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR];
+    optional VideoFrameCaptureWireStatus status = 1 [default = VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR];
     optional uint32 pool_id = 2;
     optional uint32 slot_index = 3;
     optional int64 presentation_time_ns = 4;
@@ -292,7 +292,7 @@ message ReleaseVideoFrameRequest {
     optional uint64 acquisition_token = 4;
 }
 message ReleaseVideoFrameResponse {
-    optional VideoFrameCaptureWireStatus status = 1 [default = VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR];
+    optional VideoFrameCaptureWireStatus status = 1 [default = VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR];
 }
 
 service VideoFrameCaptureModule {

@@ -35,7 +35,7 @@ public:
                 [](::google::protobuf::RpcController *, const AcquireCurrentVideoFrameRequest *,
                    AcquireCurrentVideoFrameResponse *response, ::google::protobuf::Closure *done)
                 {
-                    response->set_status(VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME);
+                    response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_FRAME);
                     done->Run();
                 }))
             .RetiresOnSaturation();

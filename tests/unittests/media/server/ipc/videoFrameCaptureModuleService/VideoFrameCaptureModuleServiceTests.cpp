@@ -71,7 +71,7 @@ TEST_F(VideoFrameCaptureModuleServiceTests, ShouldCreateGlCapture)
         .WillOnce(DoAll(SetArgReferee<2>(7u), Return(VideoFrameCaptureServiceStatus::OK)));
 
     const auto kResponse = create(m_client, GRAPHICS_API_TYPE_GL);
-    EXPECT_EQ(kResponse.status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    EXPECT_EQ(kResponse.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     EXPECT_EQ(kResponse.capture_id(), 7u);
 }
 
@@ -82,7 +82,7 @@ TEST_F(VideoFrameCaptureModuleServiceTests, ShouldReportUnsupportedWithoutCaptur
         .WillOnce(Return(VideoFrameCaptureServiceStatus::UNSUPPORTED));
 
     const auto kResponse = create(m_client, GRAPHICS_API_TYPE_VULKAN);
-    EXPECT_EQ(kResponse.status(), VIDEO_FRAME_CAPTURE_STATUS_UNSUPPORTED);
+    EXPECT_EQ(kResponse.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_UNSUPPORTED);
     EXPECT_FALSE(kResponse.has_capture_id());
 }
 
@@ -92,7 +92,7 @@ TEST_F(VideoFrameCaptureModuleServiceTests, ShouldPassUnknownApiAsNone)
     EXPECT_CALL(m_service, createCapture(1, std::optional<GraphicsAPIType>{}, _))
         .WillOnce(Return(VideoFrameCaptureServiceStatus::INVALID_ARGUMENT));
 
-    EXPECT_EQ(create(m_client, GRAPHICS_API_TYPE_UNKNOWN).status(), VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(create(m_client, GRAPHICS_API_TYPE_UNKNOWN).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT);
 }
 
 TEST_F(VideoFrameCaptureModuleServiceTests, ShouldGiveEachConnectionItsOwnClientId)

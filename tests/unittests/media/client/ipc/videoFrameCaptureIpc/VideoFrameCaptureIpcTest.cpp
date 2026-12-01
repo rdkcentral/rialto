@@ -64,7 +64,7 @@ TEST_F(VideoFrameCaptureIpcTest, ShouldMapSuccessToCaptureId)
                                            m_blockingClosureMock.get()))
         .WillOnce(WithArgs<3>(
             Invoke([this](google::protobuf::Message *response)
-                   { setCreateResponse(response, firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_OK, true); })));
+                   { setCreateResponse(response, firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK, true); })));
 
     std::uint32_t captureId{0};
     EXPECT_TRUE(m_sut->createVideoFrameCapture(firebolt::rialto::GraphicsAPIType::GL, captureId));
@@ -77,9 +77,9 @@ TEST_F(VideoFrameCaptureIpcTest, ShouldMapUnsupportedToFailure)
     expectIpcApiCallSuccess();
     EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("createVideoFrameCapture"), m_controllerMock.get(), _, _,
                                            m_blockingClosureMock.get()))
-        .WillOnce(WithArgs<3>(
-            Invoke([this](google::protobuf::Message *response)
-                   { setCreateResponse(response, firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_UNSUPPORTED, false); })));
+        .WillOnce(WithArgs<3>(Invoke(
+            [this](google::protobuf::Message *response)
+            { setCreateResponse(response, firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_UNSUPPORTED, false); })));
 
     std::uint32_t captureId{0};
     EXPECT_FALSE(m_sut->createVideoFrameCapture(firebolt::rialto::GraphicsAPIType::GL, captureId));
@@ -128,7 +128,7 @@ namespace
 void fillFrame(google::protobuf::Message *message, int fd)
 {
     auto *response = dynamic_cast<firebolt::rialto::AcquireCurrentVideoFrameResponse *>(message);
-    response->set_status(firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_OK);
+    response->set_status(firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     response->set_pool_id(4);
     response->set_slot_index(1);
     response->set_acquisition_token(99);
@@ -198,10 +198,10 @@ TEST_F(VideoFrameCaptureIpcTest, ShouldMapAcquireStatuses)
 {
     createVideoFrameCaptureIpc();
     const std::vector<std::pair<firebolt::rialto::VideoFrameCaptureWireStatus, CaptureAcquireStatus>> kCases{
-        {firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_NEW_FRAME, CaptureAcquireStatus::NO_NEW_FRAME},
-        {firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME, CaptureAcquireStatus::NO_FRAME},
-        {firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_RESOURCES, CaptureAcquireStatus::NO_RESOURCES},
-        {firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR, CaptureAcquireStatus::FATAL_ERROR},
+        {firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_NEW_FRAME, CaptureAcquireStatus::NO_NEW_FRAME},
+        {firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_FRAME, CaptureAcquireStatus::NO_FRAME},
+        {firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_RESOURCES, CaptureAcquireStatus::NO_RESOURCES},
+        {firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR, CaptureAcquireStatus::FATAL_ERROR},
     };
     for (const auto &kCase : kCases)
     {
@@ -240,7 +240,7 @@ TEST_F(VideoFrameCaptureIpcTest, ShouldReleaseFrame)
                 EXPECT_EQ(request->slot_index(), 1u);
                 EXPECT_EQ(request->acquisition_token(), 99u);
                 dynamic_cast<firebolt::rialto::ReleaseVideoFrameResponse *>(response)->set_status(
-                    firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_OK);
+                    firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
             })));
     EXPECT_TRUE(m_sut->releaseFrame(7, 4, 1, 99));
 }
@@ -255,7 +255,7 @@ TEST_F(VideoFrameCaptureIpcTest, ShouldGetPool)
             [](google::protobuf::Message *message)
             {
                 auto *response = dynamic_cast<firebolt::rialto::GetVideoFrameCapturePoolResponse *>(message);
-                response->set_status(firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_OK);
+                response->set_status(firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
                 response->set_pool_id(4);
                 response->add_slots();
                 response->add_slots();
@@ -279,7 +279,7 @@ TEST_F(VideoFrameCaptureIpcTest, ShouldGetCapabilities)
                 EXPECT_EQ(request->capture_id(), 7u);
                 EXPECT_EQ(request->api(), firebolt::rialto::GRAPHICS_API_TYPE_VULKAN);
                 auto *response = dynamic_cast<firebolt::rialto::GetVideoFrameCaptureCapabilitiesResponse *>(reply);
-                response->set_status(firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_OK);
+                response->set_status(firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
                 response->set_max_concurrent_frames(3);
                 response->set_max_resources_per_frame(1);
                 response->set_supports_protected_content(0);
@@ -299,13 +299,13 @@ TEST_F(VideoFrameCaptureIpcTest, ShouldMapCapabilitiesStatuses)
 {
     createVideoFrameCaptureIpc();
     const std::vector<std::pair<firebolt::rialto::VideoFrameCaptureWireStatus, VideoFrameCaptureStatus>> kCases{
-        {firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_NEW_FRAME, VideoFrameCaptureStatus::NO_NEW_FRAME},
-        {firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME, VideoFrameCaptureStatus::NO_FRAME},
-        {firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_UNSUPPORTED, VideoFrameCaptureStatus::UNSUPPORTED},
-        {firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT, VideoFrameCaptureStatus::INVALID_ARGUMENT},
-        {firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_RESOURCES, VideoFrameCaptureStatus::NO_RESOURCES},
-        {firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR, VideoFrameCaptureStatus::FATAL_ERROR},
-        {firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_SESSION_NOT_READY, VideoFrameCaptureStatus::SESSION_NOT_READY},
+        {firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_NEW_FRAME, VideoFrameCaptureStatus::NO_NEW_FRAME},
+        {firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_FRAME, VideoFrameCaptureStatus::NO_FRAME},
+        {firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_UNSUPPORTED, VideoFrameCaptureStatus::UNSUPPORTED},
+        {firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT, VideoFrameCaptureStatus::INVALID_ARGUMENT},
+        {firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_RESOURCES, VideoFrameCaptureStatus::NO_RESOURCES},
+        {firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR, VideoFrameCaptureStatus::FATAL_ERROR},
+        {firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY, VideoFrameCaptureStatus::SESSION_NOT_READY},
     };
     for (const auto &kCase : kCases)
     {

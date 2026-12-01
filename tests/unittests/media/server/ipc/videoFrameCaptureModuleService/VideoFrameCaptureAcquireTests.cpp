@@ -114,7 +114,7 @@ TEST_F(VideoFrameCaptureAcquireTests, OkFillsTheReplyAndHandsOverTheDescriptors)
     EXPECT_CALL(m_controller, setDeliveryCallback(_));
 
     const auto kResponse = acquire();
-    ASSERT_EQ(kResponse.status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    ASSERT_EQ(kResponse.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     EXPECT_EQ(kResponse.pool_id(), kPoolId);
     EXPECT_EQ(kResponse.slot_index(), 1U);
     EXPECT_EQ(kResponse.acquisition_token(), 42U);
@@ -139,29 +139,29 @@ TEST_F(VideoFrameCaptureAcquireTests, NoNewFrameAndNoResourcesArePassedOn)
         .WillOnce(Return(CaptureStatus::NO_NEW_FRAME))
         .WillOnce(Return(CaptureStatus::NO_RESOURCES));
     const auto kNoNewFrame = acquire();
-    EXPECT_EQ(kNoNewFrame.status(), VIDEO_FRAME_CAPTURE_STATUS_NO_NEW_FRAME);
+    EXPECT_EQ(kNoNewFrame.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_NEW_FRAME);
     EXPECT_EQ(kNoNewFrame.exported_dma_bufs_size(), 0);
-    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_STATUS_NO_RESOURCES);
+    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_RESOURCES);
 }
 
 TEST_F(VideoFrameCaptureAcquireTests, NoFrameFromTheHalIsPassedOn)
 {
     captureIsCommitted();
     EXPECT_CALL(*m_session, acquireCurrentFrame(_)).WillOnce(Return(CaptureStatus::NO_FRAME));
-    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME);
+    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_FRAME);
 }
 
 TEST_F(VideoFrameCaptureAcquireTests, NoFrameWithoutACommittedSession)
 {
     EXPECT_CALL(m_service, hasCapture(1, kCaptureId)).WillOnce(Return(true));
     EXPECT_CALL(m_service, captureRuntime(1, kCaptureId)).WillOnce(Return(nullptr));
-    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME);
+    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_FRAME);
 }
 
 TEST_F(VideoFrameCaptureAcquireTests, UnknownCaptureIsInvalid)
 {
     EXPECT_CALL(m_service, hasCapture(1, kCaptureId)).WillOnce(Return(false));
-    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT);
 }
 
 TEST_F(VideoFrameCaptureAcquireTests, DeliveryCallbackResolvesTheFrame)
@@ -278,7 +278,7 @@ protected:
         EXPECT_CALL(m_controller, setReplyFdsOwned(true));
         EXPECT_CALL(m_controller, setDeliveryCallback(_))
             .WillOnce(Invoke([](std::function<void(bool)> callback) { callback(true); }));
-        ASSERT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+        ASSERT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     }
 };
 
@@ -293,20 +293,20 @@ TEST_F(VideoFrameCaptureReleaseTests, MatchingReleaseEndsTheLock)
                 EXPECT_EQ(frame.acquisitionToken, 42U);
                 return CaptureStatus::OK;
             }));
-    EXPECT_EQ(release(kPoolId, 1, 42).status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    EXPECT_EQ(release(kPoolId, 1, 42).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     EXPECT_FALSE(m_runtime->isSlotLocked(1));
-    EXPECT_EQ(release(kPoolId, 1, 42).status(), VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT); // only once
+    EXPECT_EQ(release(kPoolId, 1, 42).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT); // only once
 }
 
 TEST_F(VideoFrameCaptureReleaseTests, MismatchedReleasesAreInvalidAndKeepTheLock)
 {
     frameIsHeld();
     EXPECT_CALL(*m_session, releaseFrame(_)).Times(0);
-    EXPECT_EQ(release(kPoolId, 2, 42).status(), VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT);     // wrong slot
-    EXPECT_EQ(release(kPoolId, 0, 42).status(), VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT);     // unlocked slot
-    EXPECT_EQ(release(kPoolId, 1, 43).status(), VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT);     // wrong token
-    EXPECT_EQ(release(kPoolId, 99, 42).status(), VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT);    // outside the pool
-    EXPECT_EQ(release(kPoolId + 1, 1, 42).status(), VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT); // another pool
+    EXPECT_EQ(release(kPoolId, 2, 42).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT);  // wrong slot
+    EXPECT_EQ(release(kPoolId, 0, 42).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT);  // unlocked slot
+    EXPECT_EQ(release(kPoolId, 1, 43).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT);  // wrong token
+    EXPECT_EQ(release(kPoolId, 99, 42).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT); // outside the pool
+    EXPECT_EQ(release(kPoolId + 1, 1, 42).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT); // another pool
     EXPECT_TRUE(m_runtime->isSlotLocked(1));
 }
 
@@ -314,14 +314,14 @@ TEST_F(VideoFrameCaptureReleaseTests, HalReleaseFailureKeepsTheRecord)
 {
     frameIsHeld();
     EXPECT_CALL(*m_session, releaseFrame(_)).WillOnce(Return(CaptureStatus::NO_RESOURCES));
-    EXPECT_EQ(release(kPoolId, 1, 42).status(), VIDEO_FRAME_CAPTURE_STATUS_NO_RESOURCES);
+    EXPECT_EQ(release(kPoolId, 1, 42).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_RESOURCES);
     EXPECT_TRUE(m_runtime->isSlotLocked(1));
 }
 
 TEST_F(VideoFrameCaptureReleaseTests, ReleaseWithoutACommittedSessionIsInvalid)
 {
     EXPECT_CALL(m_service, sessionForRelease(1, kCaptureId, kPoolId)).WillOnce(Return(nullptr));
-    EXPECT_EQ(release(kPoolId, 1, 42).status(), VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(release(kPoolId, 1, 42).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT);
 }
 
 TEST_F(VideoFrameCaptureReleaseTests, ReleaseReachesARetiredSession)
@@ -329,7 +329,7 @@ TEST_F(VideoFrameCaptureReleaseTests, ReleaseReachesARetiredSession)
     frameIsHeld();
     m_runtime->retire(); // stop, FAILURE, pipeline or capture destruction
     EXPECT_CALL(*m_session, releaseFrame(_)).WillOnce(Return(CaptureStatus::OK));
-    EXPECT_EQ(release(kPoolId, 1, 42).status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    EXPECT_EQ(release(kPoolId, 1, 42).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
 }
 
 TEST_F(VideoFrameCaptureAcquireTests, PendingSendKeepsARetiredSessionUntilItsCallback)
@@ -361,7 +361,7 @@ TEST_F(VideoFrameCaptureAcquireTests, PendingSendKeepsARetiredSessionUntilItsCal
     std::function<void(bool)> callback;
     EXPECT_CALL(m_controller, setDeliveryCallback(_))
         .WillOnce(Invoke([&](std::function<void(bool)> registered) { callback = registered; }));
-    ASSERT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    ASSERT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
 
     // the pipeline and the capture let go while the reply is still being sent
     std::weak_ptr<CaptureSessionRuntime> watched{runtime};

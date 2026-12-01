@@ -138,21 +138,21 @@ protected:
 TEST_F(VideoFrameCaptureQueryTests, UnknownCaptureIsAnInvalidArgument)
 {
     EXPECT_CALL(m_service, captureApi(1, 99)).WillOnce(Return(std::nullopt));
-    EXPECT_EQ(getCapabilities(GRAPHICS_API_TYPE_GL, 99).status(), VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(getCapabilities(GRAPHICS_API_TYPE_GL, 99).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT);
 }
 
 TEST_F(VideoFrameCaptureQueryTests, WrongApiIsAnInvalidArgument)
 {
     glCaptureExists();
     EXPECT_CALL(*m_session, getCapabilities(_)).Times(0);
-    EXPECT_EQ(getCapabilities(GRAPHICS_API_TYPE_VULKAN).status(), VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT);
-    EXPECT_EQ(getCapabilities(GRAPHICS_API_TYPE_UNKNOWN).status(), VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(getCapabilities(GRAPHICS_API_TYPE_VULKAN).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(getCapabilities(GRAPHICS_API_TYPE_UNKNOWN).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT);
 }
 
 TEST_F(VideoFrameCaptureQueryTests, UncommittedCaptureIsNotReady)
 {
     captureIsNotCommitted();
-    EXPECT_EQ(getCapabilities().status(), VIDEO_FRAME_CAPTURE_STATUS_SESSION_NOT_READY);
+    EXPECT_EQ(getCapabilities().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY);
 }
 
 TEST_F(VideoFrameCaptureQueryTests, RetiredSessionIsNotReady)
@@ -160,7 +160,7 @@ TEST_F(VideoFrameCaptureQueryTests, RetiredSessionIsNotReady)
     captureIsCommitted(); // the runtime retires between the lookup and the query
     m_runtime->retire();
     EXPECT_CALL(*m_session, getCapabilities(_)).Times(0);
-    EXPECT_EQ(getCapabilities().status(), VIDEO_FRAME_CAPTURE_STATUS_SESSION_NOT_READY);
+    EXPECT_EQ(getCapabilities().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY);
 }
 
 TEST_F(VideoFrameCaptureQueryTests, FatalSessionIsAFatalError)
@@ -177,14 +177,14 @@ TEST_F(VideoFrameCaptureQueryTests, FatalSessionIsAFatalError)
     CaptureSessionRuntime::DeliveryTicket ticket;
     ASSERT_EQ(m_runtime->acquire([](const CapturedFrame &, bool, bool) {}, ticket), CaptureStatus::FATAL_ERROR);
     EXPECT_CALL(*m_session, getCapabilities(_)).Times(0);
-    EXPECT_EQ(getCapabilities().status(), VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR);
+    EXPECT_EQ(getCapabilities().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR);
 }
 
 TEST_F(VideoFrameCaptureQueryTests, HalErrorIsPassedOn)
 {
     captureIsCommitted();
     EXPECT_CALL(*m_session, getCapabilities(_)).WillOnce(Return(CaptureStatus::NO_RESOURCES));
-    EXPECT_EQ(getCapabilities().status(), VIDEO_FRAME_CAPTURE_STATUS_NO_RESOURCES);
+    EXPECT_EQ(getCapabilities().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_RESOURCES);
 }
 
 TEST_F(VideoFrameCaptureQueryTests, OkReportsTheAdmittedSession)
@@ -193,7 +193,7 @@ TEST_F(VideoFrameCaptureQueryTests, OkReportsTheAdmittedSession)
     EXPECT_CALL(*m_session, getCapabilities(_))
         .WillOnce(DoAll(SetArgReferee<0>(admittedCapabilities()), Return(CaptureStatus::OK)));
     const auto kResponse = getCapabilities();
-    ASSERT_EQ(kResponse.status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    ASSERT_EQ(kResponse.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     EXPECT_EQ(kResponse.max_concurrent_frames(), kSlots); // the admitted N, not maximumSlots
     EXPECT_EQ(kResponse.max_resources_per_frame(), 1U);
     EXPECT_EQ(kResponse.supports_protected_content(), 0U);
@@ -209,7 +209,7 @@ TEST_F(VideoFrameCaptureQueryTests, PoolAfterCommitIsTheAdmittedLayout)
     captureIsCommitted();
     EXPECT_CALL(*m_session, getCapabilities(_)).Times(0); // the admitted capabilities are used
     const auto kResponse = getPool();
-    ASSERT_EQ(kResponse.status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+    ASSERT_EQ(kResponse.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     EXPECT_EQ(kResponse.pool_id(), kPoolId);
     EXPECT_EQ(kResponse.drm_fourcc(), capture::test::kDrmFormatNv12);
     EXPECT_EQ(kResponse.drm_modifier(), kModifier);
@@ -229,11 +229,11 @@ TEST_F(VideoFrameCaptureQueryTests, PoolAfterCommitIsTheAdmittedLayout)
 TEST_F(VideoFrameCaptureQueryTests, PoolBeforeCommitIsNotReady)
 {
     captureIsNotCommitted();
-    EXPECT_EQ(getPool().status(), VIDEO_FRAME_CAPTURE_STATUS_SESSION_NOT_READY);
+    EXPECT_EQ(getPool().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY);
 }
 
 TEST_F(VideoFrameCaptureQueryTests, PoolOfAnUnknownCaptureIsAnInvalidArgument)
 {
     EXPECT_CALL(m_service, hasCapture(1, 99)).WillOnce(Return(false));
-    EXPECT_EQ(getPool(99).status(), VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT);
+    EXPECT_EQ(getPool(99).status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT);
 }

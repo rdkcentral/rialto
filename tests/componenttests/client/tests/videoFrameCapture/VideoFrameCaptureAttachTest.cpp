@@ -63,7 +63,7 @@ public:
                 [captureId](::google::protobuf::RpcController *, const CreateVideoFrameCaptureRequest *,
                             CreateVideoFrameCaptureResponse *response, ::google::protobuf::Closure *done)
                 {
-                    response->set_status(VIDEO_FRAME_CAPTURE_STATUS_OK);
+                    response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
                     response->set_capture_id(captureId);
                     done->Run();
                 }));

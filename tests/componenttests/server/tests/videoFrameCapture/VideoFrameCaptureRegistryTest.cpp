@@ -53,7 +53,7 @@ public:
         ConfigureAction<CreateVideoFrameCapture>(client).send(request).expectSuccess().matchResponse(
             [&](const CreateVideoFrameCaptureResponse &response)
             {
-                EXPECT_EQ(response.status(), VIDEO_FRAME_CAPTURE_STATUS_OK);
+                EXPECT_EQ(response.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
                 EXPECT_TRUE(response.has_capture_id());
                 captureId = response.capture_id();
             });
@@ -168,7 +168,7 @@ TEST_F(VideoFrameCaptureUnavailableTest, shouldReportUnsupportedWithoutCaptureHa
         .matchResponse(
             [](const CreateVideoFrameCaptureResponse &response)
             {
-                EXPECT_EQ(response.status(), VIDEO_FRAME_CAPTURE_STATUS_UNSUPPORTED);
+                EXPECT_EQ(response.status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_UNSUPPORTED);
                 EXPECT_FALSE(response.has_capture_id());
             });
 }

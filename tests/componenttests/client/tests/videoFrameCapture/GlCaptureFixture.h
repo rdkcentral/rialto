@@ -92,7 +92,7 @@ public:
                 [](::google::protobuf::RpcController *, const CreateVideoFrameCaptureRequest *,
                    CreateVideoFrameCaptureResponse *response, ::google::protobuf::Closure *done)
                 {
-                    response->set_status(VIDEO_FRAME_CAPTURE_STATUS_OK);
+                    response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
                     response->set_capture_id(kCaptureId);
                     done->Run();
                 }));
@@ -132,7 +132,7 @@ public:
                          AcquireCurrentVideoFrameResponse *response, ::google::protobuf::Closure *done)
                 {
                     EXPECT_EQ(request->capture_id(), kCaptureId);
-                    response->set_status(VIDEO_FRAME_CAPTURE_STATUS_OK);
+                    response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
                     response->set_pool_id(kPoolId);
                     response->set_slot_index(slot);
                     response->set_acquisition_token(token);
@@ -185,7 +185,7 @@ public:
                 [](::google::protobuf::RpcController *, const AcquireCurrentVideoFrameRequest *,
                    AcquireCurrentVideoFrameResponse *response, ::google::protobuf::Closure *done)
                 {
-                    response->set_status(VIDEO_FRAME_CAPTURE_STATUS_NO_NEW_FRAME);
+                    response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_NEW_FRAME);
                     done->Run();
                 }))
             .RetiresOnSaturation();
@@ -202,7 +202,7 @@ public:
                     EXPECT_EQ(request->pool_id(), kPoolId);
                     EXPECT_EQ(request->slot_index(), slot);
                     EXPECT_EQ(request->acquisition_token(), token);
-                    response->set_status(VIDEO_FRAME_CAPTURE_STATUS_OK);
+                    response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
                     done->Run();
                 }))
             .RetiresOnSaturation();
@@ -219,7 +219,7 @@ public:
                     EXPECT_EQ(request->capture_id(), kCaptureId);
                     EXPECT_EQ(request->api(), GRAPHICS_API_TYPE_GL);
                     response->set_status(status);
-                    if (status == VIDEO_FRAME_CAPTURE_STATUS_OK)
+                    if (status == VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK)
                     {
                         response->set_max_concurrent_frames(slots);
                         response->set_max_resources_per_frame(1);

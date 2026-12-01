@@ -125,7 +125,7 @@ TEST_F(GlVideoFrameCaptureTest, capabilitiesFollowTheServerBeforeAndAfterCommit)
     ASSERT_NE(capture, nullptr);
 
     // Step 1: before the commit
-    serverWillAnswerCapabilities(VIDEO_FRAME_CAPTURE_STATUS_SESSION_NOT_READY);
+    serverWillAnswerCapabilities(VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY);
     GLVideoFrameCaptureCaps caps{};
     caps.common.maxConcurrentFrames = 77;
     VideoFrameCaptureStatus status{VideoFrameCaptureStatus::OK};
@@ -134,7 +134,7 @@ TEST_F(GlVideoFrameCaptureTest, capabilitiesFollowTheServerBeforeAndAfterCommit)
     EXPECT_EQ(caps.common.maxConcurrentFrames, 77u);
 
     // Step 2: after the commit
-    serverWillAnswerCapabilities(VIDEO_FRAME_CAPTURE_STATUS_OK, 3);
+    serverWillAnswerCapabilities(VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK, 3);
     EXPECT_EQ(capture->getCapabilities(caps, status), VideoFrameCaptureStatus::OK);
     EXPECT_EQ(status, VideoFrameCaptureStatus::OK);
     EXPECT_EQ(caps.size, sizeof(GLVideoFrameCaptureCaps));

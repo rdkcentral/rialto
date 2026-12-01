@@ -27,26 +27,26 @@ namespace firebolt::rialto::server::ipc
     switch (status)
     {
     case capture::CaptureStatus::OK:
-        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_OK;
+        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK;
     case capture::CaptureStatus::NO_NEW_FRAME:
-        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_NEW_FRAME;
+        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_NEW_FRAME;
     case capture::CaptureStatus::UNSUPPORTED:
-        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_UNSUPPORTED;
+        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_UNSUPPORTED;
     case capture::CaptureStatus::INVALID_ARGUMENT:
         RIALTO_SERVER_LOG_ERROR("The capture HAL reported INVALID_ARGUMENT after admission: a Rialto or vendor bug");
-        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT;
+        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT;
     case capture::CaptureStatus::NO_RESOURCES:
-        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_RESOURCES;
+        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_RESOURCES;
     case capture::CaptureStatus::NO_FRAME:
-        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME;
+        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_FRAME;
     case capture::CaptureStatus::FATAL_ERROR:
-        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR;
+        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR;
     case capture::CaptureStatus::SESSION_NOT_READY:
         RIALTO_SERVER_LOG_ERROR("The capture HAL reported SESSION_NOT_READY after admission: a Rialto or "
                                 "vendor bug, treated as fatal");
-        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR;
+        return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR;
     }
     RIALTO_SERVER_LOG_ERROR("Unknown capture HAL status %u", static_cast<unsigned>(status));
-    return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR;
+    return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR;
 }
 } // namespace firebolt::rialto::server::ipc

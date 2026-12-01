@@ -36,7 +36,7 @@ void fillPoolLayout(const firebolt::rialto::server::CaptureSessionRuntime &runti
                     const firebolt::rialto::capture::Size &backingSize,
                     firebolt::rialto::GetVideoFrameCapturePoolResponse &metadata)
 {
-    metadata.set_status(firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_OK);
+    metadata.set_status(firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     metadata.set_pool_id(runtime.poolId());
     metadata.set_drm_fourcc(capabilities.drmFormat);
     metadata.set_drm_modifier(capabilities.drmModifier);
@@ -145,13 +145,13 @@ toProtoStatus(firebolt::rialto::server::service::VideoFrameCaptureServiceStatus 
     switch (status)
     {
     case VideoFrameCaptureServiceStatus::OK:
-        return firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_OK;
+        return firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK;
     case VideoFrameCaptureServiceStatus::UNSUPPORTED:
-        return firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_UNSUPPORTED;
+        return firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_UNSUPPORTED;
     case VideoFrameCaptureServiceStatus::INVALID_ARGUMENT:
-        return firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT;
+        return firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT;
     }
-    return firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR;
+    return firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR;
 }
 } // namespace
 
@@ -308,7 +308,7 @@ void VideoFrameCaptureModuleService::getCapabilities(
         m_videoFrameCaptureService.captureApi(clientId, request->capture_id())};
     if (!kCaptureApi || toGraphicsApi(request->api()) != kCaptureApi)
     {
-        response->set_status(VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT); // unknown capture, or another API
+        response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT); // unknown capture, or another API
         done->Run();
         return;
     }
@@ -316,7 +316,7 @@ void VideoFrameCaptureModuleService::getCapabilities(
         m_videoFrameCaptureService.captureRuntime(clientId, request->capture_id())};
     if (!runtime)
     {
-        response->set_status(VIDEO_FRAME_CAPTURE_STATUS_SESSION_NOT_READY); // not committed, or retired
+        response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY); // not committed, or retired
         done->Run();
         return;
     }
@@ -325,7 +325,7 @@ void VideoFrameCaptureModuleService::getCapabilities(
     const capture::CaptureStatus kStatus{runtime->capabilities(capabilities)};
     if (kStatus == capture::CaptureStatus::NO_FRAME)
     {
-        response->set_status(VIDEO_FRAME_CAPTURE_STATUS_SESSION_NOT_READY); // retired meanwhile
+        response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY); // retired meanwhile
     }
     else if (kStatus != capture::CaptureStatus::OK)
     {
@@ -333,7 +333,7 @@ void VideoFrameCaptureModuleService::getCapabilities(
     }
     else
     {
-        response->set_status(VIDEO_FRAME_CAPTURE_STATUS_OK);
+        response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
         response->set_max_concurrent_frames(runtime->slotCount()); // the admitted N
         response->set_max_resources_per_frame(1);
         response->set_supports_protected_content(0);
@@ -358,7 +358,7 @@ void VideoFrameCaptureModuleService::getPool(::google::protobuf::RpcController *
     }
     if (!m_videoFrameCaptureService.hasCapture(clientId, request->capture_id()))
     {
-        response->set_status(VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT);
+        response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT);
         done->Run();
         return;
     }
@@ -366,7 +366,7 @@ void VideoFrameCaptureModuleService::getPool(::google::protobuf::RpcController *
         m_videoFrameCaptureService.captureRuntime(clientId, request->capture_id())};
     if (!runtime)
     {
-        response->set_status(VIDEO_FRAME_CAPTURE_STATUS_SESSION_NOT_READY); // not committed, or retired
+        response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY); // not committed, or retired
         done->Run();
         return;
     }
@@ -389,7 +389,7 @@ void VideoFrameCaptureModuleService::acquireCurrentFrame(::google::protobuf::Rpc
     }
     if (!m_videoFrameCaptureService.hasCapture(clientId, request->capture_id()))
     {
-        response->set_status(VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT);
+        response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT);
         done->Run();
         return;
     }
@@ -397,7 +397,7 @@ void VideoFrameCaptureModuleService::acquireCurrentFrame(::google::protobuf::Rpc
         m_videoFrameCaptureService.captureRuntime(clientId, request->capture_id())};
     if (!runtime)
     {
-        response->set_status(VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME); // not committed: no session yet
+        response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_NO_FRAME); // not committed: no session yet
         done->Run();
         return;
     }
@@ -450,7 +450,7 @@ void VideoFrameCaptureModuleService::releaseFrame(::google::protobuf::RpcControl
         m_videoFrameCaptureService.sessionForRelease(clientId, request->capture_id(), request->pool_id())};
     if (!runtime)
     {
-        response->set_status(VIDEO_FRAME_CAPTURE_STATUS_INVALID_ARGUMENT);
+        response->set_status(VIDEO_FRAME_CAPTURE_WIRE_STATUS_INVALID_ARGUMENT);
         done->Run();
         return;
     }
