@@ -61,9 +61,7 @@ TEST_F(GlCaptureCapabilitiesTest, OkFillsTheCommonLimits)
     GLVideoFrameCaptureCaps caps{};
     caps.size = 0;
     caps.common.size = 0;
-    VideoFrameCaptureStatus status{VideoFrameCaptureStatus::FATAL_ERROR};
-    EXPECT_EQ(m_sut.getCapabilities(caps, status), VideoFrameCaptureStatus::OK);
-    EXPECT_EQ(status, VideoFrameCaptureStatus::OK);
+    EXPECT_EQ(m_sut.getCapabilities(caps), VideoFrameCaptureStatus::OK);
     EXPECT_EQ(caps.size, sizeof(GLVideoFrameCaptureCaps));
     EXPECT_EQ(caps.common.size, sizeof(VideoFrameCaptureCaps));
     EXPECT_EQ(caps.common.maxConcurrentFrames, 3u);
@@ -72,7 +70,7 @@ TEST_F(GlCaptureCapabilitiesTest, OkFillsTheCommonLimits)
     EXPECT_EQ(caps.common.supportsHdr, 0u);
 }
 
-TEST_F(GlCaptureCapabilitiesTest, FailureLeavesTheRecordUnchangedAndStatusesAgree)
+TEST_F(GlCaptureCapabilitiesTest, FailureIsReturnedAndLeavesTheRecordUnchanged)
 {
     for (VideoFrameCaptureStatus failure : {VideoFrameCaptureStatus::SESSION_NOT_READY,
                                             VideoFrameCaptureStatus::FATAL_ERROR, VideoFrameCaptureStatus::NO_RESOURCES})
@@ -81,9 +79,7 @@ TEST_F(GlCaptureCapabilitiesTest, FailureLeavesTheRecordUnchangedAndStatusesAgre
         GLVideoFrameCaptureCaps caps{};
         caps.common.maxConcurrentFrames = 77;
         caps.reserved_1 = 5;
-        VideoFrameCaptureStatus status{VideoFrameCaptureStatus::OK};
-        EXPECT_EQ(m_sut.getCapabilities(caps, status), failure);
-        EXPECT_EQ(status, failure);
+        EXPECT_EQ(m_sut.getCapabilities(caps), failure);
         EXPECT_EQ(caps.common.maxConcurrentFrames, 77u);
         EXPECT_EQ(caps.reserved_1, 5u);
     }

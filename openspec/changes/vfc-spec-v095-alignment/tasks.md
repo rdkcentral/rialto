@@ -12,7 +12,7 @@
 
 ## 3. One-argument capabilities query (D1)
 
-- [ ] 3.1 Remove the `status` parameter from both `getCapabilities()` pure virtuals in `media/public/include/IVideoFrameCapture.h`, update their doc comments, and change `GLVideoFrameCapture`, `VulkanVideoFrameCapture` and any mock to match. Update `GlCaptureCapabilitiesTest`, `VulkanCaptureCapabilitiesTest` and the client component tests (`GlCaptureFixture.h`, `GlVideoFrameCaptureTest.cpp`). Verify: `./build_ut.py -s client -j 6` passes, with a test that an unattached capture returns `SESSION_NOT_READY` and leaves `out` unchanged (Spec Q "Capabilities query returns its status"). The client component-test suite also passes.
+- [x] 3.1 Remove the `status` parameter from both `getCapabilities()` pure virtuals in `media/public/include/IVideoFrameCapture.h`, update their doc comments, and change `GLVideoFrameCapture`, `VulkanVideoFrameCapture` and any mock to match. Update `GlCaptureCapabilitiesTest`, `VulkanCaptureCapabilitiesTest` and the client component tests (`GlCaptureFixture.h`, `GlVideoFrameCaptureTest.cpp`). Verify: `./build_ut.py -s client -j 6` passes, with a test that an unattached capture returns `SESSION_NOT_READY` and leaves `out` unchanged (Spec Q "Capabilities query returns its status"). The client component-test suite also passes.
 
 ## 4. Capture commit (D4–D6)
 

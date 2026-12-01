@@ -113,7 +113,7 @@ TEST_F(GlVideoFrameCaptureTest, lifecycleLeavesNoDescriptorsOrGlObjects)
  *
  * Test Steps:
  *  Step 1: The server answers SESSION_NOT_READY, as before allSourcesAttached().
- *   Expect SESSION_NOT_READY returned and set, and the record unchanged.
+ *   Expect SESSION_NOT_READY returned, and the record unchanged.
  *  Step 2: The server answers OK with an admitted N of 3, as after the commit.
  *   Expect OK, maxConcurrentFrames 3, one resource per frame, and every size field set.
  *
@@ -128,15 +128,12 @@ TEST_F(GlVideoFrameCaptureTest, capabilitiesFollowTheServerBeforeAndAfterCommit)
     serverWillAnswerCapabilities(VIDEO_FRAME_CAPTURE_WIRE_STATUS_SESSION_NOT_READY);
     GLVideoFrameCaptureCaps caps{};
     caps.common.maxConcurrentFrames = 77;
-    VideoFrameCaptureStatus status{VideoFrameCaptureStatus::OK};
-    EXPECT_EQ(capture->getCapabilities(caps, status), VideoFrameCaptureStatus::SESSION_NOT_READY);
-    EXPECT_EQ(status, VideoFrameCaptureStatus::SESSION_NOT_READY);
+    EXPECT_EQ(capture->getCapabilities(caps), VideoFrameCaptureStatus::SESSION_NOT_READY);
     EXPECT_EQ(caps.common.maxConcurrentFrames, 77u);
 
     // Step 2: after the commit
     serverWillAnswerCapabilities(VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK, 3);
-    EXPECT_EQ(capture->getCapabilities(caps, status), VideoFrameCaptureStatus::OK);
-    EXPECT_EQ(status, VideoFrameCaptureStatus::OK);
+    EXPECT_EQ(capture->getCapabilities(caps), VideoFrameCaptureStatus::OK);
     EXPECT_EQ(caps.size, sizeof(GLVideoFrameCaptureCaps));
     EXPECT_EQ(caps.common.size, sizeof(VideoFrameCaptureCaps));
     EXPECT_EQ(caps.common.maxConcurrentFrames, 3u);

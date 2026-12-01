@@ -41,20 +41,20 @@ GLVideoFrameCapture::~GLVideoFrameCapture()
     }
 }
 
-VideoFrameCaptureStatus GLVideoFrameCapture::getCapabilities(GLVideoFrameCaptureCaps &out,
-                                                             VideoFrameCaptureStatus &status) const
+VideoFrameCaptureStatus GLVideoFrameCapture::getCapabilities(GLVideoFrameCaptureCaps &out) const
 {
     CaptureCapabilitiesReply reply;
-    status = m_videoFrameCaptureIpc ? m_videoFrameCaptureIpc->getCapabilities(m_captureId, GraphicsAPIType::GL, reply)
-                                    : VideoFrameCaptureStatus::FATAL_ERROR;
-    if (status == VideoFrameCaptureStatus::OK)
+    const VideoFrameCaptureStatus kStatus =
+        m_videoFrameCaptureIpc ? m_videoFrameCaptureIpc->getCapabilities(m_captureId, GraphicsAPIType::GL, reply)
+                               : VideoFrameCaptureStatus::FATAL_ERROR;
+    if (kStatus == VideoFrameCaptureStatus::OK)
     {
         GLVideoFrameCaptureCaps caps{};
         caps.size = sizeof(GLVideoFrameCaptureCaps);
         caps.common = commonCapabilitiesOf(reply);
         out = caps; // only on OK
     }
-    return status;
+    return kStatus;
 }
 
 GLFrameAcquisition GLVideoFrameCapture::acquireCurrentFrame()

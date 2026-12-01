@@ -318,11 +318,9 @@ public:
      * that, and after the pipeline stopped, it returns SESSION_NOT_READY. Querying capabilities does not reserve
      * frame slots or create graphics resources. On any result other than OK, out is left unchanged.
      * @param[out] out Receives the common limits.
-     * @param[out] status Receives the result status of the query, the same value as returned.
      * @retval The result status of the query.
      */
-    virtual VideoFrameCaptureStatus getCapabilities(GLVideoFrameCaptureCaps &out,
-                                                    VideoFrameCaptureStatus &status) const = 0;
+    virtual VideoFrameCaptureStatus getCapabilities(GLVideoFrameCaptureCaps &out) const = 0;
     /**
      * @brief Acquires the current STC-selected GL frame.
      *
@@ -356,11 +354,9 @@ public:
      * As IGLVideoFrameCapture::getCapabilities(). supportedFormats lists the formats Rialto can import that the
      * capture's physical device supports with the platform's format modifier.
      * @param[out] out Receives supported Vulkan formats and common limits.
-     * @param[out] status Receives the result status of the query, the same value as returned.
      * @retval The result status of the query.
      */
-    virtual VideoFrameCaptureStatus getCapabilities(VulkanVideoFrameCaptureCaps &out,
-                                                    VideoFrameCaptureStatus &status) const = 0;
+    virtual VideoFrameCaptureStatus getCapabilities(VulkanVideoFrameCaptureCaps &out) const = 0;
     /**
      * @brief Acquires the current STC-selected Vulkan frame, as IGLVideoFrameCapture does for GL.
      *

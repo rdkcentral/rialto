@@ -46,7 +46,7 @@ public:
     ~GLVideoFrameCapture() override;
 
     GraphicsAPIType apiType() const override { return GraphicsAPIType::GL; }
-    VideoFrameCaptureStatus getCapabilities(GLVideoFrameCaptureCaps &out, VideoFrameCaptureStatus &status) const override;
+    VideoFrameCaptureStatus getCapabilities(GLVideoFrameCaptureCaps &out) const override;
     GLFrameAcquisition acquireCurrentFrame() override;
 
     std::uint32_t captureId() const override { return m_captureId; }

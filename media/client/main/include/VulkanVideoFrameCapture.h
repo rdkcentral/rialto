@@ -48,8 +48,7 @@ public:
     ~VulkanVideoFrameCapture() override;
 
     GraphicsAPIType apiType() const override { return GraphicsAPIType::VULKAN; }
-    VideoFrameCaptureStatus getCapabilities(VulkanVideoFrameCaptureCaps &out,
-                                            VideoFrameCaptureStatus &status) const override;
+    VideoFrameCaptureStatus getCapabilities(VulkanVideoFrameCaptureCaps &out) const override;
     VulkanFrameAcquisition acquireCurrentFrame() override;
 
     std::uint32_t captureId() const override { return m_captureId; }

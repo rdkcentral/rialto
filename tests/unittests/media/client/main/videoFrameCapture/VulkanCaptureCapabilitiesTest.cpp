@@ -51,13 +51,7 @@ protected:
             .WillOnce(DoAll(SetArgReferee<2>(reply), Return(VideoFrameCaptureStatus::OK)));
     }
 
-    VideoFrameCaptureStatus query(VulkanVideoFrameCaptureCaps &caps)
-    {
-        VideoFrameCaptureStatus status{VideoFrameCaptureStatus::FATAL_ERROR};
-        const VideoFrameCaptureStatus kReturned{m_sut->getCapabilities(caps, status)};
-        EXPECT_EQ(kReturned, status);
-        return kReturned;
-    }
+    VideoFrameCaptureStatus query(VulkanVideoFrameCaptureCaps &caps) { return m_sut->getCapabilities(caps); }
 
     std::shared_ptr<NiceMock<VideoFrameCaptureIpcMock>> m_ipc{std::make_shared<NiceMock<VideoFrameCaptureIpcMock>>()};
     std::shared_ptr<VulkanVideoFrameCapture> m_sut{

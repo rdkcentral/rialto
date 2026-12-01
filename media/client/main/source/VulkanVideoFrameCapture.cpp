@@ -46,16 +46,15 @@ VulkanVideoFrameCapture::~VulkanVideoFrameCapture()
     }
 }
 
-VideoFrameCaptureStatus VulkanVideoFrameCapture::getCapabilities(VulkanVideoFrameCaptureCaps &out,
-                                                                 VideoFrameCaptureStatus &status) const
+VideoFrameCaptureStatus VulkanVideoFrameCapture::getCapabilities(VulkanVideoFrameCaptureCaps &out) const
 {
     CaptureCapabilitiesReply reply;
-    status = m_videoFrameCaptureIpc
-                 ? m_videoFrameCaptureIpc->getCapabilities(m_captureId, GraphicsAPIType::VULKAN, reply)
-                 : VideoFrameCaptureStatus::FATAL_ERROR;
-    if (status != VideoFrameCaptureStatus::OK)
+    const VideoFrameCaptureStatus kStatus =
+        m_videoFrameCaptureIpc ? m_videoFrameCaptureIpc->getCapabilities(m_captureId, GraphicsAPIType::VULKAN, reply)
+                               : VideoFrameCaptureStatus::FATAL_ERROR;
+    if (kStatus != VideoFrameCaptureStatus::OK)
     {
-        return status;
+        return kStatus;
     }
 
     VulkanVideoFrameCaptureCaps caps{};
@@ -82,7 +81,7 @@ VideoFrameCaptureStatus VulkanVideoFrameCapture::getCapabilities(VulkanVideoFram
         }
     }
     out = std::move(caps); // only on OK
-    return status;
+    return kStatus;
 }
 
 VulkanFrameAcquisition VulkanVideoFrameCapture::acquireCurrentFrame()
