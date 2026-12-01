@@ -171,7 +171,7 @@ TEST_F(GstDispatcherThreadTest, UnfilteredMessageTypeIsIgnored)
     sut.reset();
 }
 
-TEST_F(GstDispatcherThreadTest, ApplicationMessageIsForwardedToMetricsClient)
+TEST_F(GstDispatcherThreadTest, ApplicationMessageIsForwardedToMetricsClientOnly)
 {
     auto sut = createSut();
 
@@ -184,8 +184,8 @@ TEST_F(GstDispatcherThreadTest, ApplicationMessageIsForwardedToMetricsClient)
     ASSERT_NE(nullptr, message);
 
     EXPECT_CALL(m_client, handleMetricMessage(message));
-    EXPECT_CALL(*m_gstWrapperMock, gstMessageRef(message)).WillOnce(Return(message));
-    EXPECT_CALL(m_client, handleBusMessage(message));
+    EXPECT_CALL(*m_gstWrapperMock, gstMessageRef(_)).Times(0);
+    EXPECT_CALL(m_client, handleBusMessage(_)).Times(0);
 
     EXPECT_EQ(G_SOURCE_CONTINUE, triggerBusMessage(message));
     gst_message_unref(message);

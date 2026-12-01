@@ -147,7 +147,8 @@ void GstDispatcherThread::handleMessage(GstMessage *message)
         m_client.handleMetricMessage(message);
     }
 
-    bool shouldHandleMessage{handledMessageType};
+    // Metric messages are already handled above; queuing them to the gst worker would only be ignored there.
+    bool shouldHandleMessage{handledMessageType && !metricMessage};
     if (GST_MESSAGE_SRC(message) == GST_OBJECT(m_pipeline))
     {
         switch (GST_MESSAGE_TYPE(message))
