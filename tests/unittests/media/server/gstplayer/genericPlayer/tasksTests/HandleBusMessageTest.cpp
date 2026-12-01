@@ -926,7 +926,6 @@ TEST_F(HandleBusMessageTest, shouldHandleWarningMessageForUnknownSrcTypeDecrypti
 TEST_F(HandleBusMessageTest, shouldHandleApplicationMessageForVideoOutputProtection)
 {
     GstObject *decryptor = GST_OBJECT_CAST(g_object_new(GST_TYPE_BIN, nullptr));
-    m_context.outputRestricted.insert(firebolt::rialto::MediaSourceType::VIDEO);
     gst_object_set_name(decryptor, "rialtodecryptorvideo_0");
     GstStructure *hdcpFailureStructure =
         gst_structure_new("HDCPProtectionFailure", "message", G_TYPE_STRING, "HDCP Output Protection Error", NULL);
@@ -938,8 +937,8 @@ TEST_F(HandleBusMessageTest, shouldHandleApplicationMessageForVideoOutputProtect
         .WillOnce(Return(false));
     EXPECT_CALL(*m_gstWrapper, gstStructureHasName(hdcpFailureStructure, StrEq("HDCPProtectionFailure")))
         .WillOnce(Return(true));
-    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(firebolt::rialto::MediaSourceType::VIDEO,
-                                                       firebolt::rialto::PlaybackError::OUTPUT_PROTECTION));
+    EXPECT_CALL(m_gstPlayerClient, notifyOutputRestrictionCleared(firebolt::rialto::MediaSourceType::VIDEO));
+    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(_, _)).Times(0);
     EXPECT_CALL(*m_gstWrapper, gstMessageUnref(message));
 
     firebolt::rialto::server::tasks::generic::HandleBusMessage task{m_context,          m_gstPlayer,
@@ -947,7 +946,6 @@ TEST_F(HandleBusMessageTest, shouldHandleApplicationMessageForVideoOutputProtect
                                                                     m_glibWrapper,      message,
                                                                     m_flushWatcherMock};
     task.execute();
-    EXPECT_EQ(m_context.outputRestricted.count(firebolt::rialto::MediaSourceType::VIDEO), 0u);
 
     gst_message_unref(message);
     g_object_unref(decryptor);
@@ -970,8 +968,8 @@ TEST_F(HandleBusMessageTest, shouldHandleApplicationMessageForAudioOutputProtect
         .WillOnce(Return(false));
     EXPECT_CALL(*m_gstWrapper, gstStructureHasName(hdcpFailureStructure, StrEq("HDCPProtectionFailure")))
         .WillOnce(Return(true));
-    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(firebolt::rialto::MediaSourceType::AUDIO,
-                                                       firebolt::rialto::PlaybackError::OUTPUT_PROTECTION));
+    EXPECT_CALL(m_gstPlayerClient, notifyOutputRestrictionCleared(firebolt::rialto::MediaSourceType::AUDIO));
+    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(_, _)).Times(0);
     EXPECT_CALL(*m_gstWrapper, gstMessageUnref(message));
 
     firebolt::rialto::server::tasks::generic::HandleBusMessage task{m_context,          m_gstPlayer,
@@ -985,11 +983,10 @@ TEST_F(HandleBusMessageTest, shouldHandleApplicationMessageForAudioOutputProtect
 }
 
 /**
- * Test HandleBusMessage notifies OUTPUT_RESTRICTED for HDCP restricted messages when reporting is enabled.
+ * Test HandleBusMessage always notifies OUTPUT_RESTRICTED for HDCP restricted messages.
  */
-TEST_F(HandleBusMessageTest, shouldNotifyOutputRestrictedWhenReportingEnabled)
+TEST_F(HandleBusMessageTest, shouldNotifyOutputRestricted)
 {
-    m_context.reportOutputProtection[firebolt::rialto::MediaSourceType::VIDEO] = true;
     GstObject *decryptor = GST_OBJECT_CAST(g_object_new(GST_TYPE_BIN, nullptr));
     gst_object_set_name(decryptor, "rialtodecryptorvideo_0");
     GstStructure *restrictedStructure =
@@ -1009,21 +1006,18 @@ TEST_F(HandleBusMessageTest, shouldNotifyOutputRestrictedWhenReportingEnabled)
                                                                     m_glibWrapper,      message,
                                                                     m_flushWatcherMock};
     task.execute();
-    EXPECT_EQ(m_context.outputRestricted.count(firebolt::rialto::MediaSourceType::VIDEO), 1u);
 
     gst_message_unref(message);
     g_object_unref(decryptor);
 }
 
 /**
- * Test HandleBusMessage does not notify the client about HDCP restriction when reporting is not enabled,
- * which keeps the legacy behaviour (frames dropped silently, only recovery reported).
+ * Test HandleBusMessage notifies OUTPUT_RESTRICTED for audio HDCP restricted messages.
  */
-TEST_F(HandleBusMessageTest, shouldNotNotifyOutputRestrictedWhenReportingDisabled)
+TEST_F(HandleBusMessageTest, shouldNotifyAudioOutputRestricted)
 {
-    m_context.reportOutputProtection[firebolt::rialto::MediaSourceType::AUDIO] = true;
     GstObject *decryptor = GST_OBJECT_CAST(g_object_new(GST_TYPE_BIN, nullptr));
-    gst_object_set_name(decryptor, "rialtodecryptorvideo_0");
+    gst_object_set_name(decryptor, "rialtodecryptoraudio_0");
     GstStructure *restrictedStructure =
         gst_structure_new("HDCPOutputRestricted", "message", G_TYPE_STRING, "HDCP Output Restricted", NULL);
     GstMessage *message = gst_message_new_application(decryptor, restrictedStructure);
@@ -1032,7 +1026,8 @@ TEST_F(HandleBusMessageTest, shouldNotNotifyOutputRestrictedWhenReportingDisable
     EXPECT_CALL(m_flushWatcherMock, isAsyncFlushOngoing()).WillRepeatedly(Return(kNoFlushOngoing));
     EXPECT_CALL(*m_gstWrapper, gstStructureHasName(restrictedStructure, StrEq("HDCPOutputRestricted")))
         .WillOnce(Return(true));
-    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(_, _)).Times(0);
+    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(firebolt::rialto::MediaSourceType::AUDIO,
+                                                       firebolt::rialto::PlaybackError::OUTPUT_RESTRICTED));
     EXPECT_CALL(*m_gstWrapper, gstMessageUnref(message));
 
     firebolt::rialto::server::tasks::generic::HandleBusMessage task{m_context,          m_gstPlayer,

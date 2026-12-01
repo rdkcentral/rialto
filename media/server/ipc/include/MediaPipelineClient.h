@@ -51,6 +51,8 @@ public:
     void notifyPlaybackInfo(const PlaybackInfo &playbackInfo) override;
 
 private:
+    void sendMediaDataEvent(MediaSourceType mediaSourceType, bool hasData);
+
     int m_sessionId;
     std::shared_ptr<::firebolt::rialto::ipc::IClient> m_ipcClient;
 

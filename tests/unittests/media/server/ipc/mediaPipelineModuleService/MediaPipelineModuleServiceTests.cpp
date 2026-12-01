@@ -340,36 +340,12 @@ TEST_F(MediaPipelineModuleServiceTests, shouldSetReportDecodeErrors)
     sendSetReportDecodeErrorsRequestAndReceiveResponse();
 }
 
-TEST_F(MediaPipelineModuleServiceTests, shouldSetReportOutputProtection)
-{
-    mediaPipelineServiceWillCreateSession();
-    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
-    mediaPipelineServiceWillSetReportOutputProtection(sessionId);
-    sendSetReportOutputProtectionRequestAndReceiveResponse(sessionId);
-}
-
 TEST_F(MediaPipelineModuleServiceTests, shouldFailToSetReportDecodeErrors)
 {
     mediaPipelineServiceWillCreateSession();
     sendCreateSessionRequestAndReceiveResponse();
     mediaPipelineServiceWillFailToSetReportDecodeErrors();
     sendSetReportDecodeErrorsRequestAndReceiveFail();
-}
-
-TEST_F(MediaPipelineModuleServiceTests, shouldFailToSetReportOutputProtection)
-{
-    mediaPipelineServiceWillCreateSession();
-    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
-    mediaPipelineServiceWillFailToSetReportOutputProtection(sessionId);
-    sendSetReportOutputProtectionRequestAndReceiveFail(sessionId);
-}
-
-TEST_F(MediaPipelineModuleServiceTests, shouldRejectSetReportOutputProtectionForNotOwnedSession)
-{
-    mediaPipelineServiceWillCreateSession();
-    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
-    mediaPipelineServiceWillRejectSetReportOutputProtectionForNotOwnedSession();
-    sendSetReportOutputProtectionRequestAndReceiveFail(sessionId + 1);
 }
 
 TEST_F(MediaPipelineModuleServiceTests, shouldGetQueuedFrames)
@@ -450,6 +426,14 @@ TEST_F(MediaPipelineModuleServiceTests, shouldSendPlaybackErrorEvent)
     sendCreateSessionRequestAndReceiveResponse();
     mediaClientWillSendPlaybackErrorEvent();
     sendPlaybackErrorEvent();
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldSendMediaDataEvents)
+{
+    mediaPipelineServiceWillCreateSession();
+    sendCreateSessionRequestAndReceiveResponse();
+    mediaClientWillSendMediaDataEvents();
+    sendMediaDataEvents();
 }
 
 TEST_F(MediaPipelineModuleServiceTests, shouldSendFirstFrameReceivedEvent)

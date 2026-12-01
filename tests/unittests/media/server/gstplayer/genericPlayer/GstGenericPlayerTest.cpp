@@ -157,26 +157,6 @@ TEST_F(GstGenericPlayerTest, shouldRemoveSource)
     m_sut->removeSource(MediaSourceType::AUDIO);
 }
 
-TEST_F(GstGenericPlayerTest, shouldClearReportOutputProtectionOnRemoveSource)
-{
-    EXPECT_TRUE(m_sut->setReportOutputProtection(MediaSourceType::AUDIO, true));
-    getContext([&](GenericPlayerContext &m_context) { m_context.outputRestricted.insert(MediaSourceType::AUDIO); });
-
-    std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};
-    EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*task), execute());
-    EXPECT_CALL(m_taskFactoryMock, createRemoveSource(_, _, MediaSourceType::AUDIO))
-        .WillOnce(Return(ByMove(std::move(task))));
-    m_sut->removeSource(MediaSourceType::AUDIO);
-
-    getContext(
-        [&](GenericPlayerContext &m_context)
-        {
-            EXPECT_EQ(m_context.reportOutputProtection.count(MediaSourceType::AUDIO), 0u);
-            // Restriction state mirrors the retained decryptor, so it survives source removal
-            EXPECT_EQ(m_context.outputRestricted.count(MediaSourceType::AUDIO), 1u);
-        });
-}
-
 TEST_F(GstGenericPlayerTest, shouldAllSourcesAttached)
 {
     std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};
@@ -457,26 +437,6 @@ TEST_F(GstGenericPlayerTest, shouldFailToGetImmediateOutputInPlayingStateIfPrope
 
     bool immediateOutputState;
     EXPECT_FALSE(m_sut->getImmediateOutput(MediaSourceType::VIDEO, immediateOutputState));
-}
-
-TEST_F(GstGenericPlayerTest, shouldSetReportOutputProtection)
-{
-    EXPECT_TRUE(m_sut->setReportOutputProtection(MediaSourceType::VIDEO, true));
-    EXPECT_TRUE(m_sut->setReportOutputProtection(MediaSourceType::VIDEO, false));
-}
-
-TEST_F(GstGenericPlayerTest, shouldNotifyOngoingOutputRestrictionOnLateOptIn)
-{
-    getContext([&](GenericPlayerContext &m_context) { m_context.outputRestricted.insert(MediaSourceType::VIDEO); });
-    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(MediaSourceType::VIDEO, PlaybackError::OUTPUT_RESTRICTED));
-    EXPECT_TRUE(m_sut->setReportOutputProtection(MediaSourceType::VIDEO, true));
-    EXPECT_TRUE(m_sut->setReportOutputProtection(MediaSourceType::VIDEO, true));
-}
-
-TEST_F(GstGenericPlayerTest, shouldNotNotifyOutputRestrictionOnOptInWhenNotRestricted)
-{
-    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(_, _)).Times(0);
-    EXPECT_TRUE(m_sut->setReportOutputProtection(MediaSourceType::AUDIO, true));
 }
 
 TEST_F(GstGenericPlayerTest, shouldSetReportDecodeErrors)

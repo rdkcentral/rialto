@@ -133,7 +133,6 @@ public:
     bool setImmediateOutput(int32_t sourceId, bool immediateOutput) override;
 
     bool setReportDecodeErrors(int32_t sourceId, bool reportDecodeErrors) override;
-    bool setReportOutputProtection(int32_t sourceId, bool reportOutputProtection) override;
 
     bool getQueuedFrames(int32_t sourceId, uint32_t &queuedFrames) override;
 
@@ -164,6 +163,10 @@ public:
     void notifyFirstFrameReceived(int32_t sourceId) override;
 
     void notifyPlaybackError(int32_t sourceId, PlaybackError error) override;
+
+    void notifyVideoData(bool hasData) override;
+
+    void notifyAudioData(bool hasData) override;
 
     void notifySourceFlushed(int32_t sourceId) override;
 

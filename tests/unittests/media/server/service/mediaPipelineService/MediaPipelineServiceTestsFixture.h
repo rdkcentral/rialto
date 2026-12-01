@@ -70,9 +70,7 @@ public:
     void mediaPipelineWillSetImmediateOutput();
     void mediaPipelineWillFailToSetImmediateOutput();
     void mediaPipelineWillSetReportDecodeErrors();
-    void mediaPipelineWillSetReportOutputProtection();
     void mediaPipelineWillFailToSetReportDecodeErrors();
-    void mediaPipelineWillFailToSetReportOutputProtection();
     void mediaPipelineWillGetImmediateOutput();
     void mediaPipelineWillFailToGetImmediateOutput();
     void mediaPipelineWillGetQueuedFrames();
@@ -168,9 +166,7 @@ public:
     void getDurationShouldSucceed();
     void getDurationShouldFail();
     void setReportDecodeErrorsShouldSucceed();
-    void setReportOutputProtectionShouldSucceed();
     void setReportDecodeErrorsShouldFail();
-    void setReportOutputProtectionShouldFail();
     void setImmediateOutputShouldSucceed();
     void setImmediateOutputShouldFail();
     void getImmediateOutputShouldSucceed();

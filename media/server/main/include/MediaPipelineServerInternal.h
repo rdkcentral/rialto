@@ -116,7 +116,6 @@ public:
     bool setImmediateOutput(int32_t sourceId, bool immediateOutput) override;
 
     bool setReportDecodeErrors(int32_t sourceId, bool reportDecodeErrors) override;
-    bool setReportOutputProtection(int32_t sourceId, bool reportOutputProtection) override;
 
     bool getQueuedFrames(int32_t sourceId, uint32_t &queuedFrames) override;
 
@@ -204,6 +203,8 @@ public:
     void notifyFirstFrameReceived(MediaSourceType mediaSourceType) override;
 
     void notifyPlaybackError(MediaSourceType mediaSourceType, PlaybackError error) override;
+
+    void notifyOutputRestrictionCleared(MediaSourceType mediaSourceType) override;
 
     void notifySourceFlushed(MediaSourceType mediaSourceType) override;
 
@@ -421,18 +422,6 @@ protected:
      * @retval true on success.
      */
     bool setReportDecodeErrorsInternal(int32_t sourceId, bool reportDecodeErrors);
-
-    /**
-     * @brief Sets the "Report Output Protection" property for this source.
-     *
-     * This method is asynchronous
-     *
-     * @param[in] sourceId : The source id. Value should be set to the MediaSource.id returned after attachSource()
-     * @param[in] reportOutputProtection : The desired Set Report Output Protection mode on the sink
-     *
-     * @retval true on success.
-     */
-    bool setReportOutputProtectionInternal(int32_t sourceId, bool reportOutputProtection);
 
     /**
      * @brief Gets the queued frames for this source.

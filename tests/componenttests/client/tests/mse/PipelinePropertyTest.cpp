@@ -197,14 +197,6 @@ TEST_F(PipelinePropertyTest, setAndGetPipelineProperties)
     MediaPipelineTestMethods::shouldSetReportDecodeErrors(reportDecodeErrors);
     MediaPipelineTestMethods::setReportDecodeErrors(reportDecodeErrors);
 
-    // Step 14a: Set Report Output Protection
-    bool reportOutputProtection{true};
-    MediaPipelineTestMethods::shouldSetReportOutputProtection(reportOutputProtection);
-    MediaPipelineTestMethods::setReportOutputProtection(reportOutputProtection);
-    reportOutputProtection = false;
-    MediaPipelineTestMethods::shouldSetReportOutputProtection(reportOutputProtection);
-    MediaPipelineTestMethods::setReportOutputProtection(reportOutputProtection);
-
     // Step 15: Get Queued Frames
     uint32_t queuedFrames{123};
     MediaPipelineTestMethods::shouldGetQueuedFrames(queuedFrames);

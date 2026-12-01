@@ -116,6 +116,20 @@ public:
     virtual void notifyPlaybackError(int32_t sourceId, PlaybackError error) = 0;
 
     /**
+     * @brief Notifies the client whether video data is available.
+     *
+     * @param[in] hasData : true if video data is available.
+     */
+    virtual void notifyVideoData(bool hasData) = 0;
+
+    /**
+     * @brief Notifies the client whether audio data is available.
+     *
+     * @param[in] hasData : true if audio data is available.
+     */
+    virtual void notifyAudioData(bool hasData) = 0;
+
+    /**
      * @brief Notifies the client that the source has been flushed.
      *
      * Notification shall be sent whenever a flush procedure is finished.

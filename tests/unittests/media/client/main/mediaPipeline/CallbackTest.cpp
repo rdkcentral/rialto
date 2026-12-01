@@ -87,6 +87,26 @@ TEST_F(RialtoClientMediaPipelineCallbackTest, NotifyPlaybackError)
 }
 
 /**
+ * Test a notification of video data is forwarded to the registered client.
+ */
+TEST_F(RialtoClientMediaPipelineCallbackTest, NotifyVideoData)
+{
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyVideoData(true));
+
+    m_mediaPipelineCallback->notifyVideoData(true);
+}
+
+/**
+ * Test a notification of audio data is forwarded to the registered client.
+ */
+TEST_F(RialtoClientMediaPipelineCallbackTest, NotifyAudioData)
+{
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyAudioData(true));
+
+    m_mediaPipelineCallback->notifyAudioData(true);
+}
+
+/**
  * Test a notification of sourceFlushed is forwarded to the registered client.
  */
 TEST_F(RialtoClientMediaPipelineCallbackTest, SourceFlushed)

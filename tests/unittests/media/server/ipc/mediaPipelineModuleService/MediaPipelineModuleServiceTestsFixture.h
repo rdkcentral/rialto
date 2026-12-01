@@ -89,10 +89,7 @@ public:
     void mediaPipelineServiceWillGetImmediateOutput();
     void mediaPipelineServiceWillFailToGetImmediateOutput();
     void mediaPipelineServiceWillSetReportDecodeErrors();
-    void mediaPipelineServiceWillSetReportOutputProtection(int sessionId);
     void mediaPipelineServiceWillFailToSetReportDecodeErrors();
-    void mediaPipelineServiceWillFailToSetReportOutputProtection(int sessionId);
-    void mediaPipelineServiceWillRejectSetReportOutputProtectionForNotOwnedSession();
     void mediaPipelineServiceWillGetQueuedFrames();
     void mediaPipelineServiceWillFailToGetQueuedFrames();
     void mediaPipelineServiceWillGetStats();
@@ -144,6 +141,7 @@ public:
     void mediaClientWillSendPostionChangeEvent();
     void mediaClientWillSendQosEvent();
     void mediaClientWillSendPlaybackErrorEvent();
+    void mediaClientWillSendMediaDataEvents();
     void mediaClientWillSendFirstFrameReceivedEvent();
     void mediaClientWillSendSourceFlushedEvent();
     void mediaClientWillSendPlaybackInfoEvent();
@@ -180,9 +178,7 @@ public:
     void sendGetImmediateOutputRequestAndReceiveResponse();
     void sendGetImmediateOutputRequestAndReceiveFail();
     void sendSetReportDecodeErrorsRequestAndReceiveResponse();
-    void sendSetReportOutputProtectionRequestAndReceiveResponse(int sessionId);
     void sendSetReportDecodeErrorsRequestAndReceiveFail();
-    void sendSetReportOutputProtectionRequestAndReceiveFail(int sessionId);
     void sendGetQueuedFramesRequestAndReceiveResponse();
     void sendGetQueuedFramesRequestAndReceiveFail();
     void sendGetStatsRequestAndReceiveResponse();
@@ -223,6 +219,7 @@ public:
     void sendPostionChangeEvent();
     void sendQosEvent();
     void sendPlaybackErrorEvent();
+    void sendMediaDataEvents();
     void sendFirstFrameReceivedEvent();
     void sendSourceFlushedEvent();
     void sendPlaybackInfoEvent();

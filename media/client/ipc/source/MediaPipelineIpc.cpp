@@ -172,6 +172,13 @@ bool MediaPipelineIpc::subscribeToEvents(const std::shared_ptr<ipc::IChannel> &i
         return false;
     m_eventTags.push_back(eventTag);
 
+    eventTag = ipcChannel->subscribe<firebolt::rialto::MediaDataEvent>(
+        [this](const std::shared_ptr<firebolt::rialto::MediaDataEvent> &event)
+        { m_eventThread->add(&MediaPipelineIpc::onMediaData, this, event); });
+    if (eventTag < 0)
+        return false;
+    m_eventTags.push_back(eventTag);
+
     eventTag = ipcChannel->subscribe<firebolt::rialto::SourceFlushedEvent>(
         [this](const std::shared_ptr<firebolt::rialto::SourceFlushedEvent> &event)
         { m_eventThread->add(&MediaPipelineIpc::onSourceFlushed, this, event); });
@@ -632,38 +639,6 @@ bool MediaPipelineIpc::setReportDecodeErrors(int32_t sourceId, bool reportDecode
     if (ipcController->Failed())
     {
         RIALTO_CLIENT_LOG_ERROR("failed to set report decode error due to '%s'", ipcController->ErrorText().c_str());
-        return false;
-    }
-
-    return true;
-}
-
-bool MediaPipelineIpc::setReportOutputProtection(int32_t sourceId, bool reportOutputProtection)
-{
-    if (!reattachChannelIfRequired())
-    {
-        RIALTO_CLIENT_LOG_ERROR("Reattachment of the ipc channel failed, ipc disconnected");
-        return false;
-    }
-
-    firebolt::rialto::SetReportOutputProtectionRequest request;
-
-    request.set_session_id(m_sessionId);
-    request.set_source_id(sourceId);
-    request.set_report_output_protection(reportOutputProtection);
-
-    firebolt::rialto::SetReportOutputProtectionResponse response;
-    auto ipcController = m_ipc.createRpcController();
-    auto blockingClosure = m_ipc.createBlockingClosure();
-    m_mediaPipelineStub->setReportOutputProtection(ipcController.get(), &request, &response, blockingClosure.get());
-
-    // wait for the call to complete
-    blockingClosure->wait();
-
-    // check the result
-    if (ipcController->Failed())
-    {
-        RIALTO_CLIENT_LOG_ERROR("failed to set report output protection due to '%s'", ipcController->ErrorText().c_str());
         return false;
     }
 
@@ -1671,6 +1646,27 @@ void MediaPipelineIpc::onPlaybackError(const std::shared_ptr<firebolt::rialto::P
         }
 
         m_mediaPipelineIpcClient->notifyPlaybackError(event->source_id(), playbackError);
+    }
+}
+
+void MediaPipelineIpc::onMediaData(const std::shared_ptr<firebolt::rialto::MediaDataEvent> &event)
+{
+    // Ignore event if not for this session
+    if (event->session_id() != m_sessionId)
+    {
+        return;
+    }
+    switch (event->media_type())
+    {
+    case firebolt::rialto::MediaDataEvent_MediaType_VIDEO:
+        m_mediaPipelineIpcClient->notifyVideoData(event->data_available());
+        break;
+    case firebolt::rialto::MediaDataEvent_MediaType_AUDIO:
+        m_mediaPipelineIpcClient->notifyAudioData(event->data_available());
+        break;
+    default:
+        RIALTO_CLIENT_LOG_WARN("Received media data event for unknown media type");
+        break;
     }
 }
 

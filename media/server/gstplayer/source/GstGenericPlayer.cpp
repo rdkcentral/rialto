@@ -562,10 +562,6 @@ void GstGenericPlayer::attachSource(const std::unique_ptr<IMediaPipeline::MediaS
 
 void GstGenericPlayer::removeSource(const MediaSourceType &mediaSourceType)
 {
-    {
-        std::unique_lock lock{m_context.propertyMutex};
-        m_context.reportOutputProtection.erase(mediaSourceType);
-    }
     if (m_workerThread)
     {
         m_workerThread->enqueueTask(m_taskFactory->createRemoveSource(m_context, *this, mediaSourceType));
@@ -1340,27 +1336,6 @@ bool GstGenericPlayer::setReportDecodeErrors(const MediaSourceType &mediaSourceT
 
     m_workerThread->enqueueTask(
         m_taskFactory->createSetReportDecodeErrors(m_context, *this, mediaSourceType, reportDecodeErrors));
-    return true;
-}
-
-bool GstGenericPlayer::setReportOutputProtection(const MediaSourceType &mediaSourceType, bool reportOutputProtection)
-{
-    RIALTO_SERVER_LOG_INFO("Set report output protection for %s source to %s",
-                           common::convertMediaSourceType(mediaSourceType), reportOutputProtection ? "TRUE" : "FALSE");
-    // Keep propertyMutex held while queueing the notification, so a concurrent recovery cannot clear the
-    // restriction and queue OUTPUT_PROTECTION before this OUTPUT_RESTRICTED. notifyPlaybackError only queues work.
-    std::unique_lock lock{m_context.propertyMutex};
-    const auto kIt = m_context.reportOutputProtection.find(mediaSourceType);
-    const bool kWasReporting{kIt != m_context.reportOutputProtection.end() && kIt->second};
-    m_context.reportOutputProtection[mediaSourceType] = reportOutputProtection;
-    const bool kNotifyOngoingRestriction{reportOutputProtection && !kWasReporting &&
-                                         m_context.outputRestricted.count(mediaSourceType) > 0};
-    if (kNotifyOngoingRestriction && m_gstPlayerClient)
-    {
-        RIALTO_SERVER_LOG_MIL("Output already restricted on %s, notifying client",
-                              common::convertMediaSourceType(mediaSourceType));
-        m_gstPlayerClient->notifyPlaybackError(mediaSourceType, PlaybackError::OUTPUT_RESTRICTED);
-    }
     return true;
 }
 

@@ -72,11 +72,6 @@ public:
     {
         return m_mediaPipeline->setReportDecodeErrors(sourceId, reportDecodeErrors);
     }
-
-    bool setReportOutputProtection(int32_t sourceId, bool reportOutputProtection)
-    {
-        return m_mediaPipeline->setReportOutputProtection(sourceId, reportOutputProtection);
-    }
     bool getQueuedFrames(int32_t sourceId, uint32_t &queuedFrames)
     {
         return m_mediaPipeline->getQueuedFrames(sourceId, queuedFrames);

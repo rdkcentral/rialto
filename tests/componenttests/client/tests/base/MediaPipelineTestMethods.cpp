@@ -1425,6 +1425,42 @@ void MediaPipelineTestMethods::sendNotifyPlaybackErrorVideo()
     waitEvent();
 }
 
+void MediaPipelineTestMethods::shouldNotifyOutputRestrictedVideo()
+{
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyPlaybackError(kVideoSourceId, PlaybackError::OUTPUT_RESTRICTED))
+        .WillOnce(Invoke(this, &MediaPipelineTestMethods::notifyEvent));
+}
+
+void MediaPipelineTestMethods::sendNotifyOutputRestrictedVideo()
+{
+    getServerStub()->notifyPlaybackErrorEvent(kSessionId, kVideoSourceId, PlaybackError::OUTPUT_RESTRICTED);
+    waitEvent();
+}
+
+void MediaPipelineTestMethods::shouldNotifyVideoData()
+{
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyVideoData(true))
+        .WillOnce(InvokeWithoutArgs(this, &MediaPipelineTestMethods::notifyEvent));
+}
+
+void MediaPipelineTestMethods::sendNotifyVideoData()
+{
+    getServerStub()->notifyMediaDataEvent(kSessionId, MediaSourceType::VIDEO, true);
+    waitEvent();
+}
+
+void MediaPipelineTestMethods::shouldNotifyAudioData()
+{
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyAudioData(true))
+        .WillOnce(InvokeWithoutArgs(this, &MediaPipelineTestMethods::notifyEvent));
+}
+
+void MediaPipelineTestMethods::sendNotifyAudioData()
+{
+    getServerStub()->notifyMediaDataEvent(kSessionId, MediaSourceType::AUDIO, true);
+    waitEvent();
+}
+
 void MediaPipelineTestMethods::shouldNotifySourceFlushed()
 {
     EXPECT_CALL(*m_mediaPipelineClientMock, notifySourceFlushed(kAudioSourceId))
@@ -1499,25 +1535,9 @@ void MediaPipelineTestMethods::shouldSetReportDecodeErrors(bool reportDecodeErro
                         WithArgs<0, 3>(Invoke(&(*m_mediaPipelineModuleMock), &MediaPipelineModuleMock::defaultReturn))));
 }
 
-void MediaPipelineTestMethods::shouldSetReportOutputProtection(bool reportOutputProtection)
-{
-    EXPECT_CALL(*m_mediaPipelineModuleMock,
-                setReportOutputProtection(_,
-                                          setReportOutputProtectionRequestMatcher(kSessionId, kVideoSourceId,
-                                                                                  reportOutputProtection),
-                                          _, _))
-        .WillOnce(DoAll(SetArgPointee<2>(m_mediaPipelineModuleMock->SetReportOutputProtectionResponse()),
-                        WithArgs<0, 3>(Invoke(&(*m_mediaPipelineModuleMock), &MediaPipelineModuleMock::defaultReturn))));
-}
-
 void MediaPipelineTestMethods::setReportDecodeErrors(bool reportDecodeErrors)
 {
     EXPECT_TRUE(m_mediaPipeline->setReportDecodeErrors(kVideoSourceId, reportDecodeErrors));
-}
-
-void MediaPipelineTestMethods::setReportOutputProtection(bool reportOutputProtection)
-{
-    EXPECT_TRUE(m_mediaPipeline->setReportOutputProtection(kVideoSourceId, reportOutputProtection));
 }
 
 void MediaPipelineTestMethods::shouldGetQueuedFrames(uint32_t queuedFrames)

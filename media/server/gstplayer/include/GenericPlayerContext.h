@@ -33,7 +33,6 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <set>
 #include <unordered_map>
 #include <vector>
 
@@ -183,20 +182,6 @@ struct GenericPlayerContext
      * @brief Pending report decode errors for MediaSourceType::VIDEO
      */
     std::optional<bool> pendingReportDecodeErrorsForVideo{};
-
-    /**
-     * @brief Sources for which the client enabled output protection (HDCP) state reporting.
-     *
-     * Protected by propertyMutex.
-     */
-    std::map<MediaSourceType, bool> reportOutputProtection{};
-
-    /**
-     * @brief Sources whose decryptor currently reports output protection (HDCP) restricted.
-     *        Mirrors the decryptor state, which outlives source removal; cleared only on recovery.
-     *        Guarded by propertyMutex.
-     */
-    std::set<MediaSourceType> outputRestricted{};
 
     /**
      * @brief Pending low latency
