@@ -130,7 +130,7 @@ public:
             .WillRepeatedly(Invoke([](GstObject *object) { return GST_IS_ELEMENT(object); }));
         EXPECT_CALL(*m_glibWrapperMock, gValueHolds(_, _))
             .Times(testing::AtLeast(0))
-            .WillRepeatedly(Invoke([](const GValue *value, GType type) { return g_value_holds(value, type); }));
+            .WillRepeatedly(Invoke([](const GValue *value, GType type) { return G_VALUE_HOLDS(value, type); }));
         EXPECT_CALL(*m_glibWrapperMock, gValueGetUint(_))
             .Times(testing::AtLeast(0))
             .WillRepeatedly(Invoke([](const GValue *value) { return g_value_get_uint(value); }));
