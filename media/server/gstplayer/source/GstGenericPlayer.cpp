@@ -1347,16 +1347,15 @@ bool GstGenericPlayer::setReportOutputProtection(const MediaSourceType &mediaSou
 {
     RIALTO_SERVER_LOG_INFO("Set report output protection for %s source to %s",
                            common::convertMediaSourceType(mediaSourceType), reportOutputProtection ? "TRUE" : "FALSE");
-    bool notifyOngoingRestriction{false};
-    {
-        std::unique_lock lock{m_context.propertyMutex};
-        const auto kIt = m_context.reportOutputProtection.find(mediaSourceType);
-        const bool kWasReporting{kIt != m_context.reportOutputProtection.end() && kIt->second};
-        m_context.reportOutputProtection[mediaSourceType] = reportOutputProtection;
-        notifyOngoingRestriction = reportOutputProtection && !kWasReporting &&
-                                   m_context.outputRestricted.count(mediaSourceType) > 0;
-    }
-    if (notifyOngoingRestriction && m_gstPlayerClient)
+    // Keep propertyMutex held while queueing the notification, so a concurrent recovery cannot clear the
+    // restriction and queue OUTPUT_PROTECTION before this OUTPUT_RESTRICTED. notifyPlaybackError only queues work.
+    std::unique_lock lock{m_context.propertyMutex};
+    const auto kIt = m_context.reportOutputProtection.find(mediaSourceType);
+    const bool kWasReporting{kIt != m_context.reportOutputProtection.end() && kIt->second};
+    m_context.reportOutputProtection[mediaSourceType] = reportOutputProtection;
+    const bool kNotifyOngoingRestriction{reportOutputProtection && !kWasReporting &&
+                                         m_context.outputRestricted.count(mediaSourceType) > 0};
+    if (kNotifyOngoingRestriction && m_gstPlayerClient)
     {
         RIALTO_SERVER_LOG_MIL("Output already restricted on %s, notifying client",
                               common::convertMediaSourceType(mediaSourceType));
