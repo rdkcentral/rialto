@@ -815,10 +815,8 @@ GstElement *GstGenericPlayer::getSink(const MediaSourceType &mediaSourceType) co
             // Is this an auto-sink?...
             if (autoSink != sink)
             {
-                // Cleanup: unregister the auto-sink wrapper since we're using the actual sink child
-                untrackMetricElement(sink);
-                RIALTO_SERVER_LOG_DEBUG("Unregistered auto-sink wrapper %s, using child %s", GST_ELEMENT_NAME(sink),
-                                        GST_ELEMENT_NAME(autoSink));
+                RIALTO_SERVER_LOG_DEBUG("Using auto-sink child %s instead of wrapper %s", GST_ELEMENT_NAME(autoSink),
+                                        GST_ELEMENT_NAME(sink));
 
                 m_gstWrapper->gstObjectUnref(GST_OBJECT(sink));
 
@@ -3444,6 +3442,12 @@ void GstGenericPlayer::addAutoVideoSinkChild(GObject *object)
             RIALTO_SERVER_LOG_MIL("AutoVideoSink child is been overwritten");
         }
         m_context.autoVideoChildSink = GST_ELEMENT(object);
+
+        // The auto-sink wrapper (parent of the child) is no longer the metric element
+        if (GST_OBJECT_PARENT(object))
+        {
+            untrackMetricElement(GST_ELEMENT(GST_OBJECT_PARENT(object)));
+        }
     }
 }
 
@@ -3459,6 +3463,12 @@ void GstGenericPlayer::addAutoAudioSinkChild(GObject *object)
             RIALTO_SERVER_LOG_MIL("AutoAudioSink child is been overwritten");
         }
         m_context.autoAudioChildSink = GST_ELEMENT(object);
+
+        // The auto-sink wrapper (parent of the child) is no longer the metric element
+        if (GST_OBJECT_PARENT(object))
+        {
+            untrackMetricElement(GST_ELEMENT(GST_OBJECT_PARENT(object)));
+        }
     }
 }
 
