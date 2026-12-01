@@ -18,10 +18,10 @@
  */
 
 #include "MediaPipelineClient.h"
-#include "IRialtoMetrics.h"
 #include "RialtoServerLogging.h"
 #include "mediapipelinemodule.pb.h"
 #include <IIpcServer.h>
+#include <MediaCommon.h>
 
 namespace
 {
