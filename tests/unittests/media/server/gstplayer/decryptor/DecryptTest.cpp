@@ -213,6 +213,21 @@ protected:
             .WillOnce(Return(TRUE));
         EXPECT_CALL(*m_glibWrapperMock, gErrorFree(&m_gError));
     }
+
+    void expectPostOutputRestrictedMessage()
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureNewStringStub(StrEq("HDCPOutputRestricted"), StrEq("message"),
+                                                                 G_TYPE_STRING, StrEq("HDCP Output Restricted")))
+            .WillOnce(Return(&m_restrictedStructure));
+        EXPECT_CALL(*m_gstWrapperMock,
+                    gstMessageNewApplication(GST_OBJECT_CAST(&m_decryptorBase), &m_restrictedStructure))
+            .WillOnce(Return(&m_restrictedMessage));
+        EXPECT_CALL(*m_gstWrapperMock, gstElementPostMessage(GST_ELEMENT_CAST(&m_decryptorBase), &m_restrictedMessage))
+            .WillOnce(Return(TRUE));
+    }
+
+    GstStructure m_restrictedStructure{};
+    GstMessage m_restrictedMessage{};
 };
 
 /**
@@ -264,6 +279,26 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, DecryptionServiceDecryptFailure)
 }
 
 /**
+ * Test GstRialtoDecryptorPrivate posts one HDCP restricted message per restriction episode, however many protected
+ * frames are dropped, and none while the restriction lasts.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputRestrictedMessageOncePerRestriction)
+{
+    constexpr int kRestrictedFrames{5};
+    expectPostOutputRestrictedMessage();
+    for (int i = 0; i < kRestrictedFrames; ++i)
+    {
+        expectGetInfoFromProtectionMeta();
+        expectWidevineKeySystem();
+        expectAddGstProtectionMeta(true);
+        EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
+            .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED));
+
+        EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+    }
+}
+
+/**
  * Test GstRialtoDecryptorPrivate posts an HDCP protection message after decryption recovers.
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputProtectionMessageAfterRestrictedDecryptRecovers)
@@ -277,6 +312,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputProtectionMessag
 
     EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
         .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED));
+    expectPostOutputRestrictedMessage();
 
     EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
 

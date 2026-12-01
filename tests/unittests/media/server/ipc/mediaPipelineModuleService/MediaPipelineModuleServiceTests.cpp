@@ -340,12 +340,28 @@ TEST_F(MediaPipelineModuleServiceTests, shouldSetReportDecodeErrors)
     sendSetReportDecodeErrorsRequestAndReceiveResponse();
 }
 
+TEST_F(MediaPipelineModuleServiceTests, shouldSetReportOutputProtection)
+{
+    mediaPipelineServiceWillCreateSession();
+    sendCreateSessionRequestAndReceiveResponse();
+    mediaPipelineServiceWillSetReportOutputProtection();
+    sendSetReportOutputProtectionRequestAndReceiveResponse();
+}
+
 TEST_F(MediaPipelineModuleServiceTests, shouldFailToSetReportDecodeErrors)
 {
     mediaPipelineServiceWillCreateSession();
     sendCreateSessionRequestAndReceiveResponse();
     mediaPipelineServiceWillFailToSetReportDecodeErrors();
     sendSetReportDecodeErrorsRequestAndReceiveFail();
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToSetReportOutputProtection)
+{
+    mediaPipelineServiceWillCreateSession();
+    sendCreateSessionRequestAndReceiveResponse();
+    mediaPipelineServiceWillFailToSetReportOutputProtection();
+    sendSetReportOutputProtectionRequestAndReceiveFail();
 }
 
 TEST_F(MediaPipelineModuleServiceTests, shouldGetQueuedFrames)

@@ -933,6 +933,8 @@ TEST_F(HandleBusMessageTest, shouldHandleApplicationMessageForVideoOutputProtect
 
     EXPECT_CALL(m_flushWatcherMock, isFlushOngoing()).WillRepeatedly(Return(kNoFlushOngoing));
     EXPECT_CALL(m_flushWatcherMock, isAsyncFlushOngoing()).WillRepeatedly(Return(kNoFlushOngoing));
+    EXPECT_CALL(*m_gstWrapper, gstStructureHasName(hdcpFailureStructure, StrEq("HDCPOutputRestricted")))
+        .WillOnce(Return(false));
     EXPECT_CALL(*m_gstWrapper, gstStructureHasName(hdcpFailureStructure, StrEq("HDCPProtectionFailure")))
         .WillOnce(Return(true));
     EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(firebolt::rialto::MediaSourceType::VIDEO,
@@ -962,6 +964,8 @@ TEST_F(HandleBusMessageTest, shouldHandleApplicationMessageForAudioOutputProtect
 
     EXPECT_CALL(m_flushWatcherMock, isFlushOngoing()).WillRepeatedly(Return(kNoFlushOngoing));
     EXPECT_CALL(m_flushWatcherMock, isAsyncFlushOngoing()).WillRepeatedly(Return(kNoFlushOngoing));
+    EXPECT_CALL(*m_gstWrapper, gstStructureHasName(hdcpFailureStructure, StrEq("HDCPOutputRestricted")))
+        .WillOnce(Return(false));
     EXPECT_CALL(*m_gstWrapper, gstStructureHasName(hdcpFailureStructure, StrEq("HDCPProtectionFailure")))
         .WillOnce(Return(true));
     EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(firebolt::rialto::MediaSourceType::AUDIO,
@@ -976,4 +980,92 @@ TEST_F(HandleBusMessageTest, shouldHandleApplicationMessageForAudioOutputProtect
 
     gst_message_unref(message);
     g_object_unref(decryptor);
+}
+
+/**
+ * Test HandleBusMessage notifies OUTPUT_RESTRICTED for HDCP restricted messages when reporting is enabled.
+ */
+TEST_F(HandleBusMessageTest, shouldNotifyOutputRestrictedWhenReportingEnabled)
+{
+    m_context.reportOutputProtection[firebolt::rialto::MediaSourceType::VIDEO] = true;
+    GstObject *decryptor = GST_OBJECT_CAST(g_object_new(GST_TYPE_BIN, nullptr));
+    gst_object_set_name(decryptor, "rialtodecryptorvideo_0");
+    GstStructure *restrictedStructure =
+        gst_structure_new("HDCPOutputRestricted", "message", G_TYPE_STRING, "HDCP Output Restricted", NULL);
+    GstMessage *message = gst_message_new_application(decryptor, restrictedStructure);
+
+    EXPECT_CALL(m_flushWatcherMock, isFlushOngoing()).WillRepeatedly(Return(kNoFlushOngoing));
+    EXPECT_CALL(m_flushWatcherMock, isAsyncFlushOngoing()).WillRepeatedly(Return(kNoFlushOngoing));
+    EXPECT_CALL(*m_gstWrapper, gstStructureHasName(restrictedStructure, StrEq("HDCPOutputRestricted")))
+        .WillOnce(Return(true));
+    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(firebolt::rialto::MediaSourceType::VIDEO,
+                                                       firebolt::rialto::PlaybackError::OUTPUT_RESTRICTED));
+    EXPECT_CALL(*m_gstWrapper, gstMessageUnref(message));
+
+    firebolt::rialto::server::tasks::generic::HandleBusMessage task{m_context,          m_gstPlayer,
+                                                                    &m_gstPlayerClient, m_gstWrapper,
+                                                                    m_glibWrapper,      message,
+                                                                    m_flushWatcherMock};
+    task.execute();
+
+    gst_message_unref(message);
+    g_object_unref(decryptor);
+}
+
+/**
+ * Test HandleBusMessage does not notify the client about HDCP restriction when reporting is not enabled,
+ * which keeps the legacy behaviour (frames dropped silently, only recovery reported).
+ */
+TEST_F(HandleBusMessageTest, shouldNotNotifyOutputRestrictedWhenReportingDisabled)
+{
+    m_context.reportOutputProtection[firebolt::rialto::MediaSourceType::AUDIO] = true;
+    GstObject *decryptor = GST_OBJECT_CAST(g_object_new(GST_TYPE_BIN, nullptr));
+    gst_object_set_name(decryptor, "rialtodecryptorvideo_0");
+    GstStructure *restrictedStructure =
+        gst_structure_new("HDCPOutputRestricted", "message", G_TYPE_STRING, "HDCP Output Restricted", NULL);
+    GstMessage *message = gst_message_new_application(decryptor, restrictedStructure);
+
+    EXPECT_CALL(m_flushWatcherMock, isFlushOngoing()).WillRepeatedly(Return(kNoFlushOngoing));
+    EXPECT_CALL(m_flushWatcherMock, isAsyncFlushOngoing()).WillRepeatedly(Return(kNoFlushOngoing));
+    EXPECT_CALL(*m_gstWrapper, gstStructureHasName(restrictedStructure, StrEq("HDCPOutputRestricted")))
+        .WillOnce(Return(true));
+    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(_, _)).Times(0);
+    EXPECT_CALL(*m_gstWrapper, gstMessageUnref(message));
+
+    firebolt::rialto::server::tasks::generic::HandleBusMessage task{m_context,          m_gstPlayer,
+                                                                    &m_gstPlayerClient, m_gstWrapper,
+                                                                    m_glibWrapper,      message,
+                                                                    m_flushWatcherMock};
+    task.execute();
+
+    gst_message_unref(message);
+    g_object_unref(decryptor);
+}
+
+/**
+ * Test HandleBusMessage ignores HDCP restricted messages from unknown sources.
+ */
+TEST_F(HandleBusMessageTest, shouldIgnoreOutputRestrictedFromUnknownSource)
+{
+    GstObject *element = GST_OBJECT_CAST(g_object_new(GST_TYPE_BIN, nullptr));
+    gst_object_set_name(element, "rialtodecryptor_0");
+    GstStructure *restrictedStructure =
+        gst_structure_new("HDCPOutputRestricted", "message", G_TYPE_STRING, "HDCP Output Restricted", NULL);
+    GstMessage *message = gst_message_new_application(element, restrictedStructure);
+
+    EXPECT_CALL(m_flushWatcherMock, isFlushOngoing()).WillRepeatedly(Return(kNoFlushOngoing));
+    EXPECT_CALL(m_flushWatcherMock, isAsyncFlushOngoing()).WillRepeatedly(Return(kNoFlushOngoing));
+    EXPECT_CALL(*m_gstWrapper, gstStructureHasName(restrictedStructure, StrEq("HDCPOutputRestricted")))
+        .WillOnce(Return(true));
+    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(_, _)).Times(0);
+    EXPECT_CALL(*m_gstWrapper, gstMessageUnref(message));
+
+    firebolt::rialto::server::tasks::generic::HandleBusMessage task{m_context,          m_gstPlayer,
+                                                                    &m_gstPlayerClient, m_gstWrapper,
+                                                                    m_glibWrapper,      message,
+                                                                    m_flushWatcherMock};
+    task.execute();
+
+    gst_message_unref(message);
+    g_object_unref(element);
 }

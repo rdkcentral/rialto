@@ -1570,6 +1570,24 @@ public:
      * @retval true on success.
      */
     virtual bool getDuration(int64_t &duration) = 0;
+
+    /**
+     * @brief Enables or disables output protection (HDCP) state reporting for this source.
+     *
+     * This method is synchronous. Reporting is disabled by default, in which case protected frames are dropped
+     * silently while output is restricted and only PlaybackError::OUTPUT_PROTECTION is reported on recovery.
+     *
+     * When enabled, IMediaPipelineClient::notifyPlaybackError() is called once with PlaybackError::OUTPUT_RESTRICTED
+     * when protected output becomes restricted and once with PlaybackError::OUTPUT_PROTECTION when it is restored.
+     * Protected frames are always dropped while output is restricted; the client decides how to react.
+     *
+     * @param[in] sourceId                 : The source id. Value should be set to the MediaSource.id returned after
+     *                                       attachSource()
+     * @param[in] reportOutputProtection   : Enable output protection state reporting
+     *
+     * @retval true on success, false if not supported or failed.
+     */
+    virtual bool setReportOutputProtection(int32_t sourceId, bool reportOutputProtection) { return false; }
 };
 
 }; // namespace firebolt::rialto

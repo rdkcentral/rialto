@@ -132,6 +132,7 @@ protected:
     void shouldSetImmediateOutput(bool immediateOutput);
     void shouldGetImmediateOutput(bool immediateOutput);
     void shouldSetReportDecodeErrors(bool reportDecodeErrors);
+    void shouldSetReportOutputProtection(bool reportOutputProtection);
     void shouldGetQueuedFrames(uint32_t queuedFrames);
     void shouldGetStats(uint64_t renderedFrames, uint64_t droppedFrames);
     void shouldFlush();
@@ -255,6 +256,7 @@ protected:
     void setImmediateOutput(bool immediateOutput);
     void getImmediateOutput(bool immediateOutput);
     void setReportDecodeErrors(bool reportDecodeErrors);
+    void setReportOutputProtection(bool reportOutputProtection);
     void getQueuedFrames(uint32_t queuedFrames);
     void getStats(uint64_t expectedFrames, uint64_t expectedDropped);
     void createMediaPipelineCapabilitiesObject();

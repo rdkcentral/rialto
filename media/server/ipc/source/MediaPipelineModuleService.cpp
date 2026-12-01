@@ -887,6 +887,20 @@ void MediaPipelineModuleService::setReportDecodeErrors(::google::protobuf::RpcCo
     done->Run();
 }
 
+void MediaPipelineModuleService::setReportOutputProtection(
+    ::google::protobuf::RpcController *controller, const ::firebolt::rialto::SetReportOutputProtectionRequest *request,
+    ::firebolt::rialto::SetReportOutputProtectionResponse *response, ::google::protobuf::Closure *done)
+{
+    RIALTO_SERVER_LOG_DEBUG("entry:");
+    if (!m_mediaPipelineService.setReportOutputProtection(request->session_id(), request->source_id(),
+                                                          request->report_output_protection()))
+    {
+        RIALTO_SERVER_LOG_ERROR("Set Report Output Protection failed");
+        controller->SetFailed("Operation failed");
+    }
+    done->Run();
+}
+
 void MediaPipelineModuleService::getQueuedFrames(::google::protobuf::RpcController *controller,
                                                  const ::firebolt::rialto::GetQueuedFramesRequest *request,
                                                  ::firebolt::rialto::GetQueuedFramesResponse *response,

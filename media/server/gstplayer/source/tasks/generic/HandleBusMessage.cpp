@@ -22,6 +22,8 @@
 #include "IGstGenericPlayerClient.h"
 #include "IGstWrapper.h"
 #include "RialtoServerLogging.h"
+#include "TypeConverters.h"
+#include <optional>
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -287,7 +289,11 @@ void HandleBusMessage::execute() const
     case GST_MESSAGE_APPLICATION:
     {
         const GstStructure *structure = gst_message_get_structure(m_message);
-        if (structure && m_gstWrapper->gstStructureHasName(structure, "HDCPProtectionFailure"))
+        if (structure && m_gstWrapper->gstStructureHasName(structure, "HDCPOutputRestricted"))
+        {
+            handleOutputRestricted();
+        }
+        else if (structure && m_gstWrapper->gstStructureHasName(structure, "HDCPProtectionFailure"))
         {
             if (m_gstPlayerClient)
             {
@@ -315,6 +321,45 @@ void HandleBusMessage::execute() const
     }
 
     m_gstWrapper->gstMessageUnref(m_message);
+}
+
+void HandleBusMessage::handleOutputRestricted() const
+{
+    if (!m_gstPlayerClient)
+    {
+        return;
+    }
+    const gchar *kElementName = GST_ELEMENT_NAME(GST_ELEMENT(GST_MESSAGE_SRC(m_message)));
+    std::optional<MediaSourceType> sourceType;
+    if (g_strrstr(kElementName, "video"))
+    {
+        sourceType = MediaSourceType::VIDEO;
+    }
+    else if (g_strrstr(kElementName, "audio"))
+    {
+        sourceType = MediaSourceType::AUDIO;
+    }
+    if (!sourceType)
+    {
+        RIALTO_SERVER_LOG_WARN("Unknown source for HDCPOutputRestricted from '%s'", kElementName);
+        return;
+    }
+
+    bool reportOutputProtection{false};
+    {
+        std::unique_lock lock{m_context.propertyMutex};
+        auto it = m_context.reportOutputProtection.find(sourceType.value());
+        reportOutputProtection = (it != m_context.reportOutputProtection.end()) && it->second;
+    }
+    if (!reportOutputProtection)
+    {
+        RIALTO_SERVER_LOG_MIL("Output restricted on %s, output protection reporting not enabled - dropping frames",
+                              common::convertMediaSourceType(sourceType.value()));
+        return;
+    }
+    RIALTO_SERVER_LOG_MIL("Output restricted on %s, notifying client",
+                          common::convertMediaSourceType(sourceType.value()));
+    m_gstPlayerClient->notifyPlaybackError(sourceType.value(), PlaybackError::OUTPUT_RESTRICTED);
 }
 
 bool HandleBusMessage::allSourcesEos() const

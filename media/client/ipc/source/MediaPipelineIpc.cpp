@@ -638,6 +638,38 @@ bool MediaPipelineIpc::setReportDecodeErrors(int32_t sourceId, bool reportDecode
     return true;
 }
 
+bool MediaPipelineIpc::setReportOutputProtection(int32_t sourceId, bool reportOutputProtection)
+{
+    if (!reattachChannelIfRequired())
+    {
+        RIALTO_CLIENT_LOG_ERROR("Reattachment of the ipc channel failed, ipc disconnected");
+        return false;
+    }
+
+    firebolt::rialto::SetReportOutputProtectionRequest request;
+
+    request.set_session_id(m_sessionId);
+    request.set_source_id(sourceId);
+    request.set_report_output_protection(reportOutputProtection);
+
+    firebolt::rialto::SetReportOutputProtectionResponse response;
+    auto ipcController = m_ipc.createRpcController();
+    auto blockingClosure = m_ipc.createBlockingClosure();
+    m_mediaPipelineStub->setReportOutputProtection(ipcController.get(), &request, &response, blockingClosure.get());
+
+    // wait for the call to complete
+    blockingClosure->wait();
+
+    // check the result
+    if (ipcController->Failed())
+    {
+        RIALTO_CLIENT_LOG_ERROR("failed to set report output protection due to '%s'", ipcController->ErrorText().c_str());
+        return false;
+    }
+
+    return true;
+}
+
 bool MediaPipelineIpc::getQueuedFrames(int32_t sourceId, uint32_t &queuedFrames)
 {
     if (!reattachChannelIfRequired())
@@ -1629,6 +1661,9 @@ void MediaPipelineIpc::onPlaybackError(const std::shared_ptr<firebolt::rialto::P
             break;
         case firebolt::rialto::PlaybackErrorEvent_PlaybackError_OUTPUT_PROTECTION:
             playbackError = PlaybackError::OUTPUT_PROTECTION;
+            break;
+        case firebolt::rialto::PlaybackErrorEvent_PlaybackError_OUTPUT_RESTRICTED:
+            playbackError = PlaybackError::OUTPUT_RESTRICTED;
             break;
         default:
             RIALTO_CLIENT_LOG_WARN("Received unknown playback error");

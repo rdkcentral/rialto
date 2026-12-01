@@ -94,6 +94,11 @@ public:
                                const ::firebolt::rialto::SetReportDecodeErrorsRequest *request,
                                ::firebolt::rialto::SetReportDecodeErrorsResponse *response,
                                ::google::protobuf::Closure *done) override;
+
+    void setReportOutputProtection(::google::protobuf::RpcController *controller,
+                                   const ::firebolt::rialto::SetReportOutputProtectionRequest *request,
+                                   ::firebolt::rialto::SetReportOutputProtectionResponse *response,
+                                   ::google::protobuf::Closure *done) override;
     void getQueuedFrames(::google::protobuf::RpcController *controller,
                          const ::firebolt::rialto::GetQueuedFramesRequest *request,
                          ::firebolt::rialto::GetQueuedFramesResponse *response,

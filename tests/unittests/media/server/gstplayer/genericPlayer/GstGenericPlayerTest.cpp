@@ -439,6 +439,12 @@ TEST_F(GstGenericPlayerTest, shouldFailToGetImmediateOutputInPlayingStateIfPrope
     EXPECT_FALSE(m_sut->getImmediateOutput(MediaSourceType::VIDEO, immediateOutputState));
 }
 
+TEST_F(GstGenericPlayerTest, shouldSetReportOutputProtection)
+{
+    EXPECT_TRUE(m_sut->setReportOutputProtection(MediaSourceType::VIDEO, true));
+    EXPECT_TRUE(m_sut->setReportOutputProtection(MediaSourceType::VIDEO, false));
+}
+
 TEST_F(GstGenericPlayerTest, shouldSetReportDecodeErrors)
 {
     std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};

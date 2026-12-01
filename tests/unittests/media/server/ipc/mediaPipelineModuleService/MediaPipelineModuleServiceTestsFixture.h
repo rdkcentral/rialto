@@ -89,7 +89,9 @@ public:
     void mediaPipelineServiceWillGetImmediateOutput();
     void mediaPipelineServiceWillFailToGetImmediateOutput();
     void mediaPipelineServiceWillSetReportDecodeErrors();
+    void mediaPipelineServiceWillSetReportOutputProtection();
     void mediaPipelineServiceWillFailToSetReportDecodeErrors();
+    void mediaPipelineServiceWillFailToSetReportOutputProtection();
     void mediaPipelineServiceWillGetQueuedFrames();
     void mediaPipelineServiceWillFailToGetQueuedFrames();
     void mediaPipelineServiceWillGetStats();
@@ -177,7 +179,9 @@ public:
     void sendGetImmediateOutputRequestAndReceiveResponse();
     void sendGetImmediateOutputRequestAndReceiveFail();
     void sendSetReportDecodeErrorsRequestAndReceiveResponse();
+    void sendSetReportOutputProtectionRequestAndReceiveResponse();
     void sendSetReportDecodeErrorsRequestAndReceiveFail();
+    void sendSetReportOutputProtectionRequestAndReceiveFail();
     void sendGetQueuedFramesRequestAndReceiveResponse();
     void sendGetQueuedFramesRequestAndReceiveFail();
     void sendGetStatsRequestAndReceiveResponse();

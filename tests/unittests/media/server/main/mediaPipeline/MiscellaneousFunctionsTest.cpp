@@ -376,6 +376,15 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, SetReportDecodeError
 }
 
 /**
+ * Test that SetReportOutputProtection returns failure if the gstreamer player is not initialized
+ */
+TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, SetReportOutputProtectionFailureDueToUninitializedPlayer)
+{
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_FALSE(m_mediaPipeline->setReportOutputProtection(m_kDummySourceId, true));
+}
+
+/**
  * Test that SetReportDecodeErrors returns failure if the gstreamer API fails
  */
 TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, SetReportDecodeErrorsFailure)
@@ -388,6 +397,18 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, SetReportDecodeError
 }
 
 /**
+ * Test that SetReportOutputProtection returns failure if the gstreamer API fails
+ */
+TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, SetReportOutputProtectionFailure)
+{
+    loadGstPlayer();
+    int videoSourceId = attachSource(firebolt::rialto::MediaSourceType::VIDEO, "video/h264");
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, setReportOutputProtection(_, _)).WillOnce(Return(false));
+    EXPECT_FALSE(m_mediaPipeline->setReportOutputProtection(videoSourceId, true));
+}
+
+/**
  * Test that SetReportDecodeErrors fails if source is not present.
  */
 TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, SetReportDecodeErrorsNoSourcePresent)
@@ -397,6 +418,18 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, SetReportDecodeError
     mainThreadWillEnqueueTaskAndWait();
 
     EXPECT_FALSE(m_mediaPipeline->setReportDecodeErrors(m_kDummySourceId, true));
+}
+
+/**
+ * Test that SetReportOutputProtection fails if source is not present.
+ */
+TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, SetReportOutputProtectionNoSourcePresent)
+{
+    loadGstPlayer();
+    // No attachment of source
+    mainThreadWillEnqueueTaskAndWait();
+
+    EXPECT_FALSE(m_mediaPipeline->setReportOutputProtection(m_kDummySourceId, true));
 }
 
 /**
@@ -414,6 +447,23 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, SetReportDecodeError
     mainThreadWillEnqueueTaskAndWait();
     EXPECT_CALL(*m_gstPlayerMock, setReportDecodeErrors(_, false)).WillOnce(Return(true));
     EXPECT_TRUE(m_mediaPipeline->setReportDecodeErrors(videoSourceId, false));
+}
+
+/**
+ * Test that SetReportOutputProtection returns success if the gstreamer API succeeds
+ */
+TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, SetReportOutputProtectionSuccess)
+{
+    loadGstPlayer();
+    int videoSourceId = attachSource(firebolt::rialto::MediaSourceType::VIDEO, "video/h264");
+
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, setReportOutputProtection(_, true)).WillOnce(Return(true));
+    EXPECT_TRUE(m_mediaPipeline->setReportOutputProtection(videoSourceId, true));
+
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, setReportOutputProtection(_, false)).WillOnce(Return(true));
+    EXPECT_TRUE(m_mediaPipeline->setReportOutputProtection(videoSourceId, false));
 }
 
 /**

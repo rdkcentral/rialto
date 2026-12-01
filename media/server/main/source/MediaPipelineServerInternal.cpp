@@ -577,6 +577,17 @@ bool MediaPipelineServerInternal::setReportDecodeErrors(int32_t sourceId, bool r
     return result;
 }
 
+bool MediaPipelineServerInternal::setReportOutputProtection(int32_t sourceId, bool reportOutputProtection)
+{
+    RIALTO_SERVER_LOG_DEBUG("entry:");
+
+    bool result;
+    auto task = [&]() { result = setReportOutputProtectionInternal(sourceId, reportOutputProtection); };
+
+    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
+    return result;
+}
+
 bool MediaPipelineServerInternal::setReportDecodeErrorsInternal(int32_t sourceId, bool reportDecodeErrors)
 {
     if (!m_gstPlayer)
@@ -593,6 +604,24 @@ bool MediaPipelineServerInternal::setReportDecodeErrorsInternal(int32_t sourceId
     }
 
     return m_gstPlayer->setReportDecodeErrors(sourceIter->first, reportDecodeErrors);
+}
+
+bool MediaPipelineServerInternal::setReportOutputProtectionInternal(int32_t sourceId, bool reportOutputProtection)
+{
+    if (!m_gstPlayer)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed - Gstreamer player has not been loaded");
+        return false;
+    }
+    auto sourceIter = std::find_if(m_attachedSources.begin(), m_attachedSources.end(),
+                                   [sourceId](const auto &src) { return src.second == sourceId; });
+    if (sourceIter == m_attachedSources.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed - Source not found");
+        return false;
+    }
+
+    return m_gstPlayer->setReportOutputProtection(sourceIter->first, reportOutputProtection);
 }
 
 bool MediaPipelineServerInternal::getQueuedFrames(int32_t sourceId, uint32_t &queuedFrames)

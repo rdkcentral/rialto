@@ -228,6 +228,10 @@ convertPlaybackError(const firebolt::rialto::PlaybackError &playbackError)
     {
         return firebolt::rialto::PlaybackErrorEvent_PlaybackError_OUTPUT_PROTECTION;
     }
+    case firebolt::rialto::PlaybackError::OUTPUT_RESTRICTED:
+    {
+        return firebolt::rialto::PlaybackErrorEvent_PlaybackError_OUTPUT_RESTRICTED;
+    }
     }
     return firebolt::rialto::PlaybackErrorEvent_PlaybackError_UNKNOWN;
 }

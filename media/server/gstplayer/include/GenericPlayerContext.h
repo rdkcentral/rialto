@@ -184,6 +184,13 @@ struct GenericPlayerContext
     std::optional<bool> pendingReportDecodeErrorsForVideo{};
 
     /**
+     * @brief Sources for which the client enabled output protection (HDCP) state reporting.
+     *
+     * Protected by propertyMutex.
+     */
+    std::map<MediaSourceType, bool> reportOutputProtection{};
+
+    /**
      * @brief Pending low latency
      */
     std::optional<bool> pendingLowLatency{};

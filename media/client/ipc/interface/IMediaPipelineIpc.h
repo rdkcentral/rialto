@@ -202,6 +202,16 @@ public:
     virtual bool setReportDecodeErrors(int32_t sourceId, bool reportDecodeErrors) = 0;
 
     /**
+     * @brief Enables or disables output protection (HDCP) state reporting for this source.
+     *
+     * @param[in] sourceId  : The source id. Value should be set to the MediaSource.id returned after attachSource()
+     * @param[in] reportOutputProtection : Enable output protection state reporting
+     *
+     * @retval true on success.
+     */
+    virtual bool setReportOutputProtection(int32_t sourceId, bool reportOutputProtection) = 0;
+
+    /**
      * @brief Gets the queued frames for this source.
      *
      * This method is synchronous, it gets the queued frames property

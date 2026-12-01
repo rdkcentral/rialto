@@ -714,6 +714,26 @@ message SetReportDecodeErrorsRequest {
 message SetReportDecodeErrorsResponse {
 }
 
+/**
+ * @fn void setReportOutputProtection(int session_id, int source_id, bool report_output_protection)
+ * @brief Enables or disables output protection (HDCP) state reporting for this source.
+ *
+ * When enabled, the server sends one PlaybackErrorEvent OUTPUT_RESTRICTED when protected output becomes
+ * restricted and one PlaybackErrorEvent OUTPUT_PROTECTION when protected output is restored.
+ *
+ * @param[in] session_id                 The id of the A/V session.
+ * @param[in] source_id                  The id of the media source.
+ * @param[in] report_output_protection   Enable output protection state reporting.
+ */
+message SetReportOutputProtectionRequest {
+    optional int32 session_id = 1 [default = -1];
+    optional int32 source_id  = 2 [default = -1];
+    optional bool report_output_protection = 3 [default = false];
+}
+
+message SetReportOutputProtectionResponse {
+}
+
 
 /**
  * @fn void getImmediateOutput(int session_id, int source_id, bool &immediate_output)
@@ -1013,7 +1033,8 @@ message PlaybackErrorEvent {
     enum PlaybackError {
         UNKNOWN = 0;            ///< An unknown or undefined network state.
         DECRYPTION = 1;         ///< Player failed to decrypt a buffer and the frame has been dropped.
-        OUTPUT_PROTECTION = 2;  ///< HDCP output protection failure - triggers retune.
+        OUTPUT_PROTECTION = 2;  ///< Output protection restored after a restriction (HDCP recovered).
+        OUTPUT_RESTRICTED = 3;  ///< Output protection lost (e.g. HDCP); protected frames are being dropped.
     }
 
     optional int32 session_id = 1 [default = -1];
@@ -1152,6 +1173,14 @@ service MediaPipelineModule {
     */
     rpc setReportDecodeErrors(SetReportDecodeErrorsRequest)
         returns (SetReportDecodeErrorsResponse) {
+    }
+
+    /**
+    * @brief Sets the "Report Output Protection" property for this source.
+    * @see SetReportOutputProtectionRequest
+    */
+    rpc setReportOutputProtection(SetReportOutputProtectionRequest)
+        returns (SetReportOutputProtectionResponse) {
     }
 
     /**

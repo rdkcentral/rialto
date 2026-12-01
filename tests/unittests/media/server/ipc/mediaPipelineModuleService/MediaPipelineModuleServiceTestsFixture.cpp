@@ -87,6 +87,7 @@ constexpr uint32_t kDuration{30};
 constexpr bool kImmediateOutputVal1{false};
 constexpr bool kImmediateOutputVal2{true};
 constexpr bool kReportDecodeErrorsVal{false};
+constexpr bool kReportOutputProtectionVal{false};
 constexpr uint32_t kQueuedFramesVal{123};
 constexpr int64_t kDiscontinuityGap{1};
 constexpr bool kIsAudioAac{false};
@@ -699,10 +700,24 @@ void MediaPipelineModuleServiceTests::mediaPipelineServiceWillSetReportDecodeErr
         .WillOnce(Return(true));
 }
 
+void MediaPipelineModuleServiceTests::mediaPipelineServiceWillSetReportOutputProtection()
+{
+    expectRequestSuccess();
+    EXPECT_CALL(m_mediaPipelineServiceMock, setReportOutputProtection(kHardcodedSessionId, _, kReportOutputProtectionVal))
+        .WillOnce(Return(true));
+}
+
 void MediaPipelineModuleServiceTests::mediaPipelineServiceWillFailToSetReportDecodeErrors()
 {
     expectRequestFailure();
     EXPECT_CALL(m_mediaPipelineServiceMock, setReportDecodeErrors(kHardcodedSessionId, _, kReportDecodeErrorsVal))
+        .WillOnce(Return(false));
+}
+
+void MediaPipelineModuleServiceTests::mediaPipelineServiceWillFailToSetReportOutputProtection()
+{
+    expectRequestFailure();
+    EXPECT_CALL(m_mediaPipelineServiceMock, setReportOutputProtection(kHardcodedSessionId, _, kReportOutputProtectionVal))
         .WillOnce(Return(false));
 }
 
@@ -1436,6 +1451,17 @@ void MediaPipelineModuleServiceTests::sendSetReportDecodeErrorsRequestAndReceive
     m_service->setReportDecodeErrors(m_controllerMock.get(), &request, &response, m_closureMock.get());
 }
 
+void MediaPipelineModuleServiceTests::sendSetReportOutputProtectionRequestAndReceiveResponse()
+{
+    firebolt::rialto::SetReportOutputProtectionRequest request;
+    firebolt::rialto::SetReportOutputProtectionResponse response;
+
+    request.set_session_id(kHardcodedSessionId);
+    request.set_report_output_protection(kReportOutputProtectionVal);
+
+    m_service->setReportOutputProtection(m_controllerMock.get(), &request, &response, m_closureMock.get());
+}
+
 void MediaPipelineModuleServiceTests::sendSetReportDecodeErrorsRequestAndReceiveFail()
 {
     firebolt::rialto::SetReportDecodeErrorsRequest request;
@@ -1445,6 +1471,17 @@ void MediaPipelineModuleServiceTests::sendSetReportDecodeErrorsRequestAndReceive
     request.set_report_decode_errors(kReportDecodeErrorsVal);
 
     m_service->setReportDecodeErrors(m_controllerMock.get(), &request, &response, m_closureMock.get());
+}
+
+void MediaPipelineModuleServiceTests::sendSetReportOutputProtectionRequestAndReceiveFail()
+{
+    firebolt::rialto::SetReportOutputProtectionRequest request;
+    firebolt::rialto::SetReportOutputProtectionResponse response;
+
+    request.set_session_id(kHardcodedSessionId);
+    request.set_report_output_protection(kReportOutputProtectionVal);
+
+    m_service->setReportOutputProtection(m_controllerMock.get(), &request, &response, m_closureMock.get());
 }
 
 void MediaPipelineModuleServiceTests::sendGetQueuedFramesRequestAndReceiveResponse()

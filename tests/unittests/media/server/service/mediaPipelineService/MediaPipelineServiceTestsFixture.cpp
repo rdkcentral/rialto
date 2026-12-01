@@ -265,9 +265,19 @@ void MediaPipelineServiceTests::mediaPipelineWillSetReportDecodeErrors()
     EXPECT_CALL(m_mediaPipelineMock, setReportDecodeErrors(_, _)).WillOnce(Return(true));
 }
 
+void MediaPipelineServiceTests::mediaPipelineWillSetReportOutputProtection()
+{
+    EXPECT_CALL(m_mediaPipelineMock, setReportOutputProtection(_, _)).WillOnce(Return(true));
+}
+
 void MediaPipelineServiceTests::mediaPipelineWillFailToSetReportDecodeErrors()
 {
     EXPECT_CALL(m_mediaPipelineMock, setReportDecodeErrors(_, _)).WillOnce(Return(false));
+}
+
+void MediaPipelineServiceTests::mediaPipelineWillFailToSetReportOutputProtection()
+{
+    EXPECT_CALL(m_mediaPipelineMock, setReportOutputProtection(_, _)).WillOnce(Return(false));
 }
 
 void MediaPipelineServiceTests::mediaPipelineWillGetQueuedFrames()
@@ -804,9 +814,19 @@ void MediaPipelineServiceTests::setReportDecodeErrorsShouldSucceed()
     EXPECT_TRUE(m_sut->setReportDecodeErrors(kSessionId, kSourceId, true));
 }
 
+void MediaPipelineServiceTests::setReportOutputProtectionShouldSucceed()
+{
+    EXPECT_TRUE(m_sut->setReportOutputProtection(kSessionId, kSourceId, true));
+}
+
 void MediaPipelineServiceTests::setReportDecodeErrorsShouldFail()
 {
     EXPECT_FALSE(m_sut->setReportDecodeErrors(kSessionId, kSourceId, true));
+}
+
+void MediaPipelineServiceTests::setReportOutputProtectionShouldFail()
+{
+    EXPECT_FALSE(m_sut->setReportOutputProtection(kSessionId, kSourceId, true));
 }
 
 void MediaPipelineServiceTests::getQueuedFramesShouldSucceed()

@@ -1499,9 +1499,22 @@ void MediaPipelineTestMethods::shouldSetReportDecodeErrors(bool reportDecodeErro
                         WithArgs<0, 3>(Invoke(&(*m_mediaPipelineModuleMock), &MediaPipelineModuleMock::defaultReturn))));
 }
 
+void MediaPipelineTestMethods::shouldSetReportOutputProtection(bool reportOutputProtection)
+{
+    EXPECT_CALL(*m_mediaPipelineModuleMock,
+                setReportOutputProtection(_, setReportOutputProtectionRequestMatcher(kSessionId, kVideoSourceId), _, _))
+        .WillOnce(DoAll(SetArgPointee<2>(m_mediaPipelineModuleMock->SetReportOutputProtectionResponse()),
+                        WithArgs<0, 3>(Invoke(&(*m_mediaPipelineModuleMock), &MediaPipelineModuleMock::defaultReturn))));
+}
+
 void MediaPipelineTestMethods::setReportDecodeErrors(bool reportDecodeErrors)
 {
     EXPECT_TRUE(m_mediaPipeline->setReportDecodeErrors(kVideoSourceId, reportDecodeErrors));
+}
+
+void MediaPipelineTestMethods::setReportOutputProtection(bool reportOutputProtection)
+{
+    EXPECT_TRUE(m_mediaPipeline->setReportOutputProtection(kVideoSourceId, reportOutputProtection));
 }
 
 void MediaPipelineTestMethods::shouldGetQueuedFrames(uint32_t queuedFrames)

@@ -79,6 +79,11 @@ public:
                 (::google::protobuf::RpcController * controller,
                  const ::firebolt::rialto::SetReportDecodeErrorsRequest *request,
                  ::firebolt::rialto::SetReportDecodeErrorsResponse *response, ::google::protobuf::Closure *done));
+
+    MOCK_METHOD(void, setReportOutputProtection,
+                (::google::protobuf::RpcController * controller,
+                 const ::firebolt::rialto::SetReportOutputProtectionRequest *request,
+                 ::firebolt::rialto::SetReportOutputProtectionResponse *response, ::google::protobuf::Closure *done));
     MOCK_METHOD(void, getQueuedFrames,
                 (::google::protobuf::RpcController * controller, const ::firebolt::rialto::GetQueuedFramesRequest *request,
                  ::firebolt::rialto::GetQueuedFramesResponse *response, ::google::protobuf::Closure *done));
@@ -251,6 +256,12 @@ public:
     ::firebolt::rialto::SetReportDecodeErrorsResponse SetReportDecodeErrorsResponse()
     {
         firebolt::rialto::SetReportDecodeErrorsResponse response;
+        return response;
+    }
+
+    ::firebolt::rialto::SetReportOutputProtectionResponse SetReportOutputProtectionResponse()
+    {
+        firebolt::rialto::SetReportOutputProtectionResponse response;
         return response;
     }
 

@@ -1339,6 +1339,15 @@ bool GstGenericPlayer::setReportDecodeErrors(const MediaSourceType &mediaSourceT
     return true;
 }
 
+bool GstGenericPlayer::setReportOutputProtection(const MediaSourceType &mediaSourceType, bool reportOutputProtection)
+{
+    RIALTO_SERVER_LOG_INFO("Set report output protection for %s source to %s",
+                           common::convertMediaSourceType(mediaSourceType), reportOutputProtection ? "TRUE" : "FALSE");
+    std::unique_lock lock{m_context.propertyMutex};
+    m_context.reportOutputProtection[mediaSourceType] = reportOutputProtection;
+    return true;
+}
+
 bool GstGenericPlayer::getQueuedFrames(uint32_t &queuedFrames)
 {
     bool returnValue{false};

@@ -388,6 +388,12 @@ TEST_F(MediaPipelineServiceTests, shouldFailToSetReportDecodeErrorsForNotExistin
     setReportDecodeErrorsShouldFail();
 }
 
+TEST_F(MediaPipelineServiceTests, shouldFailToSetReportOutputProtectionForNotExistingSession)
+{
+    createMediaPipelineShouldSuccess();
+    setReportOutputProtectionShouldFail();
+}
+
 TEST_F(MediaPipelineServiceTests, shouldFailToGetQueuedFramesForNotExistingSession)
 {
     createMediaPipelineShouldSuccess();
@@ -399,6 +405,13 @@ TEST_F(MediaPipelineServiceTests, shouldFailToSetReportDecodeErrors)
     initSession();
     mediaPipelineWillFailToSetReportDecodeErrors();
     setReportDecodeErrorsShouldFail();
+}
+
+TEST_F(MediaPipelineServiceTests, shouldFailToSetReportOutputProtection)
+{
+    initSession();
+    mediaPipelineWillFailToSetReportOutputProtection();
+    setReportOutputProtectionShouldFail();
 }
 
 TEST_F(MediaPipelineServiceTests, shouldFailToGetQueuedFrames)
@@ -413,6 +426,13 @@ TEST_F(MediaPipelineServiceTests, shouldSetReportDecodeErrors)
     initSession();
     mediaPipelineWillSetReportDecodeErrors();
     setReportDecodeErrorsShouldSucceed();
+}
+
+TEST_F(MediaPipelineServiceTests, shouldSetReportOutputProtection)
+{
+    initSession();
+    mediaPipelineWillSetReportOutputProtection();
+    setReportOutputProtectionShouldSucceed();
 }
 
 TEST_F(MediaPipelineServiceTests, shouldGetQueuedFrames)

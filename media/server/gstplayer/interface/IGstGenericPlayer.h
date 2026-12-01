@@ -230,6 +230,16 @@ public:
     virtual bool setReportDecodeErrors(const MediaSourceType &mediaSourceType, bool reportDecodeErrors) = 0;
 
     /**
+     * @brief Sets the "Report Output Protection" property for this source.
+     *
+     * @param[in] mediaSourceType : The media source type
+     * @param[in] reportOutputProtection : Set report output protection
+     *
+     * @retval true on success.
+     */
+    virtual bool setReportOutputProtection(const MediaSourceType &mediaSourceType, bool reportOutputProtection) = 0;
+
+    /**
      * @brief Gets the queued frames for this source.
      *
      * @param[out] queuedFrames : Get queued frames mode on the decoder
