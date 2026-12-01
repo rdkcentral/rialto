@@ -205,3 +205,72 @@ TEST(TimerTests, ShouldFireConcurrentTimersInTimeoutOrder)
         EXPECT_EQ(firedOrder, (std::vector<int>{1, 2}));
     }
 }
+
+TEST(TimerTests, ShouldTimeoutLowLatencyTimer)
+{
+    std::mutex mtx;
+    {
+        std::condition_variable cv;
+        std::unique_lock<std::mutex> lock{mtx};
+        bool callFlag{false};
+        std::unique_ptr<ITimer> timer{ITimerFactory::getFactory()->createTimer(
+            std::chrono::milliseconds{10},
+            [&]()
+            {
+                std::unique_lock<std::mutex> lock{mtx};
+                callFlag = true;
+                cv.notify_one();
+            },
+            TimerType::ONE_SHOT_LOW_LATENCY)};
+        EXPECT_TRUE(timer->isActive());
+        cv.wait_for(lock, kEnoughTimeForTestToComplete, [&]() { return callFlag; });
+        EXPECT_TRUE(callFlag);
+        EXPECT_FALSE(timer->isActive());
+    }
+}
+
+TEST(TimerTests, ShouldCancelLowLatencyTimer)
+{
+    std::atomic_bool callFlag{false};
+    std::unique_ptr<ITimer> timer{
+        ITimerFactory::getFactory()
+            ->createTimer(std::chrono::milliseconds{100}, [&]() { callFlag = true; }, TimerType::ONE_SHOT_LOW_LATENCY)};
+    EXPECT_TRUE(timer->isActive());
+    timer->cancel();
+    EXPECT_FALSE(timer->isActive());
+    EXPECT_FALSE(callFlag);
+}
+
+TEST(TimerTests, LowLatencyTimerIsNotBlockedBySlowSharedTimerCallback)
+{
+    std::mutex mtx;
+    std::condition_variable cv;
+    bool releaseSlowCallback{false};
+    bool lowLatencyFired{false};
+
+    std::unique_ptr<ITimer> slowTimer{
+        ITimerFactory::getFactory()->createTimer(std::chrono::milliseconds{1},
+                                                 [&]()
+                                                 {
+                                                     std::unique_lock<std::mutex> lock{mtx};
+                                                     cv.wait_for(lock, kEnoughTimeForTestToComplete,
+                                                                 [&]() { return releaseSlowCallback; });
+                                                 })};
+    std::this_thread::sleep_for(std::chrono::milliseconds{10});
+    std::unique_ptr<ITimer> lowLatencyTimer{ITimerFactory::getFactory()->createTimer(
+        std::chrono::milliseconds{5},
+        [&]()
+        {
+            std::unique_lock<std::mutex> lock{mtx};
+            lowLatencyFired = true;
+            cv.notify_all();
+        },
+        TimerType::ONE_SHOT_LOW_LATENCY)};
+    {
+        std::unique_lock<std::mutex> lock{mtx};
+        cv.wait_for(lock, std::chrono::milliseconds{100}, [&]() { return lowLatencyFired; });
+        EXPECT_TRUE(lowLatencyFired);
+        releaseSlowCallback = true;
+    }
+    cv.notify_all();
+}

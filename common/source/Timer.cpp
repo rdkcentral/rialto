@@ -43,6 +43,14 @@ public:
         return instance;
     }
 
+    static CommonTimerLoop &lowLatencyInstance()
+    {
+        static CommonTimerLoop instance;
+        return instance;
+    }
+
+    static CommonTimerLoop &instance(bool isLowLatency) { return isLowLatency ? lowLatencyInstance() : instance(); }
+
 private:
     struct TimerTask
     {
@@ -248,7 +256,8 @@ Timer::Timer(const std::chrono::milliseconds &timeout, const std::function<void(
         RIALTO_COMMON_LOG_ERROR("Timer callback is not set");
         return;
     }
-    m_id = CommonTimerLoop::instance().add(timeout, callback, timerType);
+    m_isLowLatency = timerType == TimerType::ONE_SHOT_LOW_LATENCY;
+    m_id = CommonTimerLoop::instance(m_isLowLatency).add(timeout, callback, timerType);
 }
 
 Timer::~Timer()
@@ -258,11 +267,11 @@ Timer::~Timer()
 
 void Timer::cancel()
 {
-    CommonTimerLoop::instance().cancel(m_id);
+    CommonTimerLoop::instance(m_isLowLatency).cancel(m_id);
 }
 
 bool Timer::isActive() const
 {
-    return CommonTimerLoop::instance().isActive(m_id);
+    return CommonTimerLoop::instance(m_isLowLatency).isActive(m_id);
 }
 } // namespace firebolt::rialto::common

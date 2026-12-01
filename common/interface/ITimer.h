@@ -31,7 +31,8 @@ class ITimer;
 enum class TimerType
 {
     ONE_SHOT,
-    PERIODIC
+    PERIODIC,
+    ONE_SHOT_LOW_LATENCY /**< One shot timer run on a dedicated thread, kept free of slow callbacks */
 };
 
 /**

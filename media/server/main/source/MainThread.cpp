@@ -170,6 +170,18 @@ void MainThread::enqueueTaskAndWait(uint32_t clientId, const Task &task)
     }
 }
 
+void MainThread::enqueuePriorityTask(uint32_t clientId, const Task &task)
+{
+    std::shared_ptr<TaskInfo> newTask = std::make_shared<TaskInfo>();
+    newTask->clientId = clientId;
+    newTask->task = task;
+    {
+        std::unique_lock<std::mutex> lock(m_taskQueueMutex);
+        m_taskQueue.push_front(std::move(newTask));
+    }
+    m_taskQueueCv.notify_one();
+}
+
 void MainThread::enqueuePriorityTaskAndWait(uint32_t clientId, const Task &task)
 {
     thread_local TaskState taskState;

@@ -111,6 +111,14 @@ public:
      * @param[in]  task     : Task to queue.
      */
     virtual void enqueuePriorityTaskAndWait(uint32_t clientId, const Task &task) = 0;
+
+    /**
+     * @brief Enqueue a task at the front of the queue without waiting for it to complete.
+     *
+     * @param[in] clientId  : The id of the client enqueuing the task.
+     * @param[in] task      : The task to execute.
+     */
+    virtual void enqueuePriorityTask(uint32_t clientId, const Task &task) = 0;
 };
 } // namespace firebolt::rialto::server
 

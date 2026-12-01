@@ -766,6 +766,7 @@ protected:
      * @retval NeedMediaData timeout
      */
     std::chrono::milliseconds getNeedMediaDataTimeout(MediaSourceType mediaSourceType);
+    bool isLowLatencySource(MediaSourceType mediaSourceType) const;
 };
 
 }; // namespace firebolt::rialto::server

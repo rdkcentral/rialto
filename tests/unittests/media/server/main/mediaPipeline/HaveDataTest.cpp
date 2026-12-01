@@ -120,6 +120,70 @@ TEST_F(RialtoServerMediaPipelineHaveDataTest, LowLatencyAudioHaveDataSuccessWith
     EXPECT_TRUE(m_mediaPipeline->haveData(kStatus, m_kNeedDataRequestId));
 }
 
+TEST_F(RialtoServerMediaPipelineHaveDataTest, LowLatencyVideoNeedMediaDataResendUsesLowLatencyTimerAndPriorityTask)
+{
+    constexpr auto kStatus = firebolt::rialto::MediaSourceStatus::NO_AVAILABLE_SAMPLES;
+    constexpr auto kMediaSourceType = firebolt::rialto::MediaSourceType::VIDEO;
+    loadGstPlayer();
+
+    const int kVideoSourceId = attachSource(kMediaSourceType, "video/h264");
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, setImmediateOutput(_, true)).WillOnce(Return(true));
+    EXPECT_TRUE(m_mediaPipeline->setImmediateOutput(kVideoSourceId, true));
+
+    mainThreadWillEnqueueTaskAndWait();
+    ASSERT_TRUE(m_activeRequestsMock);
+    EXPECT_CALL(*m_activeRequestsMock, getType(m_kNeedDataRequestId)).WillOnce(Return(kMediaSourceType));
+    EXPECT_CALL(*m_activeRequestsMock, erase(m_kNeedDataRequestId));
+    EXPECT_CALL(*m_timerMock, isActive()).WillOnce(Return(true));
+    EXPECT_CALL(*m_timerMock, cancel());
+    std::function<void()> timerCallback;
+    EXPECT_CALL(*m_timerFactoryMock, createTimer(m_kLowLatencyNeedMediaDataResendTimeout, _,
+                                                 firebolt::rialto::common::TimerType::ONE_SHOT_LOW_LATENCY))
+        .WillOnce(Invoke(
+            [&](const std::chrono::milliseconds &, const std::function<void()> &callback,
+                firebolt::rialto::common::TimerType)
+            {
+                timerCallback = callback;
+                return std::move(m_timerMock);
+            }));
+    EXPECT_TRUE(m_mediaPipeline->haveData(kStatus, m_kNeedDataRequestId));
+
+    ASSERT_TRUE(timerCallback);
+    EXPECT_CALL(*m_mainThreadMock, enqueuePriorityTask(m_kMainThreadClientId, _));
+    EXPECT_CALL(*m_mainThreadMock, enqueueTask(m_kMainThreadClientId, _)).Times(0);
+    timerCallback();
+}
+
+TEST_F(RialtoServerMediaPipelineHaveDataTest, NormalNeedMediaDataResendUsesSharedTimerAndRegularTask)
+{
+    constexpr auto kStatus = firebolt::rialto::MediaSourceStatus::NO_AVAILABLE_SAMPLES;
+    constexpr auto kMediaSourceType = firebolt::rialto::MediaSourceType::VIDEO;
+    loadGstPlayer();
+    mainThreadWillEnqueueTaskAndWait();
+    ASSERT_TRUE(m_activeRequestsMock);
+    EXPECT_CALL(*m_activeRequestsMock, getType(m_kNeedDataRequestId)).WillOnce(Return(kMediaSourceType));
+    EXPECT_CALL(*m_activeRequestsMock, erase(m_kNeedDataRequestId));
+    EXPECT_CALL(*m_timerMock, isActive()).WillOnce(Return(true));
+    EXPECT_CALL(*m_timerMock, cancel());
+    std::function<void()> timerCallback;
+    EXPECT_CALL(*m_timerFactoryMock,
+                createTimer(m_kDefaultNeedMediaDataResendTimeout, _, firebolt::rialto::common::TimerType::ONE_SHOT))
+        .WillOnce(Invoke(
+            [&](const std::chrono::milliseconds &, const std::function<void()> &callback,
+                firebolt::rialto::common::TimerType)
+            {
+                timerCallback = callback;
+                return std::move(m_timerMock);
+            }));
+    EXPECT_TRUE(m_mediaPipeline->haveData(kStatus, m_kNeedDataRequestId));
+
+    ASSERT_TRUE(timerCallback);
+    EXPECT_CALL(*m_mainThreadMock, enqueueTask(m_kMainThreadClientId, _));
+    EXPECT_CALL(*m_mainThreadMock, enqueuePriorityTask(m_kMainThreadClientId, _)).Times(0);
+    timerCallback();
+}
+
 TEST_F(RialtoServerMediaPipelineHaveDataTest, CommonHaveDataGettingSamplesThrows)
 {
     auto status = firebolt::rialto::MediaSourceStatus::OK;

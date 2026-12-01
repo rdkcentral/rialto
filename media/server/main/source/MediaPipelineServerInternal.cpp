@@ -1559,6 +1559,13 @@ bool MediaPipelineServerInternal::notifyNeedMediaDataWithDelay(MediaSourceType m
 
 bool MediaPipelineServerInternal::notifyNeedMediaDataWithDelayInternal(MediaSourceType mediaSourceType)
 {
+    if (isLowLatencySource(mediaSourceType))
+    {
+        // Low latency sources must not be paced: request the next samples straight away
+        RIALTO_SERVER_LOG_DEBUG("%s is low latency - NeedMediaData sent without delay",
+                                common::convertMediaSourceType(mediaSourceType));
+        return notifyNeedMediaDataInternal(mediaSourceType);
+    }
     m_needMediaDataTimers.erase(mediaSourceType);
     m_shmBuffer->clearData(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_sessionId, mediaSourceType);
     const auto kSourceIter = m_attachedSources.find(mediaSourceType);
@@ -1763,38 +1770,51 @@ void MediaPipelineServerInternal::scheduleNotifyNeedMediaData(MediaSourceType me
         return;
     }
 
-    m_needMediaDataTimers[mediaSourceType] =
-        m_timerFactory
-            ->createTimer(getNeedMediaDataTimeout(mediaSourceType),
-                          [this, mediaSourceType]()
-                          {
-                              m_mainThread
-                                  ->enqueueTask(m_mainThreadClientId,
-                                                [this, mediaSourceType]()
-                                                {
-                                                    m_needMediaDataTimers.erase(mediaSourceType);
-                                                    if (!notifyNeedMediaDataInternal(mediaSourceType))
-                                                    {
-                                                        RIALTO_SERVER_LOG_WARN("Scheduled Need media data sending "
-                                                                               "failed for: %s. Scheduling again...",
-                                                                               common::convertMediaSourceType(
-                                                                                   mediaSourceType));
-                                                        scheduleNotifyNeedMediaData(mediaSourceType);
-                                                    }
-                                                    else
-                                                    {
-                                                        m_needDataDelayCalculator.increaseNeedMediaDataDelay(
-                                                            mediaSourceType);
-                                                    }
-                                                });
-                          });
+    // Low latency retries use a dedicated timer thread and jump the main thread queue, so they are not delayed by
+    // other timer callbacks or queued main thread work.
+    const bool kIsLowLatency{isLowLatencySource(mediaSourceType)};
+    const auto kTimerType{kIsLowLatency ? common::TimerType::ONE_SHOT_LOW_LATENCY : common::TimerType::ONE_SHOT};
+    m_needMediaDataTimers[mediaSourceType] = m_timerFactory->createTimer(
+        getNeedMediaDataTimeout(mediaSourceType),
+        [this, mediaSourceType, kIsLowLatency]()
+        {
+            auto task = [this, mediaSourceType]()
+            {
+                m_needMediaDataTimers.erase(mediaSourceType);
+                if (!notifyNeedMediaDataInternal(mediaSourceType))
+                {
+                    RIALTO_SERVER_LOG_WARN("Scheduled Need media data sending "
+                                           "failed for: %s. Scheduling again...",
+                                           common::convertMediaSourceType(mediaSourceType));
+                    scheduleNotifyNeedMediaData(mediaSourceType);
+                }
+                else
+                {
+                    m_needDataDelayCalculator.increaseNeedMediaDataDelay(mediaSourceType);
+                }
+            };
+            if (kIsLowLatency)
+            {
+                m_mainThread->enqueuePriorityTask(m_mainThreadClientId, task);
+            }
+            else
+            {
+                m_mainThread->enqueueTask(m_mainThreadClientId, task);
+            }
+        },
+        kTimerType);
+}
+
+bool MediaPipelineServerInternal::isLowLatencySource(MediaSourceType mediaSourceType) const
+{
+    return (mediaSourceType == MediaSourceType::VIDEO && m_IsLowLatencyVideoPlayer) ||
+           (mediaSourceType == MediaSourceType::AUDIO && m_IsLowLatencyAudioPlayer);
 }
 
 std::chrono::milliseconds MediaPipelineServerInternal::getNeedMediaDataTimeout(MediaSourceType mediaSourceType)
 {
     constexpr std::chrono::milliseconds kNeedMediaDataResendTimeMsForLowLatency{5};
-    if ((mediaSourceType == MediaSourceType::VIDEO && m_IsLowLatencyVideoPlayer) ||
-        (mediaSourceType == MediaSourceType::AUDIO && m_IsLowLatencyAudioPlayer))
+    if (isLowLatencySource(mediaSourceType))
     {
         return kNeedMediaDataResendTimeMsForLowLatency;
     }

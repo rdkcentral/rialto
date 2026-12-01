@@ -135,6 +135,68 @@ TEST_F(RialtoServerMediaPipelineCallbackTest, notifyDelayedNeedMediaData)
 }
 
 /**
+ * Test a delayed notification of the need media data is sent straight away for a low latency source
+ */
+TEST_F(RialtoServerMediaPipelineCallbackTest, notifyDelayedNeedMediaDataSentImmediatelyForLowLatencyVideo)
+{
+    auto mediaSourceType = firebolt::rialto::MediaSourceType::VIDEO;
+    int sourceId = attachSource(mediaSourceType, "video/h264");
+    int numFrames{24};
+
+    setPlaybackStatePlaying();
+
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, setImmediateOutput(_, true)).WillOnce(Return(true));
+    EXPECT_TRUE(m_mediaPipeline->setImmediateOutput(sourceId, true));
+
+    EXPECT_CALL(*m_timerFactoryMock, createTimer(_, _, _)).Times(0);
+    expectNotifyNeedData(mediaSourceType, sourceId, numFrames);
+
+    m_gstPlayerCallback->notifyNeedMediaDataWithDelay(mediaSourceType);
+}
+
+/**
+ * Test a delayed notification of the need media data is sent straight away for a low latency audio source
+ */
+TEST_F(RialtoServerMediaPipelineCallbackTest, notifyDelayedNeedMediaDataSentImmediatelyForLowLatencyAudio)
+{
+    auto mediaSourceType = firebolt::rialto::MediaSourceType::AUDIO;
+    int sourceId = attachSource(mediaSourceType, "audio/x-opus");
+    int numFrames{24};
+
+    setPlaybackStatePlaying();
+
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, setLowLatency(true)).WillOnce(Return(true));
+    EXPECT_TRUE(m_mediaPipeline->setLowLatency(true));
+
+    EXPECT_CALL(*m_timerFactoryMock, createTimer(_, _, _)).Times(0);
+    expectNotifyNeedData(mediaSourceType, sourceId, numFrames);
+
+    m_gstPlayerCallback->notifyNeedMediaDataWithDelay(mediaSourceType);
+}
+
+/**
+ * Test a delayed notification of the need media data for a low latency source is ignored if EOS.
+ */
+TEST_F(RialtoServerMediaPipelineCallbackTest, notifyDelayedNeedMediaDataLowLatencyInEos)
+{
+    auto mediaSourceType = firebolt::rialto::MediaSourceType::VIDEO;
+    int sourceId = attachSource(mediaSourceType, "video/h264");
+
+    setPlaybackStatePlaying();
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, setImmediateOutput(_, true)).WillOnce(Return(true));
+    EXPECT_TRUE(m_mediaPipeline->setImmediateOutput(sourceId, true));
+    setEos(mediaSourceType);
+
+    EXPECT_CALL(*m_timerFactoryMock, createTimer(_, _, _)).Times(0);
+    expectNotifyNeedDataEos(mediaSourceType);
+
+    m_gstPlayerCallback->notifyNeedMediaDataWithDelay(mediaSourceType);
+}
+
+/**
  * Test a notification of the need media data is not forwarded when source id is not present
  */
 TEST_F(RialtoServerMediaPipelineCallbackTest, notifyNeedMediaDataFailureDueToSourceIdNotPresent)
