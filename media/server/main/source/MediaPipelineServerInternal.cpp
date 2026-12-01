@@ -289,19 +289,24 @@ bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<Med
     }
 
     const auto kSourceIter = m_attachedSources.find(source->getType());
-    if (m_attachedSources.cend() == kSourceIter)
+    const bool kIsNewSource = m_attachedSources.cend() == kSourceIter;
+    if (kIsNewSource)
     {
         source->setId(generateSourceId());
-        m_gstPlayer->attachSource(source);
-        RIALTO_SERVER_LOG_DEBUG("New ID generated for MediaSourceType: %s: %d",
-                                common::convertMediaSourceType(source->getType()), source->getId());
-        m_attachedSources.emplace(source->getType(), source->getId());
     }
-    else
+
+    // Repeat attaches still reach the player so that an audio source can be re-attached with new caps
+    m_gstPlayer->attachSource(source);
+
+    if (!kIsNewSource)
     {
         RIALTO_SERVER_LOG_WARN("SourceType '%s' already attached", common::convertMediaSourceType(source->getType()));
         return false;
     }
+
+    RIALTO_SERVER_LOG_DEBUG("New ID generated for MediaSourceType: %s: %d",
+                            common::convertMediaSourceType(source->getType()), source->getId());
+    m_attachedSources.emplace(source->getType(), source->getId());
 
     return true;
 }
