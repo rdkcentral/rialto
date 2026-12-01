@@ -160,6 +160,7 @@ TEST_F(GstGenericPlayerTest, shouldRemoveSource)
 TEST_F(GstGenericPlayerTest, shouldClearReportOutputProtectionOnRemoveSource)
 {
     EXPECT_TRUE(m_sut->setReportOutputProtection(MediaSourceType::AUDIO, true));
+    getContext([&](GenericPlayerContext &m_context) { m_context.outputRestricted.insert(MediaSourceType::AUDIO); });
 
     std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};
     EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*task), execute());
@@ -167,8 +168,12 @@ TEST_F(GstGenericPlayerTest, shouldClearReportOutputProtectionOnRemoveSource)
         .WillOnce(Return(ByMove(std::move(task))));
     m_sut->removeSource(MediaSourceType::AUDIO);
 
-    getContext([&](GenericPlayerContext &m_context)
-               { EXPECT_EQ(m_context.reportOutputProtection.count(MediaSourceType::AUDIO), 0u); });
+    getContext(
+        [&](GenericPlayerContext &m_context)
+        {
+            EXPECT_EQ(m_context.reportOutputProtection.count(MediaSourceType::AUDIO), 0u);
+            EXPECT_EQ(m_context.outputRestricted.count(MediaSourceType::AUDIO), 0u);
+        });
 }
 
 TEST_F(GstGenericPlayerTest, shouldAllSourcesAttached)
