@@ -20,7 +20,6 @@
 #ifndef FIREBOLT_RIALTO_SERVER_I_GST_GENERIC_PLAYER_CLIENT_H_
 #define FIREBOLT_RIALTO_SERVER_I_GST_GENERIC_PLAYER_CLIENT_H_
 
-#include <IRialtoMetrics.h>
 #include <MediaCommon.h>
 #include <stdint.h>
 #include <string>
