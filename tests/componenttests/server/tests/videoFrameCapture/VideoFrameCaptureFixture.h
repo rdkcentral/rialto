@@ -43,6 +43,7 @@ using testing::StrEq;
 namespace
 {
 constexpr const char *kCaptureHalLibraryEnv{"RIALTO_CAPTURE_HAL_LIBRARY"};
+constexpr const char *kCaptureCodec{"video/x-h264, alignment=(string)nal, stream-format=(string)raw"};
 constexpr std::uint32_t kStandInPoolId{1};
 constexpr std::uint32_t kStandInSlotCount{3};
 constexpr unsigned kFramesToPush{1};
@@ -110,6 +111,21 @@ public:
         std::shared_ptr<bool> m_accepts;
     };
 
+    // The caps become the rdk-codec string; the sink gets the session, that string and the pipeline's maximum size.
+    void capturePropertiesWillBeSet(guint maxWidth, guint maxHeight)
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstCapsToString(&m_captureCaps))
+            .WillOnce(Invoke([](const GstCaps *) { return g_strdup(kCaptureCodec); }))
+            .RetiresOnSaturation();
+        EXPECT_CALL(*m_glibWrapperMock, gFree(_)).WillOnce(Invoke([](gpointer mem) { g_free(mem); })).RetiresOnSaturation();
+        for (const char *kName : {"rdk-capture-session", "rdk-codec", "rdk-resolution-width", "rdk-resolution-height"})
+            EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq(kName))).WillOnce(Return(&m_paramSpec));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_captureSink, StrEq("rdk-capture-session"), NotNull()));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_captureSink, StrEq("rdk-codec"), StrEq(kCaptureCodec)));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_captureSink, StrEq("rdk-resolution-width"), maxWidth));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_captureSink, StrEq("rdk-resolution-height"), maxHeight));
+    }
+
     // The commit with a capture builds the codec caps, then creates, configures and readies a westerossink.
     void captureSinkWillBeConfigured()
     {
@@ -125,11 +141,7 @@ public:
         EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryFind(StrEq("westerossink"))).WillOnce(Return(m_sinkFactory));
         EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryCreate(m_sinkFactory, nullptr)).WillOnce(Return(m_captureSink));
         EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(GST_OBJECT(m_sinkFactory)));
-        for (const char *kName : {"rdk-capture-session", "codec", "resolution"})
-            EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq(kName))).WillOnce(Return(&m_paramSpec));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_captureSink, StrEq("rdk-capture-session"), NotNull()));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_captureSink, StrEq("codec"), &m_captureCaps));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_captureSink, StrEq("resolution"), StrEq("1920x1080")));
+        capturePropertiesWillBeSet(1920, 1080);
         EXPECT_CALL(*m_gstWrapperMock, gstObjectRef(m_captureSink));
         EXPECT_CALL(*m_glibWrapperMock, gObjectSetStub(&m_pipeline, StrEq("video-sink")));
         EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_captureSink, GST_STATE_READY))
@@ -140,7 +152,7 @@ public:
     }
 
     // The configuration up to the READY request; the outcome of READY is left to the caller.
-    void captureSinkWillBeSetUpUntilReady(const std::string &resolution = "1920x1080")
+    void captureSinkWillBeSetUpUntilReady(guint maxWidth = 1920, guint maxHeight = 1080)
     {
         EXPECT_CALL(*m_gstWrapperMock, gstCapsNewEmptySimple(StrEq("video/x-h264")))
             .WillOnce(Return(&m_captureCaps))
@@ -158,11 +170,7 @@ public:
             .WillOnce(Return(m_captureSink))
             .RetiresOnSaturation();
         EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(GST_OBJECT(m_sinkFactory))).RetiresOnSaturation();
-        for (const char *kName : {"rdk-capture-session", "codec", "resolution"})
-            EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq(kName))).WillOnce(Return(&m_paramSpec));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_captureSink, StrEq("rdk-capture-session"), NotNull()));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_captureSink, StrEq("codec"), &m_captureCaps));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_captureSink, StrEq("resolution"), StrEq(resolution)));
+        capturePropertiesWillBeSet(maxWidth, maxHeight);
         EXPECT_CALL(*m_gstWrapperMock, gstObjectRef(m_captureSink));
         EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&m_captureCaps));
     }

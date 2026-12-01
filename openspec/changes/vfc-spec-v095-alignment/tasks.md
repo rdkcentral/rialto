@@ -16,7 +16,7 @@
 
 ## 4. Capture commit (D4–D6)
 
-- [ ] 4.1 Switch the sink properties (D4) in `GstGenericPlayer::configureCaptureSinkInternal()`:
+- [x] 4.1 Switch the sink properties (D4) in `GstGenericPlayer::configureCaptureSinkInternal()`:
   - check for `rdk-capture-session`, `rdk-codec`, `rdk-resolution-width` and `rdk-resolution-height`;
   - set `rdk-codec` from `gstCapsToString()` on the source caps, freeing the string after setting it;
   - set the two `guint` dimensions from `VideoRequirements`, replacing `m_captureResolution`.

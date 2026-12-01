@@ -37,6 +37,7 @@
 #include "tasks/IPlayerTask.h"
 #include <IMediaPipeline.h>
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -270,7 +271,8 @@ private:
     /**
      * @brief The worker-thread part of configureCaptureSink().
      */
-    bool configureCaptureSinkInternal(void *captureSession, GstCaps *codecCaps, std::chrono::milliseconds readyTimeout);
+    bool configureCaptureSinkInternal(void *captureSession, const std::string &codec,
+                                      std::chrono::milliseconds readyTimeout);
 
     /**
      * @brief The worker-thread part of releaseCaptureSink().
@@ -494,9 +496,11 @@ private:
     bool m_isSecondaryVideo{false};
 
     /**
-     * @brief The capture sink's resolution property, "<maxWidth>x<maxHeight>" from the video requirements.
+     * @brief The capture sink's rdk-resolution-width and rdk-resolution-height: the maximum size from the video
+     *        requirements.
      */
-    std::string m_captureResolution;
+    std::uint32_t m_captureMaxWidth{0};
+    std::uint32_t m_captureMaxHeight{0};
 
     /**
      * @brief Thread for handling gst bus callbacks

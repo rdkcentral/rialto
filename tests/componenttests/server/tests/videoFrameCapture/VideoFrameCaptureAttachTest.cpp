@@ -402,7 +402,7 @@ TEST_F(VideoFrameCaptureAttachTest, shouldUseOneSinkForCaptureAndSecondaryVideo)
     setupSource();
 
     // the capture sink replaces it, carrying both res-usage 0 and the capture session
-    captureSinkWillBeSetUpUntilReady("640x360");
+    captureSinkWillBeSetUpUntilReady(640, 360);
     EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq("res-usage"))).WillOnce(Return(&m_paramSpec));
     EXPECT_CALL(*m_glibWrapperMock, gObjectSetStub(m_captureSink, StrEq("res-usage")));
     EXPECT_CALL(*m_glibWrapperMock, gObjectSetStub(&m_pipeline, StrEq("video-sink")));

@@ -349,7 +349,8 @@ GstGenericPlayer::GstGenericPlayer(
     }
     }
 
-    m_captureResolution = std::to_string(videoRequirements.maxWidth) + "x" + std::to_string(videoRequirements.maxHeight);
+    m_captureMaxWidth = videoRequirements.maxWidth;
+    m_captureMaxHeight = videoRequirements.maxHeight;
 
     // Check the video requirements for a limited video.
     // If the video requirements are set to anything lower than the minimum, this playback is assumed to be a secondary
@@ -613,15 +614,23 @@ bool GstGenericPlayer::configureCaptureSink(void *captureSession,
     if (!runOnWorkerThreadAndWait(
             [&]()
             {
-                // the same caps appsrc gets for the source (design D5)
+                // the same caps appsrc gets for the source, as a caps string (SoC spec 4.4)
                 GstCaps *codecCaps = createCapsFromMediaSource(m_gstWrapper, m_glibWrapper, videoSource);
                 if (!codecCaps)
                 {
                     RIALTO_SERVER_LOG_ERROR("Cannot build the codec caps for video frame capture");
                     return;
                 }
-                result = configureCaptureSinkInternal(captureSession, codecCaps, kReadyTimeout);
-                m_gstWrapper->gstCapsUnref(codecCaps); // the sink keeps its own reference
+                gchar *codecString = m_gstWrapper->gstCapsToString(codecCaps);
+                m_gstWrapper->gstCapsUnref(codecCaps);
+                if (!codecString)
+                {
+                    RIALTO_SERVER_LOG_ERROR("Cannot convert the codec caps for video frame capture to a string");
+                    return;
+                }
+                const std::string kCodec{codecString};
+                m_glibWrapper->gFree(codecString);
+                result = configureCaptureSinkInternal(captureSession, kCodec, kReadyTimeout);
             }))
     {
         RIALTO_SERVER_LOG_ERROR("Cannot configure the capture sink: no worker thread");
@@ -670,7 +679,7 @@ bool GstGenericPlayer::runOnWorkerThreadAndWait(const std::function<void()> &fun
     return true;
 }
 
-bool GstGenericPlayer::configureCaptureSinkInternal(void *captureSession, GstCaps *codecCaps,
+bool GstGenericPlayer::configureCaptureSinkInternal(void *captureSession, const std::string &codec,
                                                     std::chrono::milliseconds readyTimeout)
 {
     bool westerossinkMissing{false};
@@ -681,7 +690,7 @@ bool GstGenericPlayer::configureCaptureSinkInternal(void *captureSession, GstCap
                                 westerossinkMissing ? "is not installed" : "could not be created");
         return false;
     }
-    for (const char *kProperty : {"rdk-capture-session", "codec", "resolution"})
+    for (const char *kProperty : {"rdk-capture-session", "rdk-codec", "rdk-resolution-width", "rdk-resolution-height"})
     {
         if (!m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(sink), kProperty))
         {
@@ -692,10 +701,12 @@ bool GstGenericPlayer::configureCaptureSinkInternal(void *captureSession, GstCap
         }
     }
 
-    // everything is set before the sink leaves NULL (proposal 3.3 steps 4 to 6)
+    // everything is set before the sink leaves NULL (proposal 3.3 steps 4 and 5): the maximum size, since an ABR
+    // change cannot re-admit the session
     m_glibWrapper->gObjectSet(sink, "rdk-capture-session", captureSession, nullptr);
-    m_glibWrapper->gObjectSet(sink, "codec", codecCaps, nullptr);
-    m_glibWrapper->gObjectSet(sink, "resolution", m_captureResolution.c_str(), nullptr);
+    m_glibWrapper->gObjectSet(sink, "rdk-codec", codec.c_str(), nullptr);
+    m_glibWrapper->gObjectSet(sink, "rdk-resolution-width", static_cast<guint>(m_captureMaxWidth), nullptr);
+    m_glibWrapper->gObjectSet(sink, "rdk-resolution-height", static_cast<guint>(m_captureMaxHeight), nullptr);
     m_gstWrapper->gstObjectRef(sink); // the player's reference; playbin takes the floating one
     m_glibWrapper->gObjectSet(m_context.pipeline, "video-sink", sink, nullptr);
     m_context.captureSink = sink;

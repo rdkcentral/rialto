@@ -33,7 +33,8 @@ using testing::StrEq;
 
 namespace
 {
-const std::string kResolution{"1920x1080"}; // the default primary video requirements
+constexpr guint kMaxWidth{1920}; // the default primary video requirements
+constexpr guint kMaxHeight{1080};
 } // namespace
 
 /**
@@ -83,15 +84,34 @@ protected:
 
     void sinkHasCaptureProperties()
     {
-        for (const char *kName : {"rdk-capture-session", "codec", "resolution"})
+        for (const char *kName : {"rdk-capture-session", "rdk-codec", "rdk-resolution-width", "rdk-resolution-height"})
             EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq(kName))).WillOnce(Return(&m_property));
     }
 
-    // The caps builder makes the source's caps, which the player releases after setting them.
+    // The caps builder makes the source's caps; the player turns them into the rdk-codec string and releases both.
     void codecCapsWillBeBuilt(const char *mediaType = "video/x-h264")
     {
         EXPECT_CALL(*m_gstWrapperMock, gstCapsNewEmptySimple(StrEq(mediaType))).WillOnce(Return(m_codecCaps));
+        EXPECT_CALL(*m_gstWrapperMock, gstCapsToString(m_codecCaps))
+            .WillOnce(Invoke([](const GstCaps *caps) { return gst_caps_to_string(caps); }));
         EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(m_codecCaps));
+        EXPECT_CALL(*m_glibWrapperMock, gFree(_)).WillOnce(Invoke([](gpointer mem) { g_free(mem); }));
+    }
+
+    // The rdk-codec value the player must set: the caps as a string.
+    std::string codecString() const
+    {
+        gchar *text = gst_caps_to_string(m_codecCaps);
+        std::string result{text};
+        g_free(text);
+        return result;
+    }
+
+    void captureValuesWillBeSet()
+    {
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_sink, StrEq("rdk-codec"), StrEq(codecString())));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_sink, StrEq("rdk-resolution-width"), kMaxWidth));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_sink, StrEq("rdk-resolution-height"), kMaxHeight));
     }
 
     bool configure()
@@ -119,8 +139,7 @@ TEST_F(GstGenericPlayerCaptureSinkTest, ShouldConfigureEverythingBeforeTheSinkLe
         westerossinkWillBeCreated();
         sinkHasCaptureProperties();
         EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_sink, StrEq("rdk-capture-session"), m_session));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_sink, StrEq("codec"), m_codecCaps));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_sink, StrEq("resolution"), StrEq(kResolution)));
+        captureValuesWillBeSet();
         EXPECT_CALL(*m_gstWrapperMock, gstObjectRef(m_sink));
         EXPECT_CALL(*m_glibWrapperMock, gObjectSetStub(&m_pipeline, StrEq("video-sink")));
         EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_sink, GST_STATE_READY)).WillOnce(Return(GST_STATE_CHANGE_ASYNC));
@@ -138,8 +157,9 @@ protected:
     {
         westerossinkWillBeCreated();
         sinkHasCaptureProperties();
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_sink, _, _)).Times(2);
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_sink, StrEq("resolution"), _));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_sink, StrEq("rdk-capture-session"), _));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_sink, StrEq("rdk-codec"), _));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_sink, _, _)).Times(2);
         EXPECT_CALL(*m_gstWrapperMock, gstObjectRef(m_sink));
     }
 
@@ -182,11 +202,22 @@ TEST_F(GstGenericPlayerCaptureSinkRollbackTest, MissingPropertyLeavesNoSinkAndNo
 {
     executeTaskWhenEnqueued();
     westerossinkWillBeCreated();
-    EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq("rdk-capture-session"))).WillOnce(Return(&m_property));
-    EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq("codec"))).WillOnce(Return(nullptr));
+    for (const char *kName : {"rdk-capture-session", "rdk-codec", "rdk-resolution-width"})
+        EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq(kName))).WillOnce(Return(&m_property));
+    EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq("rdk-resolution-height"))).WillOnce(Return(nullptr));
     EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(GST_OBJECT(m_sink)));
     // no video-sink assignment and no state change: the strict mocks would flag them
     EXPECT_FALSE(configure());
+}
+
+TEST_F(GstGenericPlayerCaptureSinkRollbackTest, UnprintableCodecCapsFailBeforeAnySinkIsCreated)
+{
+    executeTaskWhenEnqueued();
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsNewEmptySimple(StrEq("video/x-h264"))).WillOnce(Return(m_codecCaps));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsToString(m_codecCaps)).WillOnce(Return(nullptr));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(m_codecCaps));
+    // no westerossink lookup: the strict mocks would flag it
+    EXPECT_FALSE(m_sut->configureCaptureSink(m_session, m_videoSource));
 }
 
 TEST_F(GstGenericPlayerCaptureSinkRollbackTest, MissingWesterossinkFails)
@@ -228,16 +259,15 @@ class GstGenericPlayerCaptureSinkValuesTest : public GstGenericPlayerCaptureSink
 protected:
     void TearDown() override { unsetenv("RIALTO_VIDEO_FRAME_CAPTURE_READY_TIMEOUT_MS"); }
 
-    // Configures, checking the codec caps, the resolution and the READY wait timeout.
-    bool configureExpecting(const std::string &resolution, GstClockTime timeout,
-                            const std::unique_ptr<IMediaPipeline::MediaSource> &source, const char *mediaType)
+    // Configures, checking the codec string, the maximum size and the READY wait timeout.
+    bool configureExpecting(GstClockTime timeout, const std::unique_ptr<IMediaPipeline::MediaSource> &source,
+                            const char *mediaType)
     {
         executeTaskWhenEnqueued();
         westerossinkWillBeCreated();
         sinkHasCaptureProperties();
         EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_sink, StrEq("rdk-capture-session"), m_session));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_sink, StrEq("codec"), m_codecCaps));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_sink, StrEq("resolution"), StrEq(resolution)));
+        captureValuesWillBeSet();
         EXPECT_CALL(*m_gstWrapperMock, gstObjectRef(m_sink));
         EXPECT_CALL(*m_glibWrapperMock, gObjectSetStub(&m_pipeline, StrEq("video-sink")));
         EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_sink, GST_STATE_READY))
@@ -252,7 +282,7 @@ protected:
 
 TEST_F(GstGenericPlayerCaptureSinkValuesTest, H264CapsAndResolutionFromVideoRequirements)
 {
-    EXPECT_TRUE(configureExpecting(kResolution, 5000 * GST_MSECOND, m_videoSource, "video/x-h264"));
+    EXPECT_TRUE(configureExpecting(5000 * GST_MSECOND, m_videoSource, "video/x-h264"));
 }
 
 TEST_F(GstGenericPlayerCaptureSinkValuesTest, ResolutionIsSetWhenTheSourceSizeIsUnknown)
@@ -260,24 +290,30 @@ TEST_F(GstGenericPlayerCaptureSinkValuesTest, ResolutionIsSetWhenTheSourceSizeIs
     // width and height 0 (undefined): no size in the caps, the resolution still comes from the video requirements
     std::unique_ptr<IMediaPipeline::MediaSource> source{
         std::make_unique<IMediaPipeline::MediaSourceVideo>("video/h264", false, 0, 0)};
-    EXPECT_TRUE(configureExpecting(kResolution, 5000 * GST_MSECOND, source, "video/x-h264"));
+    EXPECT_TRUE(configureExpecting(5000 * GST_MSECOND, source, "video/x-h264"));
 }
 
-TEST_F(GstGenericPlayerCaptureSinkValuesTest, HevcCapsArePassedThroughUnchanged)
+TEST_F(GstGenericPlayerCaptureSinkValuesTest, HevcMain10CapsArePassedThroughAsAString)
 {
+    // the caps the builder produced for an HEVC Main10 source; the mocked builder hands back this object
+    gst_caps_unref(m_codecCaps);
+    m_codecCaps = gst_caps_from_string("video/x-h265, profile=(string)main-10, stream-format=(string)hvc1, "
+                                       "alignment=(string)au, bit-depth-luma=(uint)10, bit-depth-chroma=(uint)10");
+    ASSERT_NE(codecString().find("main-10"), std::string::npos);
+    ASSERT_NE(codecString().find("bit-depth-luma=(uint)10"), std::string::npos);
     std::unique_ptr<IMediaPipeline::MediaSource> source{
         std::make_unique<IMediaPipeline::MediaSourceVideo>("video/h265", false)};
-    EXPECT_TRUE(configureExpecting(kResolution, 5000 * GST_MSECOND, source, "video/x-h265"));
+    EXPECT_TRUE(configureExpecting(5000 * GST_MSECOND, source, "video/x-h265"));
 }
 
 TEST_F(GstGenericPlayerCaptureSinkValuesTest, ConfiguredReadyTimeoutIsUsed)
 {
     setenv("RIALTO_VIDEO_FRAME_CAPTURE_READY_TIMEOUT_MS", "2000", 1);
-    EXPECT_TRUE(configureExpecting(kResolution, 2000 * GST_MSECOND, m_videoSource, "video/x-h264"));
+    EXPECT_TRUE(configureExpecting(2000 * GST_MSECOND, m_videoSource, "video/x-h264"));
 }
 
 TEST_F(GstGenericPlayerCaptureSinkValuesTest, InvalidReadyTimeoutFallsBackToTheDefault)
 {
     setenv("RIALTO_VIDEO_FRAME_CAPTURE_READY_TIMEOUT_MS", "soon", 1);
-    EXPECT_TRUE(configureExpecting(kResolution, 5000 * GST_MSECOND, m_videoSource, "video/x-h264"));
+    EXPECT_TRUE(configureExpecting(5000 * GST_MSECOND, m_videoSource, "video/x-h264"));
 }
