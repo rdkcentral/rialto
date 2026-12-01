@@ -19,6 +19,7 @@
 
 #include "GstExpect.h"
 #include "GstGenericPlayerTestCommon.h"
+#include "IRialtoMetrics.h"
 #include "Matchers.h"
 #include "MediaSourceUtil.h"
 #include "PlayerTaskMock.h"

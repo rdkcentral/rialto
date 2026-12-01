@@ -23,6 +23,7 @@
 #include "IGstDispatcherThreadClient.h"
 #include "IGstGenericPlayerPrivate.h"
 #include "IMediaPipeline.h"
+#include "IRialtoMetrics.h"
 #include "MatchersGenericPlayer.h"
 #include "MediaSourceUtil.h"
 #include "PlayerTaskMock.h"
