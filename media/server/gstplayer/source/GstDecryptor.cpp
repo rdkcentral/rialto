@@ -341,11 +341,17 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
                         GstStructure *hdcpFailureMsg =
                             m_gstWrapper->gstStructureNew("HDCPProtectionFailure", "message", G_TYPE_STRING,
                                                           "HDCP Output Protection Error", NULL);
-                        m_gstWrapper->gstElementPostMessage(GST_ELEMENT_CAST(self),
-                                                            m_gstWrapper->gstMessageNewApplication(GST_OBJECT_CAST(self),
-                                                                                                   hdcpFailureMsg));
-                        m_hdcpOutputRestricted = false;
-                        m_hdcpRestrictedNotified = false;
+                        if (m_gstWrapper->gstElementPostMessage(GST_ELEMENT_CAST(self),
+                                                                m_gstWrapper->gstMessageNewApplication(GST_OBJECT_CAST(self),
+                                                                                                       hdcpFailureMsg)))
+                        {
+                            m_hdcpOutputRestricted = false;
+                            m_hdcpRestrictedNotified = false;
+                        }
+                        else
+                        {
+                            GST_WARNING_OBJECT(self, "Failed to post HDCP recovery message, retrying on next frame");
+                        }
                     }
                 }
             }

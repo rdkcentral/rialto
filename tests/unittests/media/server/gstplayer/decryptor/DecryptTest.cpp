@@ -333,6 +333,45 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputProtectionMessag
 }
 
 /**
+ * Test a failed HDCP recovery message post is retried on the next successful decrypt, and only until it succeeds.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldRetryOutputProtectionMessageAfterFailedPost)
+{
+    constexpr int kSuccessfulFrames{3};
+    GstStructure hdcpFailureStructure{};
+    GstMessage hdcpFailureMessage{};
+
+    expectGetInfoFromProtectionMeta();
+    expectWidevineKeySystem();
+    expectAddGstProtectionMeta(true);
+    EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
+        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED));
+    expectPostOutputRestrictedMessage();
+    EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+
+    EXPECT_CALL(*m_gstWrapperMock, gstStructureNewStringStub(StrEq("HDCPProtectionFailure"), StrEq("message"),
+                                                             G_TYPE_STRING, StrEq("HDCP Output Protection Error")))
+        .Times(2)
+        .WillRepeatedly(Return(&hdcpFailureStructure));
+    EXPECT_CALL(*m_gstWrapperMock, gstMessageNewApplication(GST_OBJECT_CAST(&m_decryptorBase), &hdcpFailureStructure))
+        .Times(2)
+        .WillRepeatedly(Return(&hdcpFailureMessage));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementPostMessage(GST_ELEMENT_CAST(&m_decryptorBase), &hdcpFailureMessage))
+        .WillOnce(Return(FALSE))
+        .WillOnce(Return(TRUE));
+    for (int i = 0; i < kSuccessfulFrames; ++i)
+    {
+        expectGetInfoFromProtectionMeta();
+        expectWidevineKeySystem();
+        expectAddGstProtectionMeta(true);
+        EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
+            .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+
+        EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+    }
+}
+
+/**
  * Test a failed HDCP restricted message post is retried on the next restricted frame, and only until it succeeds.
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldRetryOutputRestrictedMessageAfterFailedPost)
