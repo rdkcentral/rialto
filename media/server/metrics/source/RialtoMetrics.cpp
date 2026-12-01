@@ -18,6 +18,8 @@
  */
 
 #include "RialtoMetrics.h"
+#include "IGlibWrapper.h"
+#include "IGstWrapper.h"
 #include "RialtoLogging.h"
 #include <algorithm>
 #include <chrono>
@@ -143,8 +145,11 @@ MetricPhase convertObservationKind(std::uint32_t observationKind)
     }
 }
 
-RialtoMetrics::RialtoMetrics(SinkStatsGetter getSinkStats)
-    : m_elementToSourceMapper(std::make_unique<ElementToSourceMapperImpl>()), m_getSinkStats(std::move(getSinkStats))
+RialtoMetrics::RialtoMetrics(SinkStatsGetter getSinkStats, std::shared_ptr<wrappers::IGstWrapper> gstWrapper,
+                             std::shared_ptr<wrappers::IGlibWrapper> glibWrapper)
+    : m_elementToSourceMapper(std::make_unique<ElementToSourceMapperImpl>()), m_getSinkStats(std::move(getSinkStats)),
+      m_gstWrapper(gstWrapper ? std::move(gstWrapper) : wrappers::IGstWrapperFactory::getFactory()->getGstWrapper()),
+      m_glibWrapper(glibWrapper ? std::move(glibWrapper) : wrappers::IGlibWrapperFactory::getFactory()->getGlibWrapper())
 {
     RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "RialtoMetrics created");
 }
@@ -170,14 +175,14 @@ std::optional<MetricEvent> RialtoMetrics::onMetricMessage(GstMessage *message)
         return std::nullopt;
     }
 
-    const GstStructure *structure = gst_message_get_structure(message);
+    const GstStructure *structure = m_gstWrapper->gstMessageGetStructure(message);
     if (!structure)
     {
         RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "RialtoMetrics::onMetricMessage ignored message without structure");
         return std::nullopt;
     }
 
-    if (!gst_structure_has_name(structure, "media-pipeline-metric"))
+    if (!m_gstWrapper->gstStructureHasName(structure, "media-pipeline-metric"))
     {
         RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
                          "RialtoMetrics::onMetricMessage ignored non-media-pipeline-metric message");
@@ -187,8 +192,8 @@ std::optional<MetricEvent> RialtoMetrics::onMetricMessage(GstMessage *message)
     // Validate the metric message; the session/source pair is resolved once here and reused for the counter cache key.
     MetricEvent parsedMessage;
     int32_t sessionId = 0;
-    GstFlowReturn validationResult =
-        validateMediaPipelineMetric(structure, parsedMessage, message, m_elementToSourceMapper.get(), &sessionId);
+    GstFlowReturn validationResult = validateMediaPipelineMetric(*m_gstWrapper, *m_glibWrapper, structure, parsedMessage,
+                                                                 message, m_elementToSourceMapper.get(), &sessionId);
 
     if (validationResult != GST_FLOW_OK)
     {
@@ -316,6 +321,19 @@ ElementToSourceMapper *RialtoMetrics::getElementToSourceMapper()
 GstFlowReturn validateMediaPipelineMetric(const GstStructure *msg, MetricEvent &out, GstMessage *gstMessage,
                                           ElementToSourceMapper *mapper, int32_t *outSessionId)
 {
+    static const std::shared_ptr<wrappers::IGstWrapper> defaultGstWrapper =
+        wrappers::IGstWrapperFactory::getFactory()->getGstWrapper();
+    static const std::shared_ptr<wrappers::IGlibWrapper> defaultGlibWrapper =
+        wrappers::IGlibWrapperFactory::getFactory()->getGlibWrapper();
+    return validateMediaPipelineMetric(*defaultGstWrapper, *defaultGlibWrapper, msg, out, gstMessage, mapper,
+                                       outSessionId);
+}
+
+GstFlowReturn validateMediaPipelineMetric(const wrappers::IGstWrapper &gstWrapper,
+                                          const wrappers::IGlibWrapper &glibWrapper, const GstStructure *msg,
+                                          MetricEvent &out, GstMessage *gstMessage, ElementToSourceMapper *mapper,
+                                          int32_t *outSessionId)
+{
     out = MetricEvent{};
 
     if (!msg)
@@ -324,7 +342,7 @@ GstFlowReturn validateMediaPipelineMetric(const GstStructure *msg, MetricEvent &
         return GST_FLOW_ERROR;
     }
 
-    const char *structureName = gst_structure_get_name(msg);
+    const char *structureName = gstWrapper.gstStructureGetName(msg);
     if (!structureName || strcmp(structureName, "media-pipeline-metric") != 0)
     {
         RIALTO_LOG_WARN(RIALTO_COMPONENT_SERVER,
@@ -336,22 +354,22 @@ GstFlowReturn validateMediaPipelineMetric(const GstStructure *msg, MetricEvent &
     RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "ValidateMediaPipelineMetric: structure name validation passed");
 
     // Validate 'metric' field - required, must be G_TYPE_UINT, value in range 1-7
-    if (!gst_structure_has_field(msg, "metric"))
+    if (!gstWrapper.gstStructureHasField(msg, "metric"))
     {
         RIALTO_LOG_WARN(RIALTO_COMPONENT_SERVER, "ValidateMediaPipelineMetric: required field 'metric' is missing");
         return GST_FLOW_ERROR;
     }
 
-    const GValue *metricValue = gst_structure_get_value(msg, "metric");
-    if (!metricValue || !G_VALUE_HOLDS_UINT(metricValue))
+    const GValue *metricValue = gstWrapper.gstStructureGetValue(msg, "metric");
+    if (!metricValue || !glibWrapper.gValueHolds(metricValue, G_TYPE_UINT))
     {
         RIALTO_LOG_WARN(RIALTO_COMPONENT_SERVER,
                         "ValidateMediaPipelineMetric: field 'metric' has wrong type, expected G_TYPE_UINT, actual %s",
-                        metricValue ? G_VALUE_TYPE_NAME(metricValue) : "null");
+                        metricValue ? glibWrapper.gTypeName(G_VALUE_TYPE(metricValue)) : "null");
         return GST_FLOW_ERROR;
     }
 
-    guint metricVal = g_value_get_uint(metricValue);
+    guint metricVal = glibWrapper.gValueGetUint(metricValue);
     if (metricVal < static_cast<guint>(MetricType::VIDEO_FRAME_DROP) ||
         metricVal > static_cast<guint>(MetricType::BUFFER_UNDERFLOW))
     {
@@ -368,22 +386,22 @@ GstFlowReturn validateMediaPipelineMetric(const GstStructure *msg, MetricEvent &
                      static_cast<unsigned int>(out.type));
 
     // Validate 'observation-kind' field - required, must be G_TYPE_UINT, value in {1, 2, 3}
-    if (!gst_structure_has_field(msg, "observation-kind"))
+    if (!gstWrapper.gstStructureHasField(msg, "observation-kind"))
     {
         RIALTO_LOG_WARN(RIALTO_COMPONENT_SERVER,
                         "ValidateMediaPipelineMetric: required field 'observation-kind' is missing");
         return GST_FLOW_ERROR;
     }
 
-    const GValue *observationKindValue = gst_structure_get_value(msg, "observation-kind");
-    if (!observationKindValue || !G_VALUE_HOLDS_UINT(observationKindValue))
+    const GValue *observationKindValue = gstWrapper.gstStructureGetValue(msg, "observation-kind");
+    if (!observationKindValue || !glibWrapper.gValueHolds(observationKindValue, G_TYPE_UINT))
     {
         RIALTO_LOG_WARN(RIALTO_COMPONENT_SERVER, "ValidateMediaPipelineMetric: field 'observation-kind' has wrong type, expected G_TYPE_UINT, actual %s",
-                        observationKindValue ? G_VALUE_TYPE_NAME(observationKindValue) : "null");
+                        observationKindValue ? glibWrapper.gTypeName(G_VALUE_TYPE(observationKindValue)) : "null");
         return GST_FLOW_ERROR;
     }
 
-    guint observationKindVal = g_value_get_uint(observationKindValue);
+    guint observationKindVal = glibWrapper.gValueGetUint(observationKindValue);
     if (observationKindVal < static_cast<guint>(MetricPhase::OCCURRENCE) ||
         observationKindVal > static_cast<guint>(MetricPhase::EPISODE_RESOLVED))
     {
@@ -400,17 +418,17 @@ GstFlowReturn validateMediaPipelineMetric(const GstStructure *msg, MetricEvent &
                      observationKindVal, static_cast<unsigned int>(out.phase));
 
     // Validate 'pts-ns' field - optional, when present must be G_TYPE_INT64
-    if (gst_structure_has_field(msg, "pts-ns"))
+    if (gstWrapper.gstStructureHasField(msg, "pts-ns"))
     {
-        const GValue *ptsNsValue = gst_structure_get_value(msg, "pts-ns");
-        if (!ptsNsValue || !G_VALUE_HOLDS_INT64(ptsNsValue))
+        const GValue *ptsNsValue = gstWrapper.gstStructureGetValue(msg, "pts-ns");
+        if (!ptsNsValue || !glibWrapper.gValueHolds(ptsNsValue, G_TYPE_INT64))
         {
             RIALTO_LOG_WARN(RIALTO_COMPONENT_SERVER, "ValidateMediaPipelineMetric: field 'pts-ns' has wrong type, expected G_TYPE_INT64, actual %s",
-                            ptsNsValue ? G_VALUE_TYPE_NAME(ptsNsValue) : "null");
+                            ptsNsValue ? glibWrapper.gTypeName(G_VALUE_TYPE(ptsNsValue)) : "null");
             return GST_FLOW_ERROR;
         }
 
-        gint64 ptsNsVal = g_value_get_int64(ptsNsValue);
+        gint64 ptsNsVal = glibWrapper.gValueGetInt64(ptsNsValue);
         out.presentationTimeStampNs = ptsNsVal;
         RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
                          "ValidateMediaPipelineMetric: pts-ns field validation passed with value %" G_GINT64_FORMAT,
@@ -418,17 +436,17 @@ GstFlowReturn validateMediaPipelineMetric(const GstStructure *msg, MetricEvent &
     }
 
     // Validate 'duration-ns' field - optional, when present must be G_TYPE_UINT64 and non-negative
-    if (gst_structure_has_field(msg, "duration-ns"))
+    if (gstWrapper.gstStructureHasField(msg, "duration-ns"))
     {
-        const GValue *durationNsValue = gst_structure_get_value(msg, "duration-ns");
-        if (!durationNsValue || !G_VALUE_HOLDS_UINT64(durationNsValue))
+        const GValue *durationNsValue = gstWrapper.gstStructureGetValue(msg, "duration-ns");
+        if (!durationNsValue || !glibWrapper.gValueHolds(durationNsValue, G_TYPE_UINT64))
         {
             RIALTO_LOG_WARN(RIALTO_COMPONENT_SERVER, "ValidateMediaPipelineMetric: field 'duration-ns' has wrong type, expected G_TYPE_UINT64, actual %s",
-                            durationNsValue ? G_VALUE_TYPE_NAME(durationNsValue) : "null");
+                            durationNsValue ? glibWrapper.gTypeName(G_VALUE_TYPE(durationNsValue)) : "null");
             return GST_FLOW_ERROR;
         }
 
-        guint64 durationNsVal = g_value_get_uint64(durationNsValue);
+        guint64 durationNsVal = glibWrapper.gValueGetUint64(durationNsValue);
         out.durationNs = durationNsVal;
         RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
                          "ValidateMediaPipelineMetric: duration-ns field validation passed with value %llu",
@@ -436,17 +454,17 @@ GstFlowReturn validateMediaPipelineMetric(const GstStructure *msg, MetricEvent &
     }
 
     // Validate 'count' field - optional, when present must be G_TYPE_UINT64
-    if (gst_structure_has_field(msg, "count"))
+    if (gstWrapper.gstStructureHasField(msg, "count"))
     {
-        const GValue *countValue = gst_structure_get_value(msg, "count");
-        if (!countValue || !G_VALUE_HOLDS_UINT64(countValue))
+        const GValue *countValue = gstWrapper.gstStructureGetValue(msg, "count");
+        if (!countValue || !glibWrapper.gValueHolds(countValue, G_TYPE_UINT64))
         {
             RIALTO_LOG_WARN(RIALTO_COMPONENT_SERVER, "ValidateMediaPipelineMetric: field 'count' has wrong type, expected G_TYPE_UINT64, actual %s",
-                            countValue ? G_VALUE_TYPE_NAME(countValue) : "null");
+                            countValue ? glibWrapper.gTypeName(G_VALUE_TYPE(countValue)) : "null");
             return GST_FLOW_ERROR;
         }
 
-        guint64 countVal = g_value_get_uint64(countValue);
+        guint64 countVal = glibWrapper.gValueGetUint64(countValue);
         if (countVal < 1)
         {
             RIALTO_LOG_WARN(RIALTO_COMPONENT_SERVER, "ValidateMediaPipelineMetric: field 'count' must be >= 1, got %llu",
@@ -463,13 +481,13 @@ GstFlowReturn validateMediaPipelineMetric(const GstStructure *msg, MetricEvent &
     // Reject OCCURRENCE (observation-kind=1) with duration-ns or count present
     if (observationKindVal == static_cast<guint>(MetricPhase::OCCURRENCE))
     {
-        if (gst_structure_has_field(msg, "duration-ns"))
+        if (gstWrapper.gstStructureHasField(msg, "duration-ns"))
         {
             RIALTO_LOG_WARN(RIALTO_COMPONENT_SERVER,
                             "ValidateMediaPipelineMetric: OCCURRENCE observation-kind cannot have 'duration-ns' field");
             return GST_FLOW_ERROR;
         }
-        if (gst_structure_has_field(msg, "count"))
+        if (gstWrapper.gstStructureHasField(msg, "count"))
         {
             RIALTO_LOG_WARN(RIALTO_COMPONENT_SERVER,
                             "ValidateMediaPipelineMetric: OCCURRENCE observation-kind cannot have 'count' field");
@@ -481,7 +499,7 @@ GstFlowReturn validateMediaPipelineMetric(const GstStructure *msg, MetricEvent &
     if (metricVal == static_cast<guint>(MetricType::BUFFER_UNDERFLOW) &&
         observationKindVal == static_cast<guint>(MetricPhase::EPISODE_RESOLVED))
     {
-        if (gst_structure_has_field(msg, "count"))
+        if (gstWrapper.gstStructureHasField(msg, "count"))
         {
             RIALTO_LOG_WARN(RIALTO_COMPONENT_SERVER, "ValidateMediaPipelineMetric: BUFFER_UNDERFLOW metric with "
                                                      "EPISODE_RESOLVED observation-kind cannot have 'count' field");
@@ -498,7 +516,7 @@ GstFlowReturn validateMediaPipelineMetric(const GstStructure *msg, MetricEvent &
     if (gstMessage && mapper)
     {
         GstObject *sourceObject = GST_MESSAGE_SRC(gstMessage);
-        GstElement *sourceElement = GST_IS_ELEMENT(sourceObject) ? GST_ELEMENT(sourceObject) : nullptr;
+        GstElement *sourceElement = gstWrapper.gstIsElement(sourceObject) ? GST_ELEMENT(sourceObject) : nullptr;
         if (sourceElement)
         {
             uint32_t enrichedSessionId = 0;

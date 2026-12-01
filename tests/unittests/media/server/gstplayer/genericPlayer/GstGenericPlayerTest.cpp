@@ -1418,7 +1418,20 @@ TEST_F(GstGenericPlayerTest, shouldCountAndNotifyWesterosMetricMessages)
     auto *dispatcherClient = dynamic_cast<IGstDispatcherThreadClient *>(m_sut.get());
     ASSERT_NE(nullptr, dispatcherClient);
 
-    const auto makeMetricMessage = [&](guint metricType, guint observationKind)
+    // Metric path wrapper calls are forwarded to the real GStreamer/GLib functions.
+    EXPECT_CALL(*m_gstWrapperMock, gstMessageGetStructure(_)).WillRepeatedly(Invoke(&gst_message_get_structure));
+    EXPECT_CALL(*m_gstWrapperMock, gstStructureHasName(_, _)).WillRepeatedly(Invoke(&gst_structure_has_name));
+    EXPECT_CALL(*m_gstWrapperMock, gstStructureGetName(_)).WillRepeatedly(Invoke(&gst_structure_get_name));
+    EXPECT_CALL(*m_gstWrapperMock, gstStructureHasField(_, _)).WillRepeatedly(Invoke(&gst_structure_has_field));
+    EXPECT_CALL(*m_gstWrapperMock, gstStructureGetValue(_, _)).WillRepeatedly(Invoke(&gst_structure_get_value));
+    EXPECT_CALL(*m_gstWrapperMock, gstIsElement(_))
+        .WillRepeatedly(Invoke([](GstObject *object) { return GST_IS_ELEMENT(object); }));
+    EXPECT_CALL(*m_glibWrapperMock, gValueHolds(_, _))
+        .WillRepeatedly(Invoke([](const GValue *value, GType type) { return G_VALUE_HOLDS(value, type); }));
+    EXPECT_CALL(*m_glibWrapperMock, gValueGetUint(_)).WillRepeatedly(Invoke(&g_value_get_uint));
+    EXPECT_CALL(*m_glibWrapperMock, gValueGetInt64(_)).WillRepeatedly(Invoke(&g_value_get_int64));
+    EXPECT_CALL(*m_glibWrapperMock, gValueGetUint64(_)).WillRepeatedly(Invoke(&g_value_get_uint64));
+ = [&](guint metricType, guint observationKind)
     {
         GstStructure *structure = gst_structure_new("media-pipeline-metric", "metric", G_TYPE_UINT, metricType,
                                                     "observation-kind", G_TYPE_UINT, observationKind, "pts-ns",
