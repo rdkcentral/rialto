@@ -233,8 +233,8 @@ TEST_F(GstDispatcherThreadTest, MetricMessageWithAllFieldsIsForwardedUnmodified)
                 EXPECT_EQ(500U, durationNs);
                 EXPECT_EQ(4U, count);
             }));
-    EXPECT_CALL(*m_gstWrapperMock, gstMessageRef(message)).WillOnce(Return(message));
-    EXPECT_CALL(m_client, handleBusMessage(message));
+    EXPECT_CALL(*m_gstWrapperMock, gstMessageRef(_)).Times(0);
+    EXPECT_CALL(m_client, handleBusMessage(_)).Times(0);
 
     EXPECT_EQ(G_SOURCE_CONTINUE, triggerBusMessage(message));
     gst_message_unref(message);
@@ -266,8 +266,8 @@ TEST_F(GstDispatcherThreadTest, MetricMessageWithoutOptionalFieldsStaysWithoutTh
                 EXPECT_FALSE(gst_structure_has_field(structure, "duration-ns"));
                 EXPECT_FALSE(gst_structure_has_field(structure, "count"));
             }));
-    EXPECT_CALL(*m_gstWrapperMock, gstMessageRef(message)).WillOnce(Return(message));
-    EXPECT_CALL(m_client, handleBusMessage(message));
+    EXPECT_CALL(*m_gstWrapperMock, gstMessageRef(_)).Times(0);
+    EXPECT_CALL(m_client, handleBusMessage(_)).Times(0);
 
     EXPECT_EQ(G_SOURCE_CONTINUE, triggerBusMessage(message));
     gst_message_unref(message);
