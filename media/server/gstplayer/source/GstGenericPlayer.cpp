@@ -546,16 +546,43 @@ void GstGenericPlayer::setupSource(GstElement *pipeline, GstElement *source, Gst
     }
 }
 
+namespace
+{
+// Checks are evaluated in this order and stop at the first match
+MediaSourceType getMetricElementType(const firebolt::rialto::wrappers::IGstWrapper &gstWrapper, GstElement *element)
+{
+    if (isVideoDecoder(gstWrapper, element))
+    {
+        return MediaSourceType::VIDEO;
+    }
+    if (isAudioDecoder(gstWrapper, element))
+    {
+        return MediaSourceType::AUDIO;
+    }
+    if (isVideoSink(gstWrapper, element))
+    {
+        return MediaSourceType::VIDEO;
+    }
+    if (isAudioSink(gstWrapper, element))
+    {
+        return MediaSourceType::AUDIO;
+    }
+    return MediaSourceType::UNKNOWN;
+}
+} // namespace
+
 void GstGenericPlayer::setupElement(GstElement *pipeline, GstElement *element, GstGenericPlayer *self)
 {
     RIALTO_SERVER_LOG_DEBUG("Element %s added to the pipeline", GST_ELEMENT_NAME(element));
 
     // Track decoder and output elements for ElementToSourceMapper metrics enrichment
-    if (self->m_metrics && self->m_metrics->getElementToSourceMapper() &&
-        (isVideoDecoder(*self->m_gstWrapper, element) || isAudioDecoder(*self->m_gstWrapper, element) ||
-         isVideoSink(*self->m_gstWrapper, element) || isAudioSink(*self->m_gstWrapper, element)))
+    if (self->m_metrics && self->m_metrics->getElementToSourceMapper())
     {
-        self->trackMetricElement(element);
+        MediaSourceType metricType = getMetricElementType(*self->m_gstWrapper, element);
+        if (metricType != MediaSourceType::UNKNOWN)
+        {
+            self->trackMetricElement(element, metricType);
+        }
     }
 
     self->m_gstWrapper->gstObjectRef(element);
@@ -565,21 +592,22 @@ void GstGenericPlayer::setupElement(GstElement *pipeline, GstElement *element, G
     }
 }
 
-void GstGenericPlayer::trackMetricElement(GstElement *element)
+void GstGenericPlayer::trackMetricElement(GstElement *element, MediaSourceType type)
 {
     std::lock_guard<std::mutex> lock(m_metricMutex);
     int32_t sessionId = m_metricSessionId.load();
-    int32_t sourceId = m_metricSourceId.load();
+    int32_t sourceId = getMetricSourceId(type);
 
     if (sessionId >= 0 && sourceId >= 0)
     {
         registerMetricElement(element, sessionId, sourceId);
     }
-    else if (std::find(m_pendingMetricElements.begin(), m_pendingMetricElements.end(), element) ==
-             m_pendingMetricElements.end())
+    else if (std::find_if(m_pendingMetricElements.begin(), m_pendingMetricElements.end(),
+                          [element](const PendingMetricElement &pending)
+                          { return pending.element == element; }) == m_pendingMetricElements.end())
     {
-        // Session or source ID not yet known; registered once both are set
-        m_pendingMetricElements.push_back(element);
+        // Session or source ID for this media type not yet known; registered once both are set
+        m_pendingMetricElements.push_back({element, type});
         RIALTO_SERVER_LOG_DEBUG("Element %s pending metric registration", GST_ELEMENT_NAME(element));
     }
 }
@@ -592,7 +620,9 @@ void GstGenericPlayer::untrackMetricElement(GstElement *element) const
     }
 
     std::lock_guard<std::mutex> lock(m_metricMutex);
-    m_pendingMetricElements.erase(std::remove(m_pendingMetricElements.begin(), m_pendingMetricElements.end(), element),
+    m_pendingMetricElements.erase(std::remove_if(m_pendingMetricElements.begin(), m_pendingMetricElements.end(),
+                                                 [element](const PendingMetricElement &pending)
+                                                 { return pending.element == element; }),
                                   m_pendingMetricElements.end());
     m_metrics->getElementToSourceMapper()->UnregisterElement(element);
 }
@@ -614,17 +644,25 @@ void GstGenericPlayer::registerMetricElement(GstElement *element, int32_t sessio
 void GstGenericPlayer::registerPendingMetricElements()
 {
     int32_t sessionId = m_metricSessionId.load();
-    int32_t sourceId = m_metricSourceId.load();
-    if (sessionId < 0 || sourceId < 0)
+    if (sessionId < 0)
     {
         return;
     }
 
-    for (GstElement *element : m_pendingMetricElements)
+    // Elements whose media type has no source ID yet stay pending
+    for (auto it = m_pendingMetricElements.begin(); it != m_pendingMetricElements.end();)
     {
-        registerMetricElement(element, sessionId, sourceId);
+        int32_t sourceId = getMetricSourceId(it->type);
+        if (sourceId >= 0)
+        {
+            registerMetricElement(it->element, sessionId, sourceId);
+            it = m_pendingMetricElements.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
     }
-    m_pendingMetricElements.clear();
 }
 
 void GstGenericPlayer::deepElementAdded(GstBin *pipeline, GstBin *bin, GstElement *element, GstGenericPlayer *self)
@@ -650,9 +688,10 @@ void GstGenericPlayer::attachSource(const std::unique_ptr<IMediaPipeline::MediaS
 {
     if (m_workerThread)
     {
-        if (attachedSource->getType() == MediaSourceType::VIDEO && attachedSource->getId() > 0)
+        MediaSourceType type = attachedSource->getType();
+        if ((type == MediaSourceType::VIDEO || type == MediaSourceType::AUDIO) && attachedSource->getId() > 0)
         {
-            setMetricSourceId(attachedSource->getId());
+            setMetricSourceId(type, attachedSource->getId());
         }
         m_workerThread->enqueueTask(m_taskFactory->createAttachSource(m_context, *this, attachedSource));
     }
@@ -3312,11 +3351,31 @@ void GstGenericPlayer::setMetricSessionId(int32_t sessionId)
     registerPendingMetricElements();
 }
 
-void GstGenericPlayer::setMetricSourceId(int32_t sourceId)
+void GstGenericPlayer::setMetricSourceId(MediaSourceType type, int32_t sourceId)
 {
     std::lock_guard<std::mutex> lock(m_metricMutex);
-    m_metricSourceId = sourceId;
+    if (type == MediaSourceType::AUDIO)
+    {
+        m_metricAudioSourceId = sourceId;
+    }
+    else if (type == MediaSourceType::VIDEO)
+    {
+        m_metricVideoSourceId = sourceId;
+    }
     registerPendingMetricElements();
+}
+
+int32_t GstGenericPlayer::getMetricSourceId(MediaSourceType type) const
+{
+    if (type == MediaSourceType::AUDIO)
+    {
+        return m_metricAudioSourceId.load();
+    }
+    if (type == MediaSourceType::VIDEO)
+    {
+        return m_metricVideoSourceId.load();
+    }
+    return -1;
 }
 
 void GstGenericPlayer::handleBusMessage(GstMessage *message)
