@@ -383,6 +383,88 @@ TEST_F(GstGenericPlayerTest, shouldNotRegisterElementWithoutMetricSourceId)
     EXPECT_FALSE(m_sut->getRialtoMetrics()->getElementToSourceMapper()->MapElement(m_element, sessionId, sourceId));
 }
 
+TEST_F(GstGenericPlayerTest, shouldRegisterAudioElementWithAudioSourceIdWhenVideoSourceIdIsKnown)
+{
+    constexpr int32_t kSessionId{7};
+    constexpr int32_t kVideoSourceId{11};
+    constexpr int32_t kAudioSourceId{12};
+    m_sut->setMetricSessionId(kSessionId);
+
+    std::unique_ptr<firebolt::rialto::IMediaPipeline::MediaSource> videoSource =
+        std::make_unique<firebolt::rialto::IMediaPipeline::MediaSourceVideo>("video/mpeg");
+    videoSource->setId(kVideoSourceId);
+    std::unique_ptr<IPlayerTask> videoAttachTask{std::make_unique<StrictMock<PlayerTaskMock>>()};
+    EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*videoAttachTask), execute());
+    EXPECT_CALL(m_taskFactoryMock, createAttachSource(_, _, Ref(videoSource)))
+        .WillOnce(Return(ByMove(std::move(videoAttachTask))));
+    m_sut->attachSource(videoSource);
+
+    std::unique_ptr<firebolt::rialto::IMediaPipeline::MediaSource> audioSource =
+        std::make_unique<firebolt::rialto::IMediaPipeline::MediaSourceAudio>("audio/mp4");
+    audioSource->setId(kAudioSourceId);
+    std::unique_ptr<IPlayerTask> audioAttachTask{std::make_unique<StrictMock<PlayerTaskMock>>()};
+    EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*audioAttachTask), execute());
+    EXPECT_CALL(m_taskFactoryMock, createAttachSource(_, _, Ref(audioSource)))
+        .WillOnce(Return(ByMove(std::move(audioAttachTask))));
+    m_sut->attachSource(audioSource);
+
+    EXPECT_CALL(*m_gstWrapperMock, gstElementGetFactory(m_element)).Times(2).WillRepeatedly(Return(m_factory));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryListIsType(m_factory, GST_ELEMENT_FACTORY_TYPE_DECODER |
+                                                                              GST_ELEMENT_FACTORY_TYPE_MEDIA_VIDEO))
+        .WillOnce(Return(FALSE));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryListIsType(m_factory, GST_ELEMENT_FACTORY_TYPE_DECODER |
+                                                                              GST_ELEMENT_FACTORY_TYPE_MEDIA_AUDIO))
+        .WillOnce(Return(TRUE));
+    std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};
+    EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*task), execute());
+    EXPECT_CALL(*m_gstWrapperMock, gstObjectRef(m_element));
+    EXPECT_CALL(m_taskFactoryMock, createSetupElement(_, _, m_element)).WillOnce(Return(ByMove(std::move(task))));
+    triggerSetupElement(m_element);
+
+    uint32_t sessionId{0};
+    uint32_t sourceId{0};
+    ASSERT_TRUE(m_sut->getRialtoMetrics()->getElementToSourceMapper()->MapElement(m_element, sessionId, sourceId));
+    EXPECT_EQ(static_cast<uint32_t>(kSessionId), sessionId);
+    EXPECT_EQ(static_cast<uint32_t>(kAudioSourceId), sourceId);
+}
+
+TEST_F(GstGenericPlayerTest, shouldRegisterAudioOnlyElementSetUpBeforeAudioSourceIdIsKnown)
+{
+    constexpr int32_t kSessionId{7};
+    constexpr int32_t kAudioSourceId{12};
+    m_sut->setMetricSessionId(kSessionId);
+
+    EXPECT_CALL(*m_gstWrapperMock, gstElementGetFactory(m_element)).Times(2).WillRepeatedly(Return(m_factory));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryListIsType(m_factory, GST_ELEMENT_FACTORY_TYPE_DECODER |
+                                                                              GST_ELEMENT_FACTORY_TYPE_MEDIA_VIDEO))
+        .WillOnce(Return(FALSE));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryListIsType(m_factory, GST_ELEMENT_FACTORY_TYPE_DECODER |
+                                                                              GST_ELEMENT_FACTORY_TYPE_MEDIA_AUDIO))
+        .WillOnce(Return(TRUE));
+    std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};
+    EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*task), execute());
+    EXPECT_CALL(*m_gstWrapperMock, gstObjectRef(m_element));
+    EXPECT_CALL(m_taskFactoryMock, createSetupElement(_, _, m_element)).WillOnce(Return(ByMove(std::move(task))));
+    triggerSetupElement(m_element);
+
+    uint32_t sessionId{0};
+    uint32_t sourceId{0};
+    EXPECT_FALSE(m_sut->getRialtoMetrics()->getElementToSourceMapper()->MapElement(m_element, sessionId, sourceId));
+
+    std::unique_ptr<firebolt::rialto::IMediaPipeline::MediaSource> audioSource =
+        std::make_unique<firebolt::rialto::IMediaPipeline::MediaSourceAudio>("audio/mp4");
+    audioSource->setId(kAudioSourceId);
+    std::unique_ptr<IPlayerTask> attachTask{std::make_unique<StrictMock<PlayerTaskMock>>()};
+    EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*attachTask), execute());
+    EXPECT_CALL(m_taskFactoryMock, createAttachSource(_, _, Ref(audioSource)))
+        .WillOnce(Return(ByMove(std::move(attachTask))));
+    m_sut->attachSource(audioSource);
+
+    ASSERT_TRUE(m_sut->getRialtoMetrics()->getElementToSourceMapper()->MapElement(m_element, sessionId, sourceId));
+    EXPECT_EQ(static_cast<uint32_t>(kSessionId), sessionId);
+    EXPECT_EQ(static_cast<uint32_t>(kAudioSourceId), sourceId);
+}
+
 TEST_F(GstGenericPlayerTest, shouldNotRegisterUnsupportedElementWithMetricIds)
 {
     constexpr int32_t kSessionId{7};
