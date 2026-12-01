@@ -18,10 +18,10 @@
  */
 
 #include "FactoryAccessor.h"
-
-#ifdef WRAPPERS_ENABLED
 #include "GlibWrapper.h"
 #include "GstWrapper.h"
+
+#ifdef WRAPPERS_ENABLED
 #include "LinuxWrapper.h"
 #include "Ocdm.h"
 #include "OcdmSystem.h"
@@ -41,23 +41,19 @@ IFactoryAccessor &IFactoryAccessor::instance()
 
 std::shared_ptr<IGlibWrapperFactory> &FactoryAccessor::glibWrapperFactory()
 {
-#ifdef WRAPPERS_ENABLED
     if (!m_glibWrapperFactory)
     {
         m_glibWrapperFactory = std::make_shared<GlibWrapperFactory>();
     }
-#endif // WRAPPERS_ENABLED
     return m_glibWrapperFactory;
 }
 
 std::shared_ptr<IGstWrapperFactory> &FactoryAccessor::gstWrapperFactory()
 {
-#ifdef WRAPPERS_ENABLED
     if (!m_gstWrapperFactory)
     {
         m_gstWrapperFactory = std::make_shared<GstWrapperFactory>();
     }
-#endif // WRAPPERS_ENABLED
     return m_gstWrapperFactory;
 }
 

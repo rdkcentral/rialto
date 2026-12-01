@@ -67,8 +67,6 @@ if( NOT CMAKE_BUILD_FLAG STREQUAL "UnitTests" AND NOT CMAKE_BUILD_FLAG STREQUAL 
         ${CMAKE_DL_LIBS})
 
     set(WRAPPER_SOURCES
-        source/GlibWrapper.cpp
-        source/GstWrapper.cpp
         source/LinuxWrapper.cpp
         source/Ocdm.cpp
         source/OcdmCommon.cpp
@@ -86,6 +84,8 @@ add_library(
 
         STATIC
         source/FactoryAccessor.cpp
+        source/GlibWrapper.cpp
+        source/GstWrapper.cpp
         source/GlibWrapperFactoryAccessor.cpp
         source/GstWrapperFactoryAccessor.cpp
         source/LinuxWrapperFactoryAccessor.cpp
