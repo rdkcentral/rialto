@@ -1431,7 +1431,8 @@ TEST_F(GstGenericPlayerTest, shouldCountAndNotifyWesterosMetricMessages)
     EXPECT_CALL(*m_glibWrapperMock, gValueGetUint(_)).WillRepeatedly(Invoke(&g_value_get_uint));
     EXPECT_CALL(*m_glibWrapperMock, gValueGetInt64(_)).WillRepeatedly(Invoke(&g_value_get_int64));
     EXPECT_CALL(*m_glibWrapperMock, gValueGetUint64(_)).WillRepeatedly(Invoke(&g_value_get_uint64));
- = [&](guint metricType, guint observationKind)
+
+    const auto makeMetricMessage = [&](guint metricType, guint observationKind)
     {
         GstStructure *structure = gst_structure_new("media-pipeline-metric", "metric", G_TYPE_UINT, metricType,
                                                     "observation-kind", G_TYPE_UINT, observationKind, "pts-ns",
