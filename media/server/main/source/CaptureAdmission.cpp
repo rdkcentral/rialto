@@ -52,7 +52,7 @@ capture::CaptureStatus queryCapabilities(const capture::CaptureSessionGuard &gua
     {
         capture::CaptureCapabilities answer{};
         const capture::CaptureStatus kStatus{guard.getCapabilities(answer)};
-        if (kStatus != capture::CaptureStatus::CAPABILITIES_NOT_AVAILABLE_YET)
+        if (kStatus != capture::CaptureStatus::SESSION_NOT_READY)
         {
             if (kStatus == capture::CaptureStatus::OK)
             {

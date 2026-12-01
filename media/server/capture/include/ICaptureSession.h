@@ -44,15 +44,19 @@ namespace firebolt::rialto::capture
  */
 enum class CaptureStatus : uint32_t
 {
-    OK,                            /**< Success. */
-    NO_NEW_FRAME,                  /**< The current selection was already returned. */
-    UNSUPPORTED,                   /**< The operation is not supported. */
-    INVALID_ARGUMENT,              /**< An argument, the call order or the record state is invalid. */
-    NO_RESOURCES,                  /**< A transient resource failure; the call may be retried. */
-    NO_FRAME,                      /**< No valid selection exists. */
-    FATAL_ERROR,                   /**< Capture is unavailable for the rest of the session. */
-    CAPABILITIES_NOT_AVAILABLE_YET /**< getCapabilities() was called before configured READY. */
+    OK,               /**< Success. */
+    NO_NEW_FRAME,     /**< The current selection was already returned. */
+    UNSUPPORTED,      /**< The operation is not supported. */
+    INVALID_ARGUMENT, /**< An argument, the call order or the record state is invalid. */
+    NO_RESOURCES,     /**< A transient resource failure; the call may be retried. */
+    NO_FRAME,         /**< No valid selection exists. */
+    FATAL_ERROR,      /**< Capture is unavailable for the rest of the session. */
+    SESSION_NOT_READY /**< getCapabilities() was called before configured PAUSED. */
 };
+
+// SoC spec v0.94 renamed CAPABILITIES_NOT_AVAILABLE_YET to SESSION_NOT_READY at the same position: the vendor ABI
+// depends on the value, so it must not move.
+static_assert(static_cast<uint32_t>(CaptureStatus::SESSION_NOT_READY) == 7, "SESSION_NOT_READY is value 7");
 
 /** Slot index of a record that holds no frame lock. */
 constexpr uint32_t kInvalidCaptureSlotIndex = std::numeric_limits<uint32_t>::max();
@@ -233,7 +237,7 @@ public:
     /**
      * @brief Queries the configured capture format and pool-capacity limits.
      *
-     * Returns CAPABILITIES_NOT_AVAILABLE_YET before configured READY. Allocates nothing and exports no descriptors.
+     * Returns SESSION_NOT_READY before configured PAUSED. Allocates nothing and exports no descriptors.
      * Every non-OK result leaves \a out unchanged.
      */
     virtual CaptureStatus getCapabilities(CaptureCapabilities &out) const = 0;

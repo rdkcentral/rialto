@@ -28,7 +28,7 @@ namespace firebolt::rialto::server::ipc
 /**
  * @brief Maps a HAL result to the wire status (R9 design D6).
  *
- * After admission, CAPABILITIES_NOT_AVAILABLE_YET is a Rialto or vendor bug: it is logged and answered
+ * After admission, SESSION_NOT_READY is a Rialto or vendor bug: it is logged and answered
  * FATAL_ERROR. INVALID_ARGUMENT is also logged and passed on. Every other status maps by name.
  */
 ::firebolt::rialto::VideoFrameCaptureWireStatus toWireStatus(capture::CaptureStatus status);

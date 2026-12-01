@@ -4,7 +4,7 @@
 
 ## 1. HAL status name (D3)
 
-- [ ] 1.1 Rename `CaptureStatus::CAPABILITIES_NOT_AVAILABLE_YET` to `SESSION_NOT_READY` in `media/server/capture/include/ICaptureSession.h`, with the comment "called before configured PAUSED" and a `static_assert` that its value is 7. Rename its uses in `CaptureAdmission.cpp`, `CaptureSessionGuard`, the fake HAL (`FakeCaptureHal.cpp`, `FakeCaptureHalControl.h`) and their tests. Verify: `./build_ut.py -s servercapture servermain -j 6` passes, and the existing HAL-library test that round-trips every `CaptureStatus` value still sees 7 (Spec H).
+- [x] 1.1 Rename `CaptureStatus::CAPABILITIES_NOT_AVAILABLE_YET` to `SESSION_NOT_READY` in `media/server/capture/include/ICaptureSession.h`, with the comment "called before configured PAUSED" and a `static_assert` that its value is 7. Rename its uses in `CaptureAdmission.cpp`, `CaptureSessionGuard`, the fake HAL (`FakeCaptureHal.cpp`, `FakeCaptureHalControl.h`) and their tests. Verify: `./build_ut.py -s servercapture servermain -j 6` passes, and the existing HAL-library test that round-trips every `CaptureStatus` value still sees 7 (Spec H).
 
 ## 2. Wire value names (D2)
 

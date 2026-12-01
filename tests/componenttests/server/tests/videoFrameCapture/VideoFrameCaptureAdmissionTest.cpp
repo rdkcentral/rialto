@@ -254,7 +254,7 @@ TEST_F(VideoFrameCaptureAdmissionTest, shouldCommitWhenTheHalBecomesReadyLate)
     createSession();
     prepareCommit(true);
 
-    const auto kNotReady{static_cast<std::uint32_t>(capture::CaptureStatus::CAPABILITIES_NOT_AVAILABLE_YET)};
+    const auto kNotReady{static_cast<std::uint32_t>(capture::CaptureStatus::SESSION_NOT_READY)};
     m_pushResult(FAKE_CAPTURE_HAL_GET_CAPABILITIES, kNotReady);
     m_pushResult(FAKE_CAPTURE_HAL_GET_CAPABILITIES, kNotReady);
     commitShouldSucceed();

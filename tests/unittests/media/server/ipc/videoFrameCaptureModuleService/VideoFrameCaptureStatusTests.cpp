@@ -38,7 +38,7 @@ TEST(VideoFrameCaptureStatusTest, ShouldMapEveryHalStatus)
         {CaptureStatus::NO_FRAME, firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME},
         {CaptureStatus::FATAL_ERROR, firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR},
         // a bug after admission: fatal
-        {CaptureStatus::CAPABILITIES_NOT_AVAILABLE_YET, firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR},
+        {CaptureStatus::SESSION_NOT_READY, firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR},
         // an unknown value: fatal
         {static_cast<CaptureStatus>(99), firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR},
     };

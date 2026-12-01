@@ -82,7 +82,7 @@ TEST_F(CaptureSessionGuardTest, ShouldPassResultsAndArgumentsThrough)
     CapturePool pool;
     CapturedFrame frame;
 
-    EXPECT_CALL(m_session, getCapabilities(_)).WillOnce(Return(CaptureStatus::CAPABILITIES_NOT_AVAILABLE_YET));
+    EXPECT_CALL(m_session, getCapabilities(_)).WillOnce(Return(CaptureStatus::SESSION_NOT_READY));
     EXPECT_CALL(m_session, createPool(3, _)).WillOnce(Return(CaptureStatus::OK));
     EXPECT_CALL(m_session, acquireCurrentFrame(_))
         .WillOnce(Invoke(
@@ -93,7 +93,7 @@ TEST_F(CaptureSessionGuardTest, ShouldPassResultsAndArgumentsThrough)
             }));
     EXPECT_CALL(m_session, releaseFrame(_)).WillOnce(Return(CaptureStatus::INVALID_ARGUMENT));
 
-    EXPECT_EQ(m_guard.getCapabilities(capabilities), CaptureStatus::CAPABILITIES_NOT_AVAILABLE_YET);
+    EXPECT_EQ(m_guard.getCapabilities(capabilities), CaptureStatus::SESSION_NOT_READY);
     EXPECT_EQ(m_guard.createPool(3, pool), CaptureStatus::OK);
     EXPECT_EQ(m_guard.acquireCurrentFrame(frame), CaptureStatus::OK);
     EXPECT_EQ(frame.slotIndex, 1U);

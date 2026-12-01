@@ -168,8 +168,8 @@ TEST_F(CaptureAdmissionRealTest, AdmitsWithTheChosenSlotCount)
 TEST_F(CaptureAdmissionRealTest, ReadyOnTheThirdTry)
 {
     EXPECT_CALL(*m_session, getCapabilities(_))
-        .WillOnce(Return(CaptureStatus::CAPABILITIES_NOT_AVAILABLE_YET))
-        .WillOnce(Return(CaptureStatus::CAPABILITIES_NOT_AVAILABLE_YET))
+        .WillOnce(Return(CaptureStatus::SESSION_NOT_READY))
+        .WillOnce(Return(CaptureStatus::SESSION_NOT_READY))
         .WillOnce(DoAll(SetArgReferee<0>(capabilities(1, 4)), Return(CaptureStatus::OK)));
     halCreatesPool(3);
     EXPECT_TRUE(m_sut.admit(m_handle));
@@ -179,7 +179,7 @@ TEST_F(CaptureAdmissionRealTest, ReadyOnTheThirdTry)
 TEST_F(CaptureAdmissionRealTest, NeverReadyFailsAtTheTimeout)
 {
     setenv(kReadyTimeout, "200", 1);
-    EXPECT_CALL(*m_session, getCapabilities(_)).WillRepeatedly(Return(CaptureStatus::CAPABILITIES_NOT_AVAILABLE_YET));
+    EXPECT_CALL(*m_session, getCapabilities(_)).WillRepeatedly(Return(CaptureStatus::SESSION_NOT_READY));
     EXPECT_FALSE(m_sut.admit(m_handle)); // no createPool: the strict mock would flag it
     EXPECT_EQ(m_now - std::chrono::steady_clock::time_point{}, std::chrono::milliseconds{200});
     EXPECT_EQ(m_sleeps, 200 / CaptureAdmission::kRetryInterval.count());

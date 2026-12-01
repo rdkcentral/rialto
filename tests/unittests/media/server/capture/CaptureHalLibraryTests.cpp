@@ -129,6 +129,27 @@ TEST_F(CaptureHalLibraryTest, ShouldLoadOverriddenLibraryAndCreateSession)
     EXPECT_EQ(callFake<FakeCaptureHalCountFunction>("fakeCaptureHalLiveSessions"), 1);
 }
 
+TEST_F(CaptureHalLibraryTest, ShouldReceiveSessionNotReadyAsValueSeven)
+{
+    useLibrary(kFakeHal);
+    CaptureHalLibrary library;
+    CaptureSessionPtr session = library.createSession();
+    ASSERT_NE(session, nullptr);
+
+    // a vendor library returns the raw value 7, which the v0.93 header called CAPABILITIES_NOT_AVAILABLE_YET
+    void *handle = dlopen(kFakeHal.c_str(), RTLD_NOW | RTLD_NOLOAD);
+    ASSERT_NE(handle, nullptr);
+    auto pushResult = reinterpret_cast<FakeCaptureHalPushResultFunction>(dlsym(handle, "fakeCaptureHalPushResult"));
+    ASSERT_NE(pushResult, nullptr);
+    pushResult(FAKE_CAPTURE_HAL_GET_CAPABILITIES, 7U);
+    dlclose(handle);
+
+    CaptureCapabilities capabilities;
+    capabilities.drmFormat = 0x1234U;
+    EXPECT_EQ(session->getCapabilities(capabilities), CaptureStatus::SESSION_NOT_READY);
+    EXPECT_EQ(capabilities.drmFormat, 0x1234U);
+}
+
 TEST_F(CaptureHalLibraryTest, ShouldUseDefaultLibraryNameWithoutOverride)
 {
     ServerLog log{CaptureHalLibrary::kDefaultLibraryName};

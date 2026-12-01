@@ -41,8 +41,8 @@ namespace firebolt::rialto::server::ipc
         return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_NO_FRAME;
     case capture::CaptureStatus::FATAL_ERROR:
         return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR;
-    case capture::CaptureStatus::CAPABILITIES_NOT_AVAILABLE_YET:
-        RIALTO_SERVER_LOG_ERROR("The capture HAL reported CAPABILITIES_NOT_AVAILABLE_YET after admission: a Rialto or "
+    case capture::CaptureStatus::SESSION_NOT_READY:
+        RIALTO_SERVER_LOG_ERROR("The capture HAL reported SESSION_NOT_READY after admission: a Rialto or "
                                 "vendor bug, treated as fatal");
         return ::firebolt::rialto::VIDEO_FRAME_CAPTURE_STATUS_FATAL_ERROR;
     }
