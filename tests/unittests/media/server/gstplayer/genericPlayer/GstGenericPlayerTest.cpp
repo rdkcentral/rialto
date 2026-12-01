@@ -378,8 +378,7 @@ TEST_F(GstGenericPlayerTest, shouldRebindRetainedAudioSinkWhenSourceIdChanges)
     oldSource->setId(kOldSourceId);
     std::unique_ptr<IPlayerTask> attachTask{std::make_unique<StrictMock<PlayerTaskMock>>()};
     EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*attachTask), execute());
-    EXPECT_CALL(m_taskFactoryMock, createAttachSource(_, _, Ref(oldSource)))
-        .WillOnce(Return(ByMove(std::move(attachTask))));
+    EXPECT_CALL(m_taskFactoryMock, createAttachSource(_, _, Ref(oldSource))).WillOnce(Return(ByMove(std::move(attachTask))));
     m_sut->attachSource(oldSource);
 
     EXPECT_CALL(*m_gstWrapperMock, gstElementGetFactory(m_element)).Times(4).WillRepeatedly(Return(m_factory));
