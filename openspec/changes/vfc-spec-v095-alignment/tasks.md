@@ -32,7 +32,7 @@
 
 ## 5. Integration
 
-- [ ] 5.1 Run the complete unit-test and component-test suites with `-j 6`, and run clang-format-18 over every file this change touched. Verify: all suites pass and the format check is clean. Record the totals in the commit message.
+- [x] 5.1 Run the complete unit-test and component-test suites with `-j 6`, and run clang-format-18 over every file this change touched. Verify: all suites pass and the format check is clean. Record the totals in the commit message.
 - [ ] 5.2 Optional, on target with the proprietary playbin and the vendor westerossink: commit a capture pipeline, check in the sink's state-change log that READY → PAUSED returned `ASYNC` and admission succeeded, then play to PAUSED and PLAYING. Confirm that the assigned sink instance is still playbin's `video-sink` and never went back through READY or NULL. Record the result in the PR, together with R7's task 4.2.
 
 ## Workflow follow-up
