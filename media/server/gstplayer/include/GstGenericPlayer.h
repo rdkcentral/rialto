@@ -227,13 +227,16 @@ private:
     int32_t getMetricSourceId(MediaSourceType type) const;
     void trackMetricElement(GstElement *element, MediaSourceType type);
     void untrackMetricElement(GstElement *element) const;
-    void registerMetricElement(GstElement *element, int32_t sessionId, int32_t sourceId);
+    void registerMetricElement(GstElement *element, MediaSourceType type, int32_t sessionId,
+                               int32_t sourceId);
     void registerPendingMetricElements();
+    void rebindRegisteredMetricElements(MediaSourceType type);
     std::atomic_int32_t m_metricSessionId{-1};
     std::atomic_int32_t m_metricAudioSourceId{-1};
     std::atomic_int32_t m_metricVideoSourceId{-1};
     mutable std::mutex m_metricMutex;
     mutable std::vector<PendingMetricElement> m_pendingMetricElements; // Guarded by m_metricMutex
+    mutable std::vector<PendingMetricElement> m_registeredMetricElements; // Guarded by m_metricMutex
 
     /**
      * @brief Initialises the player pipeline for MSE playback.

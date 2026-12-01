@@ -601,7 +601,7 @@ void GstGenericPlayer::trackMetricElement(GstElement *element, MediaSourceType t
 
     if (sessionId >= 0 && sourceId >= 0)
     {
-        registerMetricElement(element, sessionId, sourceId);
+        registerMetricElement(element, type, sessionId, sourceId);
     }
     else if (std::find_if(m_pendingMetricElements.begin(), m_pendingMetricElements.end(),
                           [element](const PendingMetricElement &pending)
@@ -625,10 +625,15 @@ void GstGenericPlayer::untrackMetricElement(GstElement *element) const
                                                  [element](const PendingMetricElement &pending)
                                                  { return pending.element == element; }),
                                   m_pendingMetricElements.end());
+    m_registeredMetricElements.erase(std::remove_if(m_registeredMetricElements.begin(), m_registeredMetricElements.end(),
+                                                    [element](const PendingMetricElement &registered)
+                                                    { return registered.element == element; }),
+                                     m_registeredMetricElements.end());
     m_metrics->getElementToSourceMapper()->UnregisterElement(element);
 }
 
-void GstGenericPlayer::registerMetricElement(GstElement *element, int32_t sessionId, int32_t sourceId)
+void GstGenericPlayer::registerMetricElement(GstElement *element, MediaSourceType type, int32_t sessionId,
+                                             int32_t sourceId)
 {
     if (!m_metrics || !m_metrics->getElementToSourceMapper())
     {
@@ -639,7 +644,32 @@ void GstGenericPlayer::registerMetricElement(GstElement *element, int32_t sessio
     // Defensive unregister: remove any stale entry at this address before re-registering
     mapper->UnregisterElement(element);
     mapper->RegisterElement(element, static_cast<uint32_t>(sessionId), static_cast<uint32_t>(sourceId));
+    if (std::find_if(m_registeredMetricElements.begin(), m_registeredMetricElements.end(),
+                     [element](const PendingMetricElement &registered) { return registered.element == element; }) ==
+        m_registeredMetricElements.end())
+    {
+        m_registeredMetricElements.push_back({element, type});
+    }
     RIALTO_SERVER_LOG_DEBUG("Registered element %s with mapper for enrichment", GST_ELEMENT_NAME(element));
+}
+
+void GstGenericPlayer::rebindRegisteredMetricElements(MediaSourceType type)
+{
+    int32_t sessionId = m_metricSessionId.load();
+    int32_t sourceId = getMetricSourceId(type);
+    if (sessionId < 0 || sourceId < 0)
+    {
+        return;
+    }
+
+    // Elements already registered for this media type keep their old source ID unless re-registered here
+    for (const PendingMetricElement &registered : m_registeredMetricElements)
+    {
+        if (registered.type == type)
+        {
+            registerMetricElement(registered.element, type, sessionId, sourceId);
+        }
+    }
 }
 
 void GstGenericPlayer::registerPendingMetricElements()
@@ -656,7 +686,7 @@ void GstGenericPlayer::registerPendingMetricElements()
         int32_t sourceId = getMetricSourceId(it->type);
         if (sourceId >= 0)
         {
-            registerMetricElement(it->element, sessionId, sourceId);
+            registerMetricElement(it->element, it->type, sessionId, sourceId);
             it = m_pendingMetricElements.erase(it);
         }
         else
@@ -3353,6 +3383,7 @@ void GstGenericPlayer::setMetricSessionId(int32_t sessionId)
 void GstGenericPlayer::setMetricSourceId(MediaSourceType type, int32_t sourceId)
 {
     std::lock_guard<std::mutex> lock(m_metricMutex);
+    const int32_t previousSourceId = getMetricSourceId(type);
     if (type == MediaSourceType::AUDIO)
     {
         m_metricAudioSourceId = sourceId;
@@ -3362,6 +3393,10 @@ void GstGenericPlayer::setMetricSourceId(MediaSourceType type, int32_t sourceId)
         m_metricVideoSourceId = sourceId;
     }
     registerPendingMetricElements();
+    if (previousSourceId != sourceId)
+    {
+        rebindRegisteredMetricElements(type);
+    }
 }
 
 int32_t GstGenericPlayer::getMetricSourceId(MediaSourceType type) const
