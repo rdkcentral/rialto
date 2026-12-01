@@ -729,7 +729,21 @@ bool GstGenericPlayer::configureCaptureSinkInternal(void *captureSession, const 
         releaseCaptureSinkInternal();
         return false;
     }
-    RIALTO_SERVER_LOG_MIL("Video frame capture sink is configured and READY");
+
+    // Configured PAUSED (proposal 3.3 step 7). The sink is not linked yet and no media may flow before admission,
+    // so it cannot preroll: ASYNC or NO_PREROLL is accepted without waiting. Whether the vendor's native
+    // configuration is complete is established by admission, which retries the HAL's SESSION_NOT_READY.
+    const GstStateChangeReturn kPaused{m_gstWrapper->gstElementSetState(sink, GST_STATE_PAUSED)};
+    if (kPaused == GST_STATE_CHANGE_FAILURE)
+    {
+        RIALTO_SERVER_LOG_ERROR("The capture sink rejected READY to PAUSED");
+        releaseCaptureSinkInternal();
+        return false;
+    }
+    RIALTO_SERVER_LOG_MIL("Video frame capture sink is configured and PAUSED (%s)",
+                          kPaused == GST_STATE_CHANGE_ASYNC        ? "asynchronous"
+                          : kPaused == GST_STATE_CHANGE_NO_PREROLL ? "no preroll"
+                                                                   : "complete");
     return true;
 }
 

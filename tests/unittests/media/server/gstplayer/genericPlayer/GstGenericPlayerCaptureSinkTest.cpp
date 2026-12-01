@@ -145,6 +145,8 @@ TEST_F(GstGenericPlayerCaptureSinkTest, ShouldConfigureEverythingBeforeTheSinkLe
         EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_sink, GST_STATE_READY)).WillOnce(Return(GST_STATE_CHANGE_ASYNC));
         EXPECT_CALL(*m_gstWrapperMock, gstElementGetState(m_sink, _, _, 5000 * GST_MSECOND))
             .WillOnce(DoAll(SetArgPointee<1>(GST_STATE_READY), Return(GST_STATE_CHANGE_SUCCESS)));
+        // PAUSED is accepted while still asynchronous: no wait follows (the strict mock would flag one)
+        EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_sink, GST_STATE_PAUSED)).WillOnce(Return(GST_STATE_CHANGE_ASYNC));
     }
     EXPECT_TRUE(configure());
     EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(GST_OBJECT(m_sink))); // the player's reference, at destruction
@@ -198,6 +200,36 @@ TEST_F(GstGenericPlayerCaptureSinkRollbackTest, ReadyTimeoutDiscardsTheSink)
     EXPECT_FALSE(configure());
 }
 
+TEST_F(GstGenericPlayerCaptureSinkRollbackTest, RejectedPausedDiscardsTheSink)
+{
+    executeTaskWhenEnqueued();
+    sinkWillBeConfiguredAndAssigned();
+    EXPECT_CALL(*m_glibWrapperMock, gObjectSetStub(&m_pipeline, StrEq("video-sink"))).Times(2); // assign, clear
+    EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_sink, GST_STATE_READY)).WillOnce(Return(GST_STATE_CHANGE_SUCCESS));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementGetState(m_sink, _, _, _))
+        .WillOnce(DoAll(SetArgPointee<1>(GST_STATE_READY), Return(GST_STATE_CHANGE_SUCCESS)));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_sink, GST_STATE_PAUSED)).WillOnce(Return(GST_STATE_CHANGE_FAILURE));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_sink, GST_STATE_NULL)).WillOnce(Return(GST_STATE_CHANGE_SUCCESS));
+    EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(GST_OBJECT(m_sink)));
+    EXPECT_FALSE(configure());
+
+    m_sut->releaseCaptureSink(); // nothing left to release
+}
+
+TEST_F(GstGenericPlayerCaptureSinkRollbackTest, NoPrerollCountsAsConfiguredPaused)
+{
+    executeTaskWhenEnqueued();
+    sinkWillBeConfiguredAndAssigned();
+    EXPECT_CALL(*m_glibWrapperMock, gObjectSetStub(&m_pipeline, StrEq("video-sink")));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_sink, GST_STATE_READY)).WillOnce(Return(GST_STATE_CHANGE_SUCCESS));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementGetState(m_sink, _, _, _))
+        .WillOnce(DoAll(SetArgPointee<1>(GST_STATE_READY), Return(GST_STATE_CHANGE_SUCCESS)));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_sink, GST_STATE_PAUSED))
+        .WillOnce(Return(GST_STATE_CHANGE_NO_PREROLL));
+    EXPECT_TRUE(configure());
+    EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(GST_OBJECT(m_sink))); // the player's reference, at destruction
+}
+
 TEST_F(GstGenericPlayerCaptureSinkRollbackTest, MissingPropertyLeavesNoSinkAndNoVideoSink)
 {
     executeTaskWhenEnqueued();
@@ -235,6 +267,7 @@ TEST_F(GstGenericPlayerCaptureSinkRollbackTest, ReleaseAfterSuccessDiscardsTheSi
     EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_sink, GST_STATE_READY)).WillOnce(Return(GST_STATE_CHANGE_SUCCESS));
     EXPECT_CALL(*m_gstWrapperMock, gstElementGetState(m_sink, _, _, _))
         .WillOnce(DoAll(SetArgPointee<1>(GST_STATE_READY), Return(GST_STATE_CHANGE_SUCCESS)));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_sink, GST_STATE_PAUSED)).WillOnce(Return(GST_STATE_CHANGE_SUCCESS));
     ASSERT_TRUE(configure());
 
     sinkWillBeDiscarded(); // as after an admission failure
@@ -249,6 +282,7 @@ TEST_F(GstGenericPlayerCaptureSinkRollbackTest, DestroyingThePlayerDropsTheCaptu
     EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_sink, GST_STATE_READY)).WillOnce(Return(GST_STATE_CHANGE_SUCCESS));
     EXPECT_CALL(*m_gstWrapperMock, gstElementGetState(m_sink, _, _, _))
         .WillOnce(DoAll(SetArgPointee<1>(GST_STATE_READY), Return(GST_STATE_CHANGE_SUCCESS)));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_sink, GST_STATE_PAUSED)).WillOnce(Return(GST_STATE_CHANGE_SUCCESS));
     ASSERT_TRUE(configure());
 
     EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(GST_OBJECT(m_sink))); // with the pipeline, in the destructor
@@ -274,6 +308,7 @@ protected:
             .WillOnce(Return(GST_STATE_CHANGE_SUCCESS));
         EXPECT_CALL(*m_gstWrapperMock, gstElementGetState(m_sink, _, _, timeout))
             .WillOnce(DoAll(SetArgPointee<1>(GST_STATE_READY), Return(GST_STATE_CHANGE_SUCCESS)));
+        EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_sink, GST_STATE_PAUSED)).WillOnce(Return(GST_STATE_CHANGE_ASYNC));
         EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(GST_OBJECT(m_sink))); // at destruction
         codecCapsWillBeBuilt(mediaType);
         return m_sut->configureCaptureSink(m_session, source);

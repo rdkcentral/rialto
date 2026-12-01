@@ -117,12 +117,13 @@ public:
      * (the caps appsrc gets for the video source, as a string) and rdk-resolution-width / rdk-resolution-height (the
      * maximum size from the player's video requirements) on it, assigns it to playbin's video-sink and drives it to
      * READY, waiting at most the READY timeout (RIALTO_VIDEO_FRAME_CAPTURE_READY_TIMEOUT_MS, read at each call,
-     * default 5000).
+     * default 5000). It then sets the sink to PAUSED and accepts SUCCESS, ASYNC or NO_PREROLL without waiting for
+     * preroll, which cannot happen before admission (proposal 3.3 step 7).
      *
      * @param[in] captureSession : The HAL session (ICaptureSession *), borrowed by the sink.
      * @param[in] videoSource    : The attached video source.
      *
-     * @retval true if the sink reached READY.
+     * @retval true if the sink reached READY and accepted PAUSED.
      */
     virtual bool configureCaptureSink(void *captureSession,
                                       const std::unique_ptr<IMediaPipeline::MediaSource> &videoSource) = 0;

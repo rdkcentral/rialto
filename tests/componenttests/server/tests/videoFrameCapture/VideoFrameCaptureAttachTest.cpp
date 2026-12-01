@@ -341,6 +341,10 @@ TEST_F(VideoFrameCaptureAttachTest, shouldRollBackWhenAdmissionRefusesAndCommitO
     EXPECT_CALL(*m_gstWrapperMock, gstElementGetState(m_captureSink, _, _, _))
         .WillOnce(DoAll(SetArgPointee<1>(GST_STATE_READY), Return(GST_STATE_CHANGE_SUCCESS)))
         .RetiresOnSaturation();
+    // configured PAUSED: accepted while still asynchronous, with no wait
+    EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_captureSink, GST_STATE_PAUSED))
+        .WillOnce(Return(GST_STATE_CHANGE_ASYNC))
+        .RetiresOnSaturation();
     captureSinkWillBeDiscarded();
     commitShouldFail();
     EXPECT_EQ(liveHalSessions(), 0);
@@ -410,6 +414,9 @@ TEST_F(VideoFrameCaptureAttachTest, shouldUseOneSinkForCaptureAndSecondaryVideo)
         .WillOnce(Return(GST_STATE_CHANGE_SUCCESS));
     EXPECT_CALL(*m_gstWrapperMock, gstElementGetState(m_captureSink, _, _, _))
         .WillOnce(DoAll(SetArgPointee<1>(GST_STATE_READY), Return(GST_STATE_CHANGE_SUCCESS)));
+    // configured PAUSED: accepted while still asynchronous, with no wait
+    EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_captureSink, GST_STATE_PAUSED))
+        .WillOnce(Return(GST_STATE_CHANGE_ASYNC));
     willSetupAndAddSource(&m_audioAppSrc);
     willSetupAndAddSource(&m_videoAppSrc);
     willFinishSetupAndAddSource();
