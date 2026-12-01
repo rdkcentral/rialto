@@ -2235,6 +2235,8 @@ TEST_F(GstGenericPlayerPrivateTest, shouldUntrackAutoVideoSinkWrapperWhenChildAd
     uint32_t sessionId{0};
     uint32_t sourceId{0};
     GstElement *wrapper{initRealElement()};
+    // Extra reference for the parent link, so unparenting does not free the fixture's element
+    gst_object_ref(m_realElement);
     gst_object_set_parent(GST_OBJECT(m_realElement), GST_OBJECT(wrapper));
     GST_OBJECT_FLAG_SET(GST_OBJECT(m_realElement), GST_ELEMENT_FLAG_SINK);
     auto *player = dynamic_cast<GstGenericPlayer *>(m_sut.get());
@@ -2256,6 +2258,8 @@ TEST_F(GstGenericPlayerPrivateTest, shouldUntrackAutoAudioSinkWrapperWhenChildAd
     uint32_t sessionId{0};
     uint32_t sourceId{0};
     GstElement *wrapper{initRealElement()};
+    // Extra reference for the parent link, so unparenting does not free the fixture's element
+    gst_object_ref(m_realElement);
     gst_object_set_parent(GST_OBJECT(m_realElement), GST_OBJECT(wrapper));
     GST_OBJECT_FLAG_SET(GST_OBJECT(m_realElement), GST_ELEMENT_FLAG_SINK);
     auto *player = dynamic_cast<GstGenericPlayer *>(m_sut.get());
