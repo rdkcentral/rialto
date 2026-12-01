@@ -158,6 +158,10 @@ public:
     MOCK_METHOD(void, gValueUnset, (GValue * value), (const, override));
     MOCK_METHOD(GError *, gErrorNewLiteral, (GQuark domain, gint code, const gchar *message), (const, override));
     MOCK_METHOD(GValue *, gValueInit, (GValue * value, GType type), (const, override));
+    MOCK_METHOD(gboolean, gValueHolds, (const GValue *value, GType type), (const, override));
+    MOCK_METHOD(guint, gValueGetUint, (const GValue *value), (const, override));
+    MOCK_METHOD(gint64, gValueGetInt64, (const GValue *value), (const, override));
+    MOCK_METHOD(guint64, gValueGetUint64, (const GValue *value), (const, override));
     MOCK_METHOD(void, gThreadPoolStopUnusedThreads, (), (const, override));
     MOCK_METHOD(void, gThreadPoolSetMaxUnusedThreads, (gint maxThreads), (const, override));
     MOCK_METHOD(void, gThreadPoolSetMaxIdleTime, (guint interval), (const, override));

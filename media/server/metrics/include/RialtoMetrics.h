@@ -26,6 +26,12 @@
 #include <mutex>
 #include <utility>
 
+namespace firebolt::rialto::wrappers
+{
+class IGlibWrapper;
+class IGstWrapper;
+} // namespace firebolt::rialto::wrappers
+
 namespace firebolt::rialto::server
 {
 MetricPhase convertObservationKind(std::uint32_t observationKind);
@@ -33,7 +39,11 @@ MetricPhase convertObservationKind(std::uint32_t observationKind);
 class RialtoMetrics final : public IRialtoMetrics
 {
 public:
-    RialtoMetrics(SinkStatsGetter getSinkStats = nullptr);
+    /**
+     * @brief Constructs RialtoMetrics. Null wrappers are replaced by the default IGstWrapper and IGlibWrapper singletons.
+     */
+    RialtoMetrics(SinkStatsGetter getSinkStats = nullptr, std::shared_ptr<wrappers::IGstWrapper> gstWrapper = nullptr,
+                  std::shared_ptr<wrappers::IGlibWrapper> glibWrapper = nullptr);
     ~RialtoMetrics() override;
     void setSessionId(int32_t sessionId) override;
     std::optional<MetricEvent> onMetricMessage(GstMessage *message) override;
@@ -54,6 +64,8 @@ private:
     std::map<CounterKey, CounterSnapshot> m_counterCache;
     std::unique_ptr<ElementToSourceMapper> m_elementToSourceMapper;
     SinkStatsGetter m_getSinkStats;
+    std::shared_ptr<wrappers::IGstWrapper> m_gstWrapper;
+    std::shared_ptr<wrappers::IGlibWrapper> m_glibWrapper;
 };
 } // namespace firebolt::rialto::server
 

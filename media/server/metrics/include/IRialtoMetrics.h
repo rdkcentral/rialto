@@ -28,6 +28,12 @@
 #include <optional>
 #include <utility>
 
+namespace firebolt::rialto::wrappers
+{
+class IGlibWrapper;
+class IGstWrapper;
+} // namespace firebolt::rialto::wrappers
+
 namespace firebolt::rialto::server
 {
 class ElementToSourceMapper;
@@ -73,6 +79,11 @@ public:
 
 GstFlowReturn validateMediaPipelineMetric(const GstStructure *msg, MetricEvent &out, GstMessage *gstMessage = nullptr,
                                           ElementToSourceMapper *mapper = nullptr, int32_t *outSessionId = nullptr);
+
+GstFlowReturn validateMediaPipelineMetric(const wrappers::IGstWrapper &gstWrapper,
+                                          const wrappers::IGlibWrapper &glibWrapper, const GstStructure *msg,
+                                          MetricEvent &out, GstMessage *gstMessage, ElementToSourceMapper *mapper,
+                                          int32_t *outSessionId);
 
 } // namespace firebolt::rialto::server
 

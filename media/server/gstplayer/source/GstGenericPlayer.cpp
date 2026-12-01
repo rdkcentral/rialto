@@ -352,9 +352,10 @@ GstGenericPlayer::GstGenericPlayer(
     }
 
     RIALTO_SERVER_LOG_DEBUG("Creating playback metrics handler");
-    m_metrics = std::make_shared<RialtoMetrics>(
-        [this](const MediaSourceType &mediaSourceType, uint64_t &renderedFrames, uint64_t &droppedFrames)
-        { return getStats(mediaSourceType, renderedFrames, droppedFrames); });
+    m_metrics = std::make_shared<RialtoMetrics>([this](const MediaSourceType &mediaSourceType, uint64_t &renderedFrames,
+                                                       uint64_t &droppedFrames)
+                                                { return getStats(mediaSourceType, renderedFrames, droppedFrames); },
+                                                m_gstWrapper, m_glibWrapper);
     m_gstDispatcherThread = gstDispatcherThreadFactory->createGstDispatcherThread(*this, m_context.pipeline,
                                                                                   m_context.flushOnPrerollController,
                                                                                   m_gstWrapper, m_glibWrapper);

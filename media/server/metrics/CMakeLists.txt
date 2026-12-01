@@ -43,6 +43,7 @@ target_link_libraries(
 
         PUBLIC
         RialtoPlayerPublic
+        RialtoWrappers
         PkgConfig::RialtoMetricsGStreamer
 
         PRIVATE
