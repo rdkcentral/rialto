@@ -105,6 +105,41 @@ public:
             .Times(testing::AtLeast(0))
             .WillRepeatedly(Return(nullptr));
         EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(m_videoSink)).Times(testing::AtLeast(0));
+
+        // RialtoMetrics parses metric messages through the wrappers; forward them to the real GStreamer/GLib calls.
+        EXPECT_CALL(*m_gstWrapperMock, gstMessageGetStructure(_))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](GstMessage *message) { return gst_message_get_structure(message); }));
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureHasName(_, _))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GstStructure *structure, const gchar *name)
+                                   { return gst_structure_has_name(structure, name); }));
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureGetName(_))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GstStructure *structure) { return gst_structure_get_name(structure); }));
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureHasField(_, _))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GstStructure *structure, const gchar *field)
+                                   { return gst_structure_has_field(structure, field); }));
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureGetValue(_, _))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GstStructure *structure, const gchar *field)
+                                   { return gst_structure_get_value(structure, field); }));
+        EXPECT_CALL(*m_gstWrapperMock, gstIsElement(_))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](GstObject *object) { return GST_IS_ELEMENT(object); }));
+        EXPECT_CALL(*m_glibWrapperMock, gValueHolds(_, _))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GValue *value, GType type) { return g_value_holds(value, type); }));
+        EXPECT_CALL(*m_glibWrapperMock, gValueGetUint(_))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GValue *value) { return g_value_get_uint(value); }));
+        EXPECT_CALL(*m_glibWrapperMock, gValueGetInt64(_))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GValue *value) { return g_value_get_int64(value); }));
+        EXPECT_CALL(*m_glibWrapperMock, gValueGetUint64(_))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GValue *value) { return g_value_get_uint64(value); }));
     }
 
     void willGetStats()
