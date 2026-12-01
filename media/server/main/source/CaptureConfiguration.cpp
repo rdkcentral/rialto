@@ -29,14 +29,14 @@ namespace firebolt::rialto::server
 {
 namespace
 {
-constexpr std::chrono::milliseconds kDefaultCaptureReadyTimeout{5000};
+constexpr std::chrono::milliseconds kDefaultCaptureTimeout{5000};
 constexpr std::uint32_t kDefaultTargetSlots{3};
 constexpr std::uint32_t kMinimumAdmittedSlots{2};
-} // namespace
 
-std::chrono::milliseconds captureReadyTimeout()
+/** A timeout in milliseconds from the variable \a name if it is a positive number, else the default. */
+std::chrono::milliseconds captureTimeoutFromEnvironment(const char *name)
 {
-    const char *kValue = std::getenv("RIALTO_VIDEO_FRAME_CAPTURE_READY_TIMEOUT_MS");
+    const char *kValue = std::getenv(name);
     if (kValue && *kValue)
     {
         char *end{nullptr};
@@ -45,9 +45,21 @@ std::chrono::milliseconds captureReadyTimeout()
         {
             return std::chrono::milliseconds{kMs};
         }
-        RIALTO_SERVER_LOG_WARN("Ignoring RIALTO_VIDEO_FRAME_CAPTURE_READY_TIMEOUT_MS='%s'", kValue);
+        RIALTO_SERVER_LOG_WARN("Ignoring %s='%s'; using %lld ms", name, kValue,
+                               static_cast<long long>(kDefaultCaptureTimeout.count()));
     }
-    return kDefaultCaptureReadyTimeout;
+    return kDefaultCaptureTimeout;
+}
+} // namespace
+
+std::chrono::milliseconds captureReadyTimeout()
+{
+    return captureTimeoutFromEnvironment("RIALTO_VIDEO_FRAME_CAPTURE_READY_TIMEOUT_MS");
+}
+
+std::chrono::milliseconds capturePausedTimeout()
+{
+    return captureTimeoutFromEnvironment("RIALTO_VIDEO_FRAME_CAPTURE_PAUSED_TIMEOUT_MS");
 }
 
 std::uint32_t captureTargetSlots()

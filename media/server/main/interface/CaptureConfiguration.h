@@ -27,11 +27,21 @@ namespace firebolt::rialto::server
 {
 /**
  * @brief The capture READY timeout: RIALTO_VIDEO_FRAME_CAPTURE_READY_TIMEOUT_MS if it is a positive number of
- *        milliseconds, else 5000. Read at each call so it can be changed for tests.
+ *        milliseconds, else 5000. A set but invalid value logs a warning. Read at each call so it can be changed for
+ *        tests.
  *
- * It bounds the capture sink's READY wait and, separately, pool admission's capabilities retries.
+ * It bounds the capture sink's NULL to READY wait.
  */
 std::chrono::milliseconds captureReadyTimeout();
+
+/**
+ * @brief The configured PAUSED budget: RIALTO_VIDEO_FRAME_CAPTURE_PAUSED_TIMEOUT_MS if it is a positive number of
+ *        milliseconds, else 5000. A set but invalid value logs a warning. Read at each call so it can be changed for
+ *        tests.
+ *
+ * It bounds pool admission's retries of the HAL's SESSION_NOT_READY after the sink was set to PAUSED (SoC spec 3.1).
+ */
+std::chrono::milliseconds capturePausedTimeout();
 
 /**
  * @brief The target slot count T: RIALTO_VIDEO_FRAME_CAPTURE_TARGET_SLOTS if it is a whole number of at least 2,

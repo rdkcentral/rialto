@@ -41,12 +41,12 @@ public:
 
 std::atomic<std::uint32_t> g_nextPoolId{1};
 
-/** Queries the capabilities, retrying "not available yet" until the timeout. */
+/** Queries the capabilities, retrying SESSION_NOT_READY until the configured PAUSED budget expires. */
 capture::CaptureStatus queryCapabilities(const capture::CaptureSessionGuard &guard,
                                          capture::CaptureCapabilities &capabilities, const CaptureAdmission::Clock &clock,
                                          const CaptureAdmission::Sleep &sleep, const CaptureSessionHandle &handle)
 {
-    const std::chrono::milliseconds kTimeout{captureReadyTimeout()};
+    const std::chrono::milliseconds kTimeout{capturePausedTimeout()};
     const auto kStart{clock()};
     while (true)
     {
@@ -63,8 +63,7 @@ capture::CaptureStatus queryCapabilities(const capture::CaptureSessionGuard &gua
         if (clock() - kStart >= kTimeout)
         {
             RIALTO_SERVER_LOG_ERROR("Video frame capture %u of session %d: the capture HAL never became ready at "
-                                    "configured READY within %lld ms (a vendor that is ready only at PAUSED fails "
-                                    "here)",
+                                    "configured PAUSED within %lld ms",
                                     handle.captureId, handle.sessionId, static_cast<long long>(kTimeout.count()));
             return kStatus;
         }

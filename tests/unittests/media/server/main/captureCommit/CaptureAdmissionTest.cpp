@@ -21,12 +21,16 @@
 #include "CaptureAdmissionMock.h"
 #include "CaptureSessionMock.h"
 #include "ICaptureAdmission.h"
+#include "RialtoLogging.h"
 
 #include <gtest/gtest.h>
 
 #include <chrono>
 #include <cstdlib>
 #include <set>
+#include <string>
+#include <utility>
+#include <vector>
 
 using firebolt::rialto::capture::CaptureCapabilities;
 using firebolt::rialto::capture::CapturePool;
@@ -83,6 +87,33 @@ TEST(CaptureAdmissionTest, MockAdmissionReceivesTheConfiguredSession)
 namespace
 {
 constexpr const char *kReadyTimeout{"RIALTO_VIDEO_FRAME_CAPTURE_READY_TIMEOUT_MS"};
+constexpr const char *kPausedTimeout{"RIALTO_VIDEO_FRAME_CAPTURE_PAUSED_TIMEOUT_MS"};
+
+// Collects server log lines for the lifetime of the object.
+class ServerLogCapture
+{
+public:
+    ServerLogCapture()
+    {
+        firebolt::rialto::logging::setLogHandler(
+            RIALTO_COMPONENT_SERVER,
+            [this](RIALTO_DEBUG_LEVEL, const char *, int, const char *, const char *message, std::size_t length)
+            { m_lines.emplace_back(message, length); }, true);
+    }
+    ~ServerLogCapture() { firebolt::rialto::logging::setLogHandler(RIALTO_COMPONENT_SERVER, nullptr, false); }
+    bool contains(const std::string &text) const
+    {
+        for (const auto &kLine : m_lines)
+        {
+            if (kLine.find(text) != std::string::npos)
+                return true;
+        }
+        return false;
+    }
+
+private:
+    std::vector<std::string> m_lines;
+};
 constexpr const char *kTargetSlots{"RIALTO_VIDEO_FRAME_CAPTURE_TARGET_SLOTS"};
 
 CaptureCapabilities capabilities(std::uint32_t minimumSlots, std::uint32_t maximumSlots, std::uint32_t maxWidth = 1920,
@@ -127,6 +158,7 @@ protected:
     void TearDown() override
     {
         unsetenv(kReadyTimeout);
+        unsetenv(kPausedTimeout);
         unsetenv(kTargetSlots);
     }
 
@@ -176,14 +208,27 @@ TEST_F(CaptureAdmissionRealTest, ReadyOnTheThirdTry)
     EXPECT_EQ(m_sleeps, 2);
 }
 
-TEST_F(CaptureAdmissionRealTest, NeverReadyFailsAtTheTimeout)
+TEST_F(CaptureAdmissionRealTest, NeverReadyFailsAtThePausedBudget)
 {
-    setenv(kReadyTimeout, "200", 1);
+    setenv(kPausedTimeout, "200", 1);
+    setenv(kReadyTimeout, "50", 1); // bounds only the sink's READY wait, not these retries
+    ServerLogCapture log;
     EXPECT_CALL(*m_session, getCapabilities(_)).WillRepeatedly(Return(CaptureStatus::SESSION_NOT_READY));
     EXPECT_FALSE(m_sut.admit(m_handle)); // no createPool: the strict mock would flag it
     EXPECT_EQ(m_now - std::chrono::steady_clock::time_point{}, std::chrono::milliseconds{200});
     EXPECT_EQ(m_sleeps, 200 / CaptureAdmission::kRetryInterval.count());
     EXPECT_EQ(m_handle.poolId, 0u);
+    EXPECT_TRUE(log.contains("never became ready at configured PAUSED within 200 ms"));
+}
+
+TEST_F(CaptureAdmissionRealTest, InvalidPausedBudgetFallsBackToTheDefault)
+{
+    setenv(kPausedTimeout, "soon", 1);
+    ServerLogCapture log;
+    EXPECT_CALL(*m_session, getCapabilities(_)).WillRepeatedly(Return(CaptureStatus::SESSION_NOT_READY));
+    EXPECT_FALSE(m_sut.admit(m_handle));
+    EXPECT_EQ(m_now - std::chrono::steady_clock::time_point{}, std::chrono::milliseconds{5000});
+    EXPECT_TRUE(log.contains("Ignoring RIALTO_VIDEO_FRAME_CAPTURE_PAUSED_TIMEOUT_MS='soon'"));
 }
 
 TEST_F(CaptureAdmissionRealTest, HalErrorFailsWithoutRetry)
