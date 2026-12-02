@@ -19,6 +19,10 @@
 
 #include <cstring>
 #include <google/protobuf/service.h>
+#include <systemd/sd-journal.h>
+#include <syslog.h>
+#include <unistd.h>
+#include <cerrno>
 
 #include "IApplicationSessionServer.h"
 #include "IGstInitialiser.h"

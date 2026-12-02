@@ -62,6 +62,8 @@ target_link_libraries(
         RialtoServerMain
         RialtoServerService
         protobuf::libprotobuf
+
+        ${SYSTEMD_LIBRARIES}
 )
 
 if( NATIVE_BUILD )
