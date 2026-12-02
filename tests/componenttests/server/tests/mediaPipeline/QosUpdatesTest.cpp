@@ -98,7 +98,7 @@ public:
 
     void sendVideoDecodeErrorMetric()
     {
-        m_gstreamerStub.sendMetric(&m_src, kVideoDecodeErrorMetric, kMetricPhaseOccurrence, kMetricPtsNs);
+        m_gstreamerStub.sendMetric(m_videoSink, kVideoDecodeErrorMetric, kMetricPhaseOccurrence, kMetricPtsNs);
     }
 
     void expectVideoSinkMetricsLookups()
@@ -677,7 +677,7 @@ TEST_F(QosUpdatesTest, PlaybackMetricMatrixIsParsedAndForwardedThroughIpc)
             }
 
             ExpectMessage<firebolt::rialto::MediaPipelineMetricEvent> expectedMetricEvent{m_clientStub};
-            m_gstreamerStub.sendMetric(&m_src, metric, observationKind, kMetricPtsNs, count, durationNs);
+            m_gstreamerStub.sendMetric(m_videoSink, metric, observationKind, kMetricPtsNs, count, durationNs);
 
             const auto receivedMetricEvent{expectedMetricEvent.getMessage()};
             ASSERT_TRUE(receivedMetricEvent) << "metric " << metric << " observation-kind " << observationKind;
