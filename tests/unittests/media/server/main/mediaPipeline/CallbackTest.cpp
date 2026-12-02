@@ -358,6 +358,9 @@ TEST_F(RialtoServerMediaPipelineCallbackTest, notifyMetricFilteredBySubscription
  */
 TEST_F(RialtoServerMediaPipelineCallbackTest, notifyMetricDroppedWhenUnsubscribedBeforeDelivery)
 {
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_TRUE(m_mediaPipeline->setMetricSubscription({firebolt::rialto::MetricType::AUDIO_GAP}));
+
     firebolt::rialto::MetricEvent metric;
     metric.sourceId = 1;
     metric.type = firebolt::rialto::MetricType::AUDIO_GAP;
