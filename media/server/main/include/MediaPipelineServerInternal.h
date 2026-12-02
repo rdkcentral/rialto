@@ -134,6 +134,7 @@ public:
     bool renderFrame() override;
 
     bool setVolume(double targetVolume, uint32_t volumeDuration, EaseType easeType) override;
+    bool setAudioFade(double targetVolume, uint32_t volumeDuration, EaseType easeType) override;
 
     bool getVolume(double &currentVolume) override;
 
@@ -540,6 +541,7 @@ protected:
      * @retval true on success, false otherwise
      */
     bool setVolumeInternal(double targetVolume, uint32_t volumeDuration, EaseType easeType);
+    bool setAudioFadeInternal(double targetVolume, uint32_t volumeDuration, EaseType easeType);
 
     /**
      * @brief Get the current volume level internally, only to be called on the main thread.

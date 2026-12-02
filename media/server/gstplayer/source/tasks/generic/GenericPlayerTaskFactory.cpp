@@ -212,6 +212,16 @@ std::unique_ptr<IPlayerTask> GenericPlayerTaskFactory::createSetVolume(GenericPl
                                                        easeType);
 }
 
+std::unique_ptr<IPlayerTask> GenericPlayerTaskFactory::createSetAudioFade(GenericPlayerContext &context,
+                                                                          IGstGenericPlayerPrivate &player,
+                                                                          double targetVolume, uint32_t volumeDuration,
+                                                                          firebolt::rialto::EaseType easeType) const
+{
+    return std::make_unique<tasks::generic::SetVolume>(context, player, m_gstWrapper, m_glibWrapper,
+                                                       m_rdkGstreamerUtilsWrapper, targetVolume, volumeDuration,
+                                                       easeType, true);
+}
+
 std::unique_ptr<IPlayerTask> GenericPlayerTaskFactory::createSetMute(GenericPlayerContext &context,
                                                                      IGstGenericPlayerPrivate &player,
                                                                      const MediaSourceType &mediaSourceType,

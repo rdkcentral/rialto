@@ -284,6 +284,19 @@ public:
                                                          firebolt::rialto::EaseType easeType) const = 0;
 
     /**
+     * @brief Creates a SetVolume task that applies an explicit audio fade (honoured even when duration is 0).
+     *        Defaults to a regular SetVolume task for factories that do not distinguish the two.
+     *
+     * @retval the new SetVolume task instance.
+     */
+    virtual std::unique_ptr<IPlayerTask> createSetAudioFade(GenericPlayerContext &context, IGstGenericPlayerPrivate &player,
+                                                            double targetVolume, uint32_t volumeDuration,
+                                                            firebolt::rialto::EaseType easeType) const
+    {
+        return createSetVolume(context, player, targetVolume, volumeDuration, easeType);
+    }
+
+    /**
      * @brief Creates a SetMute task.
      *
      * @param[in] context         : The GstGenericPlayer context

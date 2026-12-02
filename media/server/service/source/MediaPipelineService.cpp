@@ -404,6 +404,20 @@ bool MediaPipelineService::setVolume(int sessionId, double targetVolume, uint32_
     return mediaPipelineIter->second->setVolume(targetVolume, volumeDuration, easeType);
 }
 
+bool MediaPipelineService::setAudioFade(int sessionId, double targetVolume, uint32_t volumeDuration, EaseType easeType)
+{
+    RIALTO_SERVER_LOG_DEBUG("Set audio fade requested, session id: %d", sessionId);
+
+    std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
+    auto mediaPipelineIter = m_mediaPipelines.find(sessionId);
+    if (mediaPipelineIter == m_mediaPipelines.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Session with id: %d does not exists", sessionId);
+        return false;
+    }
+    return mediaPipelineIter->second->setAudioFade(targetVolume, volumeDuration, easeType);
+}
+
 bool MediaPipelineService::getVolume(int sessionId, double &volume)
 {
     RIALTO_SERVER_LOG_DEBUG("Get volume requested, session id: %d", sessionId);

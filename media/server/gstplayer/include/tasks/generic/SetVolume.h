@@ -36,7 +36,8 @@ public:
               const std::shared_ptr<firebolt::rialto::wrappers::IGstWrapper> &gstWrapper,
               const std::shared_ptr<firebolt::rialto::wrappers::IGlibWrapper> &glibWrapper,
               const std::shared_ptr<firebolt::rialto::wrappers::IRdkGstreamerUtilsWrapper> &rdkGstreamerUtilsWrapper,
-              double targetVolume, uint32_t volumeDuration, firebolt::rialto::EaseType easeType);
+              double targetVolume, uint32_t volumeDuration, firebolt::rialto::EaseType easeType,
+              bool isAudioFade = false);
     ~SetVolume() override;
     void execute() const override;
 
@@ -49,6 +50,7 @@ private:
     double m_targetVolume;
     uint32_t m_volumeDuration;
     firebolt::rialto::EaseType m_easeType;
+    bool m_isAudioFade;
 };
 } // namespace firebolt::rialto::server::tasks::generic
 
