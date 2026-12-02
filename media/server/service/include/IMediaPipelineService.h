@@ -68,6 +68,14 @@ public:
                           std::uint32_t needDataRequestId) = 0;
     virtual bool renderFrame(int sessionId) = 0;
     virtual bool setVolume(int sessionId, double targetVolume, uint32_t volumeDuration, EaseType easeType) = 0;
+    /**
+     * @brief Explicit audio fade, applied through the audio sink even when volumeDuration is 0.
+     *        Defaults to setVolume for implementations that do not distinguish the two.
+     */
+    virtual bool setAudioFade(int sessionId, double targetVolume, uint32_t volumeDuration, EaseType easeType)
+    {
+        return setVolume(sessionId, targetVolume, volumeDuration, easeType);
+    }
     virtual bool getVolume(int sessionId, double &volume) = 0;
     virtual bool setMute(int sessionId, std::int32_t sourceId, bool mute) = 0;
     virtual bool getMute(int sessionId, std::int32_t sourceId, bool &mute) = 0;

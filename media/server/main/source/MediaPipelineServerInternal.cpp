@@ -921,6 +921,30 @@ bool MediaPipelineServerInternal::setVolumeInternal(double targetVolume, uint32_
     return true;
 }
 
+bool MediaPipelineServerInternal::setAudioFade(double targetVolume, uint32_t volumeDuration, EaseType easeType)
+{
+    RIALTO_SERVER_LOG_DEBUG("entry:");
+
+    bool result;
+    auto task = [&]() { result = setAudioFadeInternal(targetVolume, volumeDuration, easeType); };
+
+    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
+    return result;
+}
+
+bool MediaPipelineServerInternal::setAudioFadeInternal(double targetVolume, uint32_t volumeDuration, EaseType easeType)
+{
+    RIALTO_SERVER_LOG_DEBUG("entry:");
+
+    if (!m_gstPlayer)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to set audio fade - Gstreamer player has not been loaded");
+        return false;
+    }
+    m_gstPlayer->setAudioFade(targetVolume, volumeDuration, easeType);
+    return true;
+}
+
 bool MediaPipelineServerInternal::getVolume(double &currentVolume)
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");

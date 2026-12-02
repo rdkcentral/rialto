@@ -106,6 +106,7 @@ public:
     bool renderFrame() override;
 
     bool setVolume(double targetVolume, uint32_t volumeDuration, EaseType easeType) override;
+    bool setAudioFade(double targetVolume, uint32_t volumeDuration, EaseType easeType) override;
 
     bool getVolume(double &volume) override;
 
@@ -301,6 +302,11 @@ private:
     /**
      * @brief Converts the EaseType enum to protobuf SetVolumeRequest EaseType.
      */
+    /**
+     * @brief Sends a SetVolumeRequest, optionally flagged as an explicit audio fade.
+     */
+    bool sendSetVolumeRequest(double targetVolume, uint32_t volumeDuration, EaseType easeType, bool audioFade);
+
     firebolt::rialto::SetVolumeRequest_EaseType convertEaseType(const firebolt::rialto::EaseType &easeType) const;
 
     /**

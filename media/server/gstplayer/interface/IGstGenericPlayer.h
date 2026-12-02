@@ -282,6 +282,15 @@ public:
     virtual void setVolume(double targetVolume, uint32_t volumeDuration, firebolt::rialto::EaseType easeType) = 0;
 
     /**
+     * @brief Explicit audio fade. Applied through the audio sink's audio-fade property even when
+     *        volumeDuration is 0. Defaults to setVolume for implementations that do not distinguish the two.
+     */
+    virtual void setAudioFade(double targetVolume, uint32_t volumeDuration, firebolt::rialto::EaseType easeType)
+    {
+        setVolume(targetVolume, volumeDuration, easeType);
+    }
+
+    /**
      * @brief Get current audio level. Fetches the current volume level for the pipeline.
      *
      * @param[out] volume : Current volume level (range 0.0 - 1.0)

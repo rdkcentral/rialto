@@ -108,6 +108,11 @@ public:
         return m_mediaPipeline->setVolume(targetVolume, volumeDuration, easeType);
     }
 
+    bool setAudioFade(double targetVolume, uint32_t volumeDuration, EaseType easeType) override
+    {
+        return m_mediaPipeline->setAudioFade(targetVolume, volumeDuration, easeType);
+    }
+
     bool getVolume(double &currentVolume) override { return m_mediaPipeline->getVolume(currentVolume); }
 
     bool setMute(int32_t sourceId, bool mute) override { return m_mediaPipeline->setMute(sourceId, mute); }

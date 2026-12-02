@@ -2836,6 +2836,15 @@ void GstGenericPlayer::setVolume(double targetVolume, uint32_t volumeDuration, f
     }
 }
 
+void GstGenericPlayer::setAudioFade(double targetVolume, uint32_t volumeDuration, firebolt::rialto::EaseType easeType)
+{
+    if (m_workerThread)
+    {
+        m_workerThread->enqueueTask(
+            m_taskFactory->createSetAudioFade(m_context, *this, targetVolume, volumeDuration, easeType));
+    }
+}
+
 bool GstGenericPlayer::getVolume(double &currentVolume)
 {
     // We are on main thread here, but m_context.pipeline can be used, because it's modified only in GstGenericPlayer

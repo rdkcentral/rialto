@@ -969,8 +969,13 @@ void MediaPipelineModuleService::setVolume(::google::protobuf::RpcController *co
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
-    if (!m_mediaPipelineService.setVolume(request->session_id(), request->volume(), request->volume_duration(),
-                                          convertEaseType(request->ease_type())))
+    const bool result =
+        request->audio_fade()
+            ? m_mediaPipelineService.setAudioFade(request->session_id(), request->volume(), request->volume_duration(),
+                                                  convertEaseType(request->ease_type()))
+            : m_mediaPipelineService.setVolume(request->session_id(), request->volume(), request->volume_duration(),
+                                               convertEaseType(request->ease_type()));
+    if (!result)
     {
         RIALTO_SERVER_LOG_ERROR("Set volume failed.");
         controller->SetFailed("Operation failed");

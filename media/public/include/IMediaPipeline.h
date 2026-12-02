@@ -1335,6 +1335,22 @@ public:
                            EaseType easeType = EaseType::EASE_LINEAR) = 0;
 
     /**
+     * @brief Set the volume as an explicit audio fade. Unlike setVolume, the fade is applied through the
+     *        audio sink's audio-fade property even when fadeDuration is 0, so the requested ease is honoured.
+     *        Implementations that do not support explicit fades fall back to setVolume.
+     *
+     * @param[in] targetVolume : Target volume level (0.0 - 1.0)
+     * @param[in] fadeDuration : Duration of the fade in milliseconds (0 means an immediate change via the sink)
+     * @param[in] easeType : Easing type for the fade
+     *
+     * @retval true on success, false otherwise.
+     */
+    virtual bool setAudioFade(double targetVolume, uint32_t fadeDuration, EaseType easeType)
+    {
+        return setVolume(targetVolume, fadeDuration, easeType);
+    }
+
+    /**
      * @brief Get current audio level. Fetches the current volume level for the pipeline.
      *
      * @param[out] currentVolume : Current volume level (range 0.0 - 1.0)

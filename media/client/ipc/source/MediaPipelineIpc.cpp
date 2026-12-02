@@ -803,6 +803,17 @@ bool MediaPipelineIpc::renderFrame()
 
 bool MediaPipelineIpc::setVolume(double targetVolume, uint32_t volumeDuration, EaseType easeType)
 {
+    return sendSetVolumeRequest(targetVolume, volumeDuration, easeType, false);
+}
+
+bool MediaPipelineIpc::setAudioFade(double targetVolume, uint32_t volumeDuration, EaseType easeType)
+{
+    return sendSetVolumeRequest(targetVolume, volumeDuration, easeType, true);
+}
+
+bool MediaPipelineIpc::sendSetVolumeRequest(double targetVolume, uint32_t volumeDuration, EaseType easeType,
+                                            bool audioFade)
+{
     if (!reattachChannelIfRequired())
     {
         RIALTO_CLIENT_LOG_ERROR("Reattachment of the ipc channel failed, ipc disconnected");
@@ -815,6 +826,10 @@ bool MediaPipelineIpc::setVolume(double targetVolume, uint32_t volumeDuration, E
     request.set_volume(targetVolume);
     request.set_volume_duration(volumeDuration);
     request.set_ease_type(convertEaseType(easeType));
+    if (audioFade)
+    {
+        request.set_audio_fade(true);
+    }
 
     firebolt::rialto::SetVolumeResponse response;
     auto ipcController = m_ipc.createRpcController();

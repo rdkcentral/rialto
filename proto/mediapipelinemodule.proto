@@ -441,6 +441,9 @@ message SetVolumeRequest {
     optional double volume = 2 [default = -1];
     optional uint32 volume_duration = 3;
     optional EaseType ease_type = 4;
+    // True when the client explicitly requested an audio fade (e.g. via the audio-fade property).
+    // When set, the fade is applied through the audio sink even if volume_duration is 0.
+    optional bool audio_fade = 5 [default = false];
 }
 message SetVolumeResponse {
 }

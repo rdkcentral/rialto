@@ -265,6 +265,22 @@ public:
     virtual bool setVolume(double targetVolume, uint32_t volumeDuration, EaseType easeType) = 0;
 
     /**
+     * @brief Set level and transition of audio attenuation as an explicit audio fade, which is applied
+     *        through the audio sink even when volumeDuration is 0.
+     *        Implementations that do not support explicit fades fall back to setVolume.
+     *
+     * @param[in] targetVolume : Target volume level (0.0 - 1.0)
+     * @param[in] volumeDuration : Duration of the fade in milliseconds
+     * @param[in] ease_type : Easing type for the fade
+     *
+     * @retval true on success false otherwise
+     */
+    virtual bool setAudioFade(double targetVolume, uint32_t volumeDuration, EaseType easeType)
+    {
+        return setVolume(targetVolume, volumeDuration, easeType);
+    }
+
+    /**
      * @brief Get current audio level. Fetches the current volume level for the pipeline.
      *
      * @param[out] volume Current volume level (range 0.0 - 1.0)

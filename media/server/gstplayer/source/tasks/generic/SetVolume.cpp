@@ -30,10 +30,11 @@ SetVolume::SetVolume(GenericPlayerContext &context, IGstGenericPlayerPrivate &pl
                      const std::shared_ptr<firebolt::rialto::wrappers::IGstWrapper> &gstWrapper,
                      const std::shared_ptr<firebolt::rialto::wrappers::IGlibWrapper> &glibWrapper,
                      const std::shared_ptr<firebolt::rialto::wrappers::IRdkGstreamerUtilsWrapper> &rdkGstreamerUtilsWrapper,
-                     double targetVolume, uint32_t volumeDuration, firebolt::rialto::EaseType easeType)
+                     double targetVolume, uint32_t volumeDuration, firebolt::rialto::EaseType easeType,
+                     bool isAudioFade)
     : m_context{context}, m_player{player}, m_gstWrapper{gstWrapper}, m_glibWrapper{glibWrapper},
       m_rdkGstreamerUtilsWrapper{rdkGstreamerUtilsWrapper}, m_targetVolume{targetVolume},
-      m_volumeDuration{volumeDuration}, m_easeType{easeType}
+      m_volumeDuration{volumeDuration}, m_easeType{easeType}, m_isAudioFade{isAudioFade}
 {
     RIALTO_SERVER_LOG_DEBUG("Constructing SetVolume");
 }
@@ -68,8 +69,11 @@ void SetVolume::execute() const
         RIALTO_SERVER_LOG_ERROR("Setting volume failed. Pipeline is NULL");
         return;
     }
-    bool isImmediateVolumeChange = (m_volumeDuration == 0);
     GstElement *audioSink = m_player.getSink(firebolt::rialto::MediaSourceType::AUDIO);
+    // An explicit audio fade is applied through the sink's audio-fade property even when the duration is 0.
+    const bool explicitFadeSupported =
+        m_isAudioFade && audioSink && m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(audioSink), "audio-fade");
+    const bool isImmediateVolumeChange = (m_volumeDuration == 0) && !explicitFadeSupported;
 
     if (isImmediateVolumeChange)
     {
