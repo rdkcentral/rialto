@@ -243,8 +243,26 @@ bool MediaPipelineServerInternal::attachSource(const std::unique_ptr<MediaSource
 
 bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<MediaSource> &source)
 {
-    source->setId(-1);
+    char sourceType[10];
+    switch (source->getType())
+    {
+        case MediaSourceType::AUDIO:
+            sourceType = "AUDIO";
+            break;
+        case MediaSourceType::VIDEO:
+            sourceType = "VIDEO";
+            break;
+        case MediaSourceType::SUBTITLE:
+            sourceType = "SUBTITLE";
+            break;
+        default:
+            sourceType = "UNKNOWN";
+    }
 
+    fprintf(stderr, "bvanav-dbg: Enter attachSourceInternal sourceType: %s\n", sourceType);
+
+    source->setId(-1);
+    
     if (!m_gstPlayer)
     {
         RIALTO_SERVER_LOG_ERROR("Gstreamer player has not been loaded");
@@ -257,7 +275,9 @@ bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<Med
         return false;
     }
 
+    fprintf(stderr, "bvanav-dbg: Before gst attachSource sourceType: %s\n", sourceType);
     m_gstPlayer->attachSource(source);
+    fprintf(stderr, "bvanav-dbg: After attachSource sourceType: %s\n", sourceType);
 
     const auto kSourceIter = m_attachedSources.find(source->getType());
     if (m_attachedSources.cend() == kSourceIter)
@@ -273,6 +293,7 @@ bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<Med
         return false;
     }
 
+    fprintf(stderr, "Return attachSourceInternal sourceType: %s\n", sourceType);
     return true;
 }
 
