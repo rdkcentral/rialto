@@ -48,6 +48,7 @@ public:
     void sendEos();
     void sendQos(GstElement *src);
     void sendWarning(GstElement *src, GError *error, const gchar *debug);
+    void sendApplication(GstElement *src, GstStructure *structure);
 
 private:
     // Runs on GstDispatcherThread's worker thread (as the mocked gMainLoopRun action), dispatching any

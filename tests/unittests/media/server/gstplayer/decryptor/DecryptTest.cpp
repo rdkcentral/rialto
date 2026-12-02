@@ -31,6 +31,7 @@ using namespace firebolt::rialto::wrappers;
 
 using ::testing::_;
 using ::testing::DoAll;
+using ::testing::InSequence;
 using ::testing::Return;
 using ::testing::SetArgPointee;
 using ::testing::StrEq;
@@ -214,7 +215,7 @@ protected:
         EXPECT_CALL(*m_glibWrapperMock, gErrorFree(&m_gError));
     }
 
-    void expectPostOutputRestrictedMessage()
+    void expectPostOutputRestrictedMessage(gboolean postResult = TRUE)
     {
         EXPECT_CALL(*m_gstWrapperMock, gstStructureNewStringStub(StrEq("HDCPOutputRestricted"), StrEq("message"),
                                                                  G_TYPE_STRING, StrEq("HDCP Output Restricted")))
@@ -223,11 +224,34 @@ protected:
                     gstMessageNewApplication(GST_OBJECT_CAST(&m_decryptorBase), &m_restrictedStructure))
             .WillOnce(Return(&m_restrictedMessage));
         EXPECT_CALL(*m_gstWrapperMock, gstElementPostMessage(GST_ELEMENT_CAST(&m_decryptorBase), &m_restrictedMessage))
-            .WillOnce(Return(TRUE));
+            .WillOnce(Return(postResult));
+    }
+
+    void expectPostOutputRestoredMessage(gboolean postResult = TRUE)
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureNewStringStub(StrEq("HDCPProtectionFailure"), StrEq("message"),
+                                                                 G_TYPE_STRING, StrEq("HDCP Output Protection Error")))
+            .WillOnce(Return(&m_restoredStructure));
+        EXPECT_CALL(*m_gstWrapperMock, gstMessageNewApplication(GST_OBJECT_CAST(&m_decryptorBase), &m_restoredStructure))
+            .WillOnce(Return(&m_restoredMessage));
+        EXPECT_CALL(*m_gstWrapperMock, gstElementPostMessage(GST_ELEMENT_CAST(&m_decryptorBase), &m_restoredMessage))
+            .WillOnce(Return(postResult));
+    }
+
+    void decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus status, GstFlowReturn expectedResult)
+    {
+        expectGetInfoFromProtectionMeta();
+        expectWidevineKeySystem();
+        expectAddGstProtectionMeta(true);
+        EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps)).WillOnce(Return(status));
+
+        EXPECT_EQ(expectedResult, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
     }
 
     GstStructure m_restrictedStructure{};
     GstMessage m_restrictedMessage{};
+    GstStructure m_restoredStructure{};
+    GstMessage m_restoredMessage{};
 };
 
 /**
@@ -333,70 +357,63 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputProtectionMessag
 }
 
 /**
- * Test a failed HDCP recovery message post is retried on the next successful decrypt, and only until it succeeds.
+ * Test a failed HDCP recovery message post is not retried: posting fails only without a bus (teardown).
  */
-TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldRetryOutputProtectionMessageAfterFailedPost)
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldNotRetryOutputProtectionMessageAfterFailedPost)
 {
     constexpr int kSuccessfulFrames{3};
-    GstStructure hdcpFailureStructure{};
-    GstMessage hdcpFailureMessage{};
 
-    expectGetInfoFromProtectionMeta();
-    expectWidevineKeySystem();
-    expectAddGstProtectionMeta(true);
-    EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED));
     expectPostOutputRestrictedMessage();
-    EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+    decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
 
-    EXPECT_CALL(*m_gstWrapperMock, gstStructureNewStringStub(StrEq("HDCPProtectionFailure"), StrEq("message"),
-                                                             G_TYPE_STRING, StrEq("HDCP Output Protection Error")))
-        .Times(2)
-        .WillRepeatedly(Return(&hdcpFailureStructure));
-    EXPECT_CALL(*m_gstWrapperMock, gstMessageNewApplication(GST_OBJECT_CAST(&m_decryptorBase), &hdcpFailureStructure))
-        .Times(2)
-        .WillRepeatedly(Return(&hdcpFailureMessage));
-    EXPECT_CALL(*m_gstWrapperMock, gstElementPostMessage(GST_ELEMENT_CAST(&m_decryptorBase), &hdcpFailureMessage))
-        .WillOnce(Return(FALSE))
-        .WillOnce(Return(TRUE));
+    expectPostOutputRestoredMessage(FALSE);
     for (int i = 0; i < kSuccessfulFrames; ++i)
     {
-        expectGetInfoFromProtectionMeta();
-        expectWidevineKeySystem();
-        expectAddGstProtectionMeta(true);
-        EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-            .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
-
-        EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+        decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OK, GST_FLOW_OK);
     }
 }
 
 /**
- * Test a failed HDCP restricted message post is retried on the next restricted frame, and only until it succeeds.
+ * Test a failed HDCP restricted message post is not retried on the following restricted frames.
  */
-TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldRetryOutputRestrictedMessageAfterFailedPost)
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldNotRetryOutputRestrictedMessageAfterFailedPost)
 {
     constexpr int kRestrictedFrames{3};
-    EXPECT_CALL(*m_gstWrapperMock, gstStructureNewStringStub(StrEq("HDCPOutputRestricted"), StrEq("message"),
-                                                             G_TYPE_STRING, StrEq("HDCP Output Restricted")))
-        .Times(2)
-        .WillRepeatedly(Return(&m_restrictedStructure));
-    EXPECT_CALL(*m_gstWrapperMock, gstMessageNewApplication(GST_OBJECT_CAST(&m_decryptorBase), &m_restrictedStructure))
-        .Times(2)
-        .WillRepeatedly(Return(&m_restrictedMessage));
-    EXPECT_CALL(*m_gstWrapperMock, gstElementPostMessage(GST_ELEMENT_CAST(&m_decryptorBase), &m_restrictedMessage))
-        .WillOnce(Return(FALSE))
-        .WillOnce(Return(TRUE));
+
+    expectPostOutputRestrictedMessage(FALSE);
     for (int i = 0; i < kRestrictedFrames; ++i)
     {
-        expectGetInfoFromProtectionMeta();
-        expectWidevineKeySystem();
-        expectAddGstProtectionMeta(true);
-        EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-            .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED));
-
-        EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+        decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
     }
+}
+
+/**
+ * Test the restricted state is kept when the restricted message post fails, so the recovery is still reported.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputProtectionMessageAfterFailedRestrictedPost)
+{
+    expectPostOutputRestrictedMessage(FALSE);
+    decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+
+    expectPostOutputRestoredMessage();
+    decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OK, GST_FLOW_OK);
+}
+
+/**
+ * Test a new restriction after recovery is reported again, once.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputRestrictedMessageAgainAfterRecovery)
+{
+    {
+        InSequence seq;
+        expectPostOutputRestrictedMessage();
+        expectPostOutputRestoredMessage();
+        expectPostOutputRestrictedMessage();
+    }
+    decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OK, GST_FLOW_OK);
+    decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
 }
 
 /**

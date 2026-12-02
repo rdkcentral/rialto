@@ -249,4 +249,11 @@ void GstreamerStub::sendWarning(GstElement *src, GError *error, const gchar *deb
     m_cv.notify_one();
 }
 
+void GstreamerStub::sendApplication(GstElement *src, GstStructure *structure)
+{
+    std::unique_lock lock(m_mutex);
+    m_message = gst_message_new_application(GST_OBJECT(src), structure);
+    m_cv.notify_one();
+}
+
 } // namespace firebolt::rialto::server::ct

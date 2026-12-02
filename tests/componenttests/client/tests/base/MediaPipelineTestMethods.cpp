@@ -1425,15 +1425,15 @@ void MediaPipelineTestMethods::sendNotifyPlaybackErrorVideo()
     waitEvent();
 }
 
-void MediaPipelineTestMethods::shouldNotifyOutputRestrictedVideo()
+void MediaPipelineTestMethods::shouldNotifyOutputProtectionVideo()
 {
-    EXPECT_CALL(*m_mediaPipelineClientMock, notifyPlaybackError(kVideoSourceId, PlaybackError::OUTPUT_RESTRICTED))
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyPlaybackError(kVideoSourceId, PlaybackError::OUTPUT_PROTECTION))
         .WillOnce(Invoke(this, &MediaPipelineTestMethods::notifyEvent));
 }
 
-void MediaPipelineTestMethods::sendNotifyOutputRestrictedVideo()
+void MediaPipelineTestMethods::sendNotifyOutputProtectionVideo()
 {
-    getServerStub()->notifyPlaybackErrorEvent(kSessionId, kVideoSourceId, PlaybackError::OUTPUT_RESTRICTED);
+    getServerStub()->notifyPlaybackErrorEvent(kSessionId, kVideoSourceId, PlaybackError::OUTPUT_PROTECTION);
     waitEvent();
 }
 

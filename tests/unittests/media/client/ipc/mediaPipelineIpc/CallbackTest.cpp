@@ -196,17 +196,17 @@ TEST_F(RialtoClientMediaPipelineIpcCallbackTest, InvalidSessionIdPlaybackError)
 }
 
 /**
- * Test that an output restricted playback error over IPC is forwarded to the client.
+ * Test that an output protection playback error over IPC is forwarded to the client.
  */
-TEST_F(RialtoClientMediaPipelineIpcCallbackTest, NotifyPlaybackErrorOutputRestricted)
+TEST_F(RialtoClientMediaPipelineIpcCallbackTest, NotifyPlaybackErrorOutputProtection)
 {
     auto event = std::make_shared<firebolt::rialto::PlaybackErrorEvent>();
     event->set_session_id(m_sessionId);
     event->set_source_id(m_sourceId);
-    event->set_error(firebolt::rialto::PlaybackErrorEvent_PlaybackError_OUTPUT_RESTRICTED);
+    event->set_error(firebolt::rialto::PlaybackErrorEvent_PlaybackError_OUTPUT_PROTECTION);
 
     EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
-    EXPECT_CALL(*m_clientMock, notifyPlaybackError(m_sourceId, PlaybackError::OUTPUT_RESTRICTED));
+    EXPECT_CALL(*m_clientMock, notifyPlaybackError(m_sourceId, PlaybackError::OUTPUT_PROTECTION));
 
     m_playbackErrorCb(event);
 }

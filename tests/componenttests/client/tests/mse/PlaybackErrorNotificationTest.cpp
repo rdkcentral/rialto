@@ -96,7 +96,7 @@ TEST_F(PlaybackErrorNotificationTest, notifications)
 /*
  * Component Test: Output restriction notifications
  * Test Objective:
- *  Test that output protection (HDCP) loss is reported as PlaybackError::OUTPUT_RESTRICTED and that its recovery is
+ *  Test that output protection (HDCP) loss is reported as PlaybackError::OUTPUT_PROTECTION and that its recovery is
  *  reported as notifyVideoData(true) / notifyAudioData(true), not as a playback error.
  *
  * Test Setup:
@@ -108,8 +108,8 @@ TEST_F(PlaybackErrorNotificationTest, notifications)
  *  Initalise a audio video media session playing.
  *
  * Test Steps:
- *  Step 1: Notify output restricted video
- *   Server notifies the client OUTPUT_RESTRICTED for video.
+ *  Step 1: Notify output protection video
+ *   Server notifies the client OUTPUT_PROTECTION for video.
  *   Expect that the notification is propagated to the client.
  *
  *  Step 2: Notify video data
@@ -130,9 +130,9 @@ TEST_F(PlaybackErrorNotificationTest, notifications)
  */
 TEST_F(PlaybackErrorNotificationTest, outputRestrictionNotifications)
 {
-    // Step 1: Notify output restricted video
-    MediaPipelineTestMethods::shouldNotifyOutputRestrictedVideo();
-    MediaPipelineTestMethods::sendNotifyOutputRestrictedVideo();
+    // Step 1: Notify output protection video
+    MediaPipelineTestMethods::shouldNotifyOutputProtectionVideo();
+    MediaPipelineTestMethods::sendNotifyOutputProtectionVideo();
 
     // Step 2: Notify video data
     MediaPipelineTestMethods::shouldNotifyVideoData();

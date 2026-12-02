@@ -179,7 +179,7 @@ protected:
     void shouldNotifyFirstFrameReceivedVideo();
     void shouldNotifyPlaybackErrorAudio();
     void shouldNotifyPlaybackErrorVideo();
-    void shouldNotifyOutputRestrictedVideo();
+    void shouldNotifyOutputProtectionVideo();
     void shouldNotifyVideoData();
     void shouldNotifyAudioData();
     void shouldNotifySourceFlushed();
@@ -314,7 +314,7 @@ protected:
     void sendNotifyFirstFrameReceivedVideo();
     void sendNotifyPlaybackErrorAudio();
     void sendNotifyPlaybackErrorVideo();
-    void sendNotifyOutputRestrictedVideo();
+    void sendNotifyOutputProtectionVideo();
     void sendNotifyVideoData();
     void sendNotifyAudioData();
     void sendNotifySourceFlushed();

@@ -921,7 +921,7 @@ TEST_F(HandleBusMessageTest, shouldHandleWarningMessageForUnknownSrcTypeDecrypti
 }
 
 /**
- * Test HandleBusMessage notifies output protection errors for HDCP application messages from video decryptors.
+ * Test HandleBusMessage notifies output restriction cleared for HDCP recovery messages from video decryptors.
  */
 TEST_F(HandleBusMessageTest, shouldHandleApplicationMessageForVideoOutputProtection)
 {
@@ -952,7 +952,7 @@ TEST_F(HandleBusMessageTest, shouldHandleApplicationMessageForVideoOutputProtect
 }
 
 /**
- * Test HandleBusMessage notifies output protection errors for HDCP application messages from audio decryptors.
+ * Test HandleBusMessage notifies output restriction cleared for HDCP recovery messages from audio decryptors.
  */
 TEST_F(HandleBusMessageTest, shouldHandleApplicationMessageForAudioOutputProtection)
 {
@@ -983,7 +983,7 @@ TEST_F(HandleBusMessageTest, shouldHandleApplicationMessageForAudioOutputProtect
 }
 
 /**
- * Test HandleBusMessage always notifies OUTPUT_RESTRICTED for HDCP restricted messages.
+ * Test HandleBusMessage notifies OUTPUT_PROTECTION for video HDCP restricted messages.
  */
 TEST_F(HandleBusMessageTest, shouldNotifyOutputRestricted)
 {
@@ -998,7 +998,7 @@ TEST_F(HandleBusMessageTest, shouldNotifyOutputRestricted)
     EXPECT_CALL(*m_gstWrapper, gstStructureHasName(restrictedStructure, StrEq("HDCPOutputRestricted")))
         .WillOnce(Return(true));
     EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(firebolt::rialto::MediaSourceType::VIDEO,
-                                                       firebolt::rialto::PlaybackError::OUTPUT_RESTRICTED));
+                                                       firebolt::rialto::PlaybackError::OUTPUT_PROTECTION));
     EXPECT_CALL(*m_gstWrapper, gstMessageUnref(message));
 
     firebolt::rialto::server::tasks::generic::HandleBusMessage task{m_context,          m_gstPlayer,
@@ -1012,7 +1012,7 @@ TEST_F(HandleBusMessageTest, shouldNotifyOutputRestricted)
 }
 
 /**
- * Test HandleBusMessage notifies OUTPUT_RESTRICTED for audio HDCP restricted messages.
+ * Test HandleBusMessage notifies OUTPUT_PROTECTION for audio HDCP restricted messages.
  */
 TEST_F(HandleBusMessageTest, shouldNotifyAudioOutputRestricted)
 {
@@ -1027,7 +1027,7 @@ TEST_F(HandleBusMessageTest, shouldNotifyAudioOutputRestricted)
     EXPECT_CALL(*m_gstWrapper, gstStructureHasName(restrictedStructure, StrEq("HDCPOutputRestricted")))
         .WillOnce(Return(true));
     EXPECT_CALL(m_gstPlayerClient, notifyPlaybackError(firebolt::rialto::MediaSourceType::AUDIO,
-                                                       firebolt::rialto::PlaybackError::OUTPUT_RESTRICTED));
+                                                       firebolt::rialto::PlaybackError::OUTPUT_PROTECTION));
     EXPECT_CALL(*m_gstWrapper, gstMessageUnref(message));
 
     firebolt::rialto::server::tasks::generic::HandleBusMessage task{m_context,          m_gstPlayer,
