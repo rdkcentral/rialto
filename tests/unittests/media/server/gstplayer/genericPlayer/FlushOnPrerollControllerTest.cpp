@@ -92,3 +92,37 @@ TEST_F(FlushOnPrerollControllerTest, shouldWaitForAudioFlushFinish)
     waitThread.join();
     // No deadlock here
 }
+
+TEST_F(FlushOnPrerollControllerTest, shouldWaitForPlayingStateAudioFlushFinish)
+{
+    m_sut.setTargetState(GST_STATE_PLAYING);
+    m_sut.setFlushing(MediaSourceType::AUDIO);
+    m_sut.stateReached(GST_STATE_PAUSED);
+    std::thread waitThread([this]() { m_sut.waitIfRequired(MediaSourceType::AUDIO); });
+    m_sut.setTargetState(GST_STATE_PLAYING);
+    m_sut.stateReached(GST_STATE_PLAYING);
+    waitThread.join();
+    // No deadlock here
+}
+
+TEST_F(FlushOnPrerollControllerTest, shouldNotDeadlockWhenStateChangeToPausedIsExecutedDuringTransitionToPlaying)
+{
+    m_sut.setTargetState(GST_STATE_PLAYING);
+    m_sut.setFlushing(MediaSourceType::AUDIO);
+    m_sut.stateReached(GST_STATE_PAUSED);
+    std::thread waitThread([this]() { m_sut.waitIfRequired(MediaSourceType::AUDIO); });
+    m_sut.setTargetState(GST_STATE_PAUSED);
+    waitThread.join();
+    // No deadlock here
+}
+
+TEST_F(FlushOnPrerollControllerTest, shouldNotDeadlockWhenStateChangeToNullIsExecutedDuringTransitionToPlaying)
+{
+    m_sut.setTargetState(GST_STATE_PLAYING);
+    m_sut.setFlushing(MediaSourceType::AUDIO);
+    m_sut.stateReached(GST_STATE_PAUSED);
+    std::thread waitThread([this]() { m_sut.waitIfRequired(MediaSourceType::AUDIO); });
+    m_sut.setTargetState(GST_STATE_NULL);
+    waitThread.join();
+    // No deadlock here
+}
