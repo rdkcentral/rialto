@@ -480,6 +480,33 @@ void MediaKeySession::onKeyUpdated(const uint8_t keyId[], const uint8_t keyIdLen
     {
         std::shared_ptr<IMediaKeysClient> client = m_mediaKeysClient.lock();
         KeyStatus status = m_ocdmSession->getStatus(&keyIdVec[0], keyIdVec.size());
+        std::string keyIdStr(keyIdVec.begin(), keyIdVec.end());
+        std::string statusStr;
+        switch (status)
+        {
+            case KeyStatus::USABLE:
+                statusStr = "USABLE";
+                break;
+            case KeyStatus::EXPIRED:
+                statusStr = "EXPIRED";
+                break;
+            case KeyStatus::OUTPUT_RESTRICTED:
+                statusStr = "OUTPUT_RESTRICTED";
+                break;
+            case KeyStatus::PENDING:
+                statusStr = "PENDING";
+                break;
+            case KeyStatus::INTERNAL_ERROR:
+                statusStr = "INTERNAL_ERROR";
+                break;
+            case KeyStatus::RELEASED:
+                statusStr = "RELEASED";
+                break;
+            default:
+                statusStr = "UNKNOWN";
+                break;
+        }
+        RIALTO_SERVER_LOG_MIL("Key status updated to %s for keyId %s", statusStr.c_str(), keyIdStr.c_str());
         if (client)
         {
             m_updatedKeyStatuses.push_back(std::make_pair(keyIdVec, status));

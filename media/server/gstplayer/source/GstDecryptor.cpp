@@ -351,22 +351,30 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
                             return result;
                         };
                         std::unique_lock<std::mutex> lock(m_keyStateMutex);
+                        bool wasWaiting{false};
                         if (status != firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED)
                         {
                             m_keyStateCv.wait(lock,
                                               [&] {
-                                                  return m_stopping || shouldStopWaiting(m_keyStates[m_currentKey].first);
+                                                  bool result{m_stopping || shouldStopWaiting(m_keyStates[m_currentKey].first)};
+                                                  wasWaiting = wasWaiting || result;
+                                                  return result;
                                               });
                         }
                         else
                         {
                             m_keyStateCv.wait_for(lock, m_decryptionService->getDecryptionWaitTime(),
                                                   [&] {
-                                                      return m_stopping ||
-                                                             shouldStopWaiting(m_keyStates[m_currentKey].first);
+                                                      bool result{m_stopping || shouldStopWaiting(m_keyStates[m_currentKey].first)};
+                                                      wasWaiting = wasWaiting || result;
+                                                      return result;
                                                   });
                         }
                         shouldContinueDecrypt = !m_stopping;
+                        if (wasWaiting)
+                        {
+                            RIALTO_SERVER_LOG_MIL("Finished waiting for the usable key");
+                        }
                     }
                     status = m_decryptionService->decrypt(protectionData->keySessionId, buffer, caps);
                     if (firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED == status)
