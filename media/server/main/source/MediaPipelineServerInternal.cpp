@@ -60,21 +60,6 @@ std::int32_t generateSourceId()
 }
 
 using firebolt::rialto::MetricType;
-
-// Set to false to make metric subscription empty by default; clients then opt in via setMetricSubscription().
-constexpr bool kSubscribeAllMetricsByDefault = true;
-
-std::set<MetricType> defaultMetricSubscription()
-{
-    std::set<MetricType> types;
-    if (kSubscribeAllMetricsByDefault)
-    {
-        types = {MetricType::VIDEO_FRAME_DROP,   MetricType::AUDIO_FRAME_DROP,   MetricType::VIDEO_DECODE_ERROR,
-                 MetricType::AUDIO_DECODE_ERROR, MetricType::VIDEO_FRAME_REPEAT, MetricType::AUDIO_GAP,
-                 MetricType::BUFFER_UNDERFLOW};
-    }
-    return types;
-}
 } // namespace
 
 namespace firebolt::rialto
@@ -161,7 +146,6 @@ MediaPipelineServerInternal::MediaPipelineServerInternal(
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
-    m_metricSubscription = defaultMetricSubscription();
     m_mainThread = mainThreadFactory->getMainThread();
     if (!m_mainThread)
     {
@@ -574,16 +558,12 @@ bool MediaPipelineServerInternal::getFrameCounters(int32_t sessionId, int32_t so
                                                    uint64_t &droppedFrames, uint64_t &corruptedFrames,
                                                    uint64_t &timestamp)
 {
-    RIALTO_SERVER_LOG_DEBUG("Querying playback metrics sessionId: %d, sourceId: %d", sessionId, sourceId);
-
     bool result;
     auto task = [&]() {
         result = getFrameCountersInternal(sessionId, sourceId, renderedFrames, droppedFrames, corruptedFrames, timestamp);
     };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
-    RIALTO_SERVER_LOG_DEBUG("Playback metrics query %s for sessionId: %d, sourceId: %d",
-                            result ? "succeeded" : "failed", sessionId, sourceId);
     return result;
 }
 
@@ -591,7 +571,6 @@ bool MediaPipelineServerInternal::getFrameCountersInternal(int32_t sessionId, in
                                                            uint64_t &renderedFrames, uint64_t &droppedFrames,
                                                            uint64_t &corruptedFrames, uint64_t &timestamp)
 {
-    RIALTO_SERVER_LOG_DEBUG("Reading cached playback metrics sessionId: %d, sourceId: %d", sessionId, sourceId);
     if (!m_gstPlayer)
     {
         RIALTO_SERVER_LOG_ERROR("Failed to get frame counters - Gstreamer player has not been loaded");
@@ -632,12 +611,6 @@ bool MediaPipelineServerInternal::getFrameCountersInternal(int32_t sessionId, in
     droppedFrames = counters.counters.droppedFrames;
     corruptedFrames = counters.counters.corruptedFrames;
     timestamp = counters.timestamp;
-    RIALTO_SERVER_LOG_DEBUG("Returning playback metrics sessionId: %d, sourceId: %d, rendered: %llu, dropped: %llu, "
-                            "corrupted: %llu, timestamp: %llu",
-                            sessionId, sourceId, static_cast<unsigned long long>(renderedFrames), // NOLINT(runtime/int)
-                            static_cast<unsigned long long>(droppedFrames),                       // NOLINT(runtime/int)
-                            static_cast<unsigned long long>(corruptedFrames),                     // NOLINT(runtime/int)
-                            static_cast<unsigned long long>(timestamp));                          // NOLINT(runtime/int)
     return true;
 }
 
@@ -1790,36 +1763,22 @@ void MediaPipelineServerInternal::notifyMetric(const MetricEvent &metric)
         std::lock_guard<std::mutex> lock{m_metricSubscriptionMutex};
         if (m_metricSubscription.find(metric.type) == m_metricSubscription.end())
         {
-            RIALTO_SERVER_LOG_DEBUG("Dropping unsubscribed metric type %u", static_cast<uint32_t>(metric.type));
             return;
         }
     }
 
-    RIALTO_SERVER_LOG_DEBUG("Queueing playback metric event sourceId: %d, ptsNs: %llu, metric: %u, observationKind: "
-                            "%u, count: %llu, durationNs: %llu, observedAtMonotonicNs: %llu, observedAtUnixNs: %lld",
-                            metric.sourceId,
-                            static_cast<unsigned long long>(metric.presentationTimeStampNs.value_or(0)), // NOLINT(runtime/int)
-                            static_cast<uint32_t>(metric.type), static_cast<uint32_t>(metric.phase),
-                            static_cast<unsigned long long>(metric.count.value_or(0)),      // NOLINT(runtime/int)
-                            static_cast<unsigned long long>(metric.durationNs.value_or(0)), // NOLINT(runtime/int)
-                            static_cast<unsigned long long>(metric.observedAtMonotonicNs),  // NOLINT(runtime/int)
-                            static_cast<long long>(metric.observedAtUnixNs));               // NOLINT(runtime/int)
     auto task = [&, metric]()
     {
         {
             std::lock_guard<std::mutex> lock{m_metricSubscriptionMutex};
             if (m_metricSubscription.find(metric.type) == m_metricSubscription.end())
             {
-                RIALTO_SERVER_LOG_DEBUG("Dropping queued metric type %u - unsubscribed before delivery",
-                                        static_cast<uint32_t>(metric.type));
                 return;
             }
         }
 
         if (m_mediaPipelineClient)
         {
-            RIALTO_SERVER_LOG_DEBUG("Forwarding queued playback metric event for sourceId: %d, observationKind: %u",
-                                    metric.sourceId, static_cast<uint32_t>(metric.phase));
             m_mediaPipelineClient->notifyMetric(metric);
         }
         else

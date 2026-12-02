@@ -38,15 +38,9 @@ private:
     mutable std::mutex m_mapMutex;
 
 public:
-    ElementToSourceMapperImpl() : m_elementMap(), m_mapMutex()
-    {
-        RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "ElementToSourceMapperImpl created");
-    }
+    ElementToSourceMapperImpl() : m_elementMap(), m_mapMutex() {}
 
-    virtual ~ElementToSourceMapperImpl()
-    {
-        RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "ElementToSourceMapperImpl destroyed");
-    }
+    virtual ~ElementToSourceMapperImpl() = default;
 
     void RegisterElement(GstElement *element, uint32_t session_id, uint32_t source_id) override
     {
@@ -60,8 +54,6 @@ public:
         std::lock_guard<std::mutex> lock(m_mapMutex);
         uintptr_t elementKey = reinterpret_cast<uintptr_t>(element);
         m_elementMap[elementKey] = std::make_pair(session_id, source_id);
-        RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "ElementToSourceMapperImpl::RegisterElement: registered element %p with session_id %u, source_id %u",
-                         element, session_id, source_id);
     }
 
     bool MapElement(GstElement *element, uint32_t &out_session_id, uint32_t &out_source_id) override
@@ -78,16 +70,11 @@ public:
 
         if (it == m_elementMap.end())
         {
-            RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
-                             "ElementToSourceMapperImpl::MapElement: element %p not found in map", element);
             return false;
         }
 
         out_session_id = it->second.first;
         out_source_id = it->second.second;
-        RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
-                         "ElementToSourceMapperImpl::MapElement: mapped element %p to session_id %u, source_id %u",
-                         element, out_session_id, out_source_id);
         return true;
     }
 
@@ -99,18 +86,13 @@ public:
         }
 
         std::lock_guard<std::mutex> lock(m_mapMutex);
-        if (m_elementMap.erase(reinterpret_cast<uintptr_t>(element)) > 0)
-        {
-            RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
-                             "ElementToSourceMapperImpl::UnregisterElement: removed element %p", element);
-        }
+        m_elementMap.erase(reinterpret_cast<uintptr_t>(element));
     }
 
     void UnregisterAllElements() override
     {
         std::lock_guard<std::mutex> lock(m_mapMutex);
         m_elementMap.clear();
-        RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "ElementToSourceMapperImpl::UnregisterAllElements: map cleared");
     }
 };
 
@@ -168,24 +150,19 @@ void RialtoMetrics::setSessionId(int32_t sessionId)
 
 std::optional<MetricEvent> RialtoMetrics::onMetricMessage(GstMessage *message)
 {
-    RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "RialtoMetrics::onMetricMessage received message: %p", message);
     if (!message)
     {
-        RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "RialtoMetrics::onMetricMessage ignored null message");
         return std::nullopt;
     }
 
     const GstStructure *structure = m_gstWrapper->gstMessageGetStructure(message);
     if (!structure)
     {
-        RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "RialtoMetrics::onMetricMessage ignored message without structure");
         return std::nullopt;
     }
 
     if (!m_gstWrapper->gstStructureHasName(structure, "media-pipeline-metric"))
     {
-        RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
-                         "RialtoMetrics::onMetricMessage ignored non-media-pipeline-metric message");
         return std::nullopt;
     }
 
@@ -252,10 +229,6 @@ void RialtoMetrics::updateFrameCounters(int32_t sessionId, int32_t sourceId, con
 void RialtoMetrics::updateSinkStats(int32_t sessionId, int32_t sourceId, std::uint64_t renderedFrames,
                                     std::uint64_t droppedFrames)
 {
-    RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
-                     "RialtoMetrics::updateSinkStats sessionId: %d, sourceId: %d, rendered: %llu, dropped: %llu",
-                     sessionId, sourceId, static_cast<unsigned long long>(renderedFrames), // NOLINT(runtime/int)
-                     static_cast<unsigned long long>(droppedFrames));                      // NOLINT(runtime/int)
     std::lock_guard<std::mutex> lock{m_counterMutex};
     auto &counters = m_counterCache[{sessionId, sourceId}];
     counters.counters.renderedFrames = std::max(counters.counters.renderedFrames, renderedFrames);
@@ -266,8 +239,6 @@ void RialtoMetrics::updateSinkStats(int32_t sessionId, int32_t sourceId, std::ui
 bool RialtoMetrics::getFrameCounters(int32_t sessionId, int32_t sourceId, const MediaSourceType &mediaSourceType,
                                      CounterSnapshot &snapshot)
 {
-    RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "RialtoMetrics::getFrameCounters sessionId: %d, sourceId: %d", sessionId,
-                     sourceId);
     refreshFrameCounters(sessionId, sourceId, mediaSourceType);
 
     bool found = false;
@@ -280,18 +251,7 @@ bool RialtoMetrics::getFrameCounters(int32_t sessionId, int32_t sourceId, const 
             found = true;
         }
     }
-    if (!found)
-    {
-        RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "RialtoMetrics::getFrameCounters no snapshot found");
-        return false;
-    }
-
-    RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "RialtoMetrics::getFrameCounters found rendered: %llu, dropped: %llu, corrupted: %llu, timestamp: %llu",
-                     static_cast<unsigned long long>(snapshot.counters.renderedFrames),  // NOLINT(runtime/int)
-                     static_cast<unsigned long long>(snapshot.counters.droppedFrames),   // NOLINT(runtime/int)
-                     static_cast<unsigned long long>(snapshot.counters.corruptedFrames), // NOLINT(runtime/int)
-                     static_cast<unsigned long long>(snapshot.timestamp));               // NOLINT(runtime/int)
-    return true;
+    return found;
 }
 
 bool RialtoMetrics::refreshFrameCounters(int32_t sessionId, int32_t sourceId, const MediaSourceType &mediaSourceType)
@@ -351,8 +311,6 @@ GstFlowReturn validateMediaPipelineMetric(const wrappers::IGstWrapper &gstWrappe
         return GST_FLOW_ERROR;
     }
 
-    RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "ValidateMediaPipelineMetric: structure name validation passed");
-
     // Validate 'metric' field - required, must be G_TYPE_UINT, value in range 1-7
     if (!gstWrapper.gstStructureHasField(msg, "metric"))
     {
@@ -381,9 +339,6 @@ GstFlowReturn validateMediaPipelineMetric(const wrappers::IGstWrapper &gstWrappe
     }
 
     out.type = static_cast<MetricType>(metricVal);
-    RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
-                     "ValidateMediaPipelineMetric: southbound metric %u translated to MetricType=%u", metricVal,
-                     static_cast<unsigned int>(out.type));
 
     // Validate 'observation-kind' field - required, must be G_TYPE_UINT, value in {1, 2, 3}
     if (!gstWrapper.gstStructureHasField(msg, "observation-kind"))
@@ -413,9 +368,6 @@ GstFlowReturn validateMediaPipelineMetric(const wrappers::IGstWrapper &gstWrappe
     }
 
     out.phase = convertObservationKind(observationKindVal);
-    RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
-                     "ValidateMediaPipelineMetric: southbound observation-kind %u translated to MetricPhase=%u",
-                     observationKindVal, static_cast<unsigned int>(out.phase));
 
     // Validate 'pts-ns' field - optional, when present must be G_TYPE_INT64
     if (gstWrapper.gstStructureHasField(msg, "pts-ns"))
@@ -430,9 +382,6 @@ GstFlowReturn validateMediaPipelineMetric(const wrappers::IGstWrapper &gstWrappe
 
         gint64 ptsNsVal = glibWrapper.gValueGetInt64(ptsNsValue);
         out.presentationTimeStampNs = ptsNsVal;
-        RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
-                         "ValidateMediaPipelineMetric: pts-ns field validation passed with value %" G_GINT64_FORMAT,
-                         ptsNsVal);
     }
 
     // Validate 'duration-ns' field - optional, when present must be G_TYPE_UINT64 and non-negative
@@ -448,9 +397,6 @@ GstFlowReturn validateMediaPipelineMetric(const wrappers::IGstWrapper &gstWrappe
 
         guint64 durationNsVal = glibWrapper.gValueGetUint64(durationNsValue);
         out.durationNs = durationNsVal;
-        RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
-                         "ValidateMediaPipelineMetric: duration-ns field validation passed with value %llu",
-                         static_cast<unsigned long long>(durationNsVal)); // NOLINT(runtime/int)
     }
 
     // Validate 'count' field - optional, when present must be G_TYPE_UINT64
@@ -472,9 +418,6 @@ GstFlowReturn validateMediaPipelineMetric(const wrappers::IGstWrapper &gstWrappe
             return GST_FLOW_ERROR;
         }
         out.count = countVal;
-        RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
-                         "ValidateMediaPipelineMetric: count field validation passed with value %llu",
-                         static_cast<unsigned long long>(countVal)); // NOLINT(runtime/int)
     }
 
     // Semantic field-combination validation
@@ -524,26 +467,17 @@ GstFlowReturn validateMediaPipelineMetric(const wrappers::IGstWrapper &gstWrappe
 
             if (mapper->MapElement(sourceElement, enrichedSessionId, enrichedSourceId))
             {
-                const int32_t sessionIdForLog = static_cast<int32_t>(enrichedSessionId);
                 out.sourceId = static_cast<int32_t>(enrichedSourceId);
                 if (outSessionId)
                 {
-                    *outSessionId = sessionIdForLog;
+                    *outSessionId = static_cast<int32_t>(enrichedSessionId);
                 }
-                RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
-                                 "ValidateMediaPipelineMetric: enriched message with session_id %d, source_id %d",
-                                 sessionIdForLog, out.sourceId);
             }
             else
             {
                 RIALTO_LOG_WARN(RIALTO_COMPONENT_SERVER, "ValidateMediaPipelineMetric: failed to map element %p to session/source IDs, continuing with defaults",
                                 sourceElement);
             }
-        }
-        else
-        {
-            RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER,
-                             "ValidateMediaPipelineMetric: no source element available in GstMessage");
         }
     }
 

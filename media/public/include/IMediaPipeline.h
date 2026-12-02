@@ -1260,7 +1260,7 @@ public:
      * @brief Sets the metric types the client is notified about.
      *
      * Replace-all semantics: the given set becomes the full subscription. An empty vector means no metric
-     * notifications are delivered. All metric types are subscribed by default.
+     * notifications are delivered. No metric types are subscribed by default.
      *
      * @param[in] types : The metric types to subscribe to
      *
