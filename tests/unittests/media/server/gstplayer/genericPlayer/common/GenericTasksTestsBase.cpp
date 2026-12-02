@@ -1564,6 +1564,44 @@ void GenericTasksTestsBase::shouldSetAudioFadeInSocWithCubicOutEaseType()
                 doAudioEasingonSoc(kVolume, kVolumeDuration, convertedEaseType));
 }
 
+void GenericTasksTestsBase::shouldSetGstVolumeWhenAudioSinkHasNoAudioFadeSupport()
+{
+    EXPECT_CALL(testContext->m_gstPlayer, getSink(firebolt::rialto::MediaSourceType::AUDIO))
+        .WillOnce(Return(testContext->m_element));
+    EXPECT_CALL(*testContext->m_glibWrapper,
+                gObjectClassFindProperty(G_OBJECT_GET_CLASS(testContext->m_element), StrEq("audio-fade")))
+        .WillOnce(Return(nullptr));
+    EXPECT_CALL(*testContext->m_rdkGstreamerUtilsWrapper, isSocAudioFadeSupported()).WillOnce(Return(false));
+    EXPECT_CALL(*testContext->m_glibWrapper, gTypeName(_)).WillOnce(Return("GstFakeAudioSink"));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstStreamVolumeSetVolume(_, GST_STREAM_VOLUME_FORMAT_LINEAR, kVolume));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstObjectUnref(GST_OBJECT(testContext->m_element)));
+}
+
+void GenericTasksTestsBase::shouldNotSetVolumeWhenAudioSinkIsAutoAudioSinkWithoutChild()
+{
+    EXPECT_CALL(testContext->m_gstPlayer, getSink(firebolt::rialto::MediaSourceType::AUDIO))
+        .WillOnce(Return(testContext->m_element));
+    EXPECT_CALL(*testContext->m_glibWrapper,
+                gObjectClassFindProperty(G_OBJECT_GET_CLASS(testContext->m_element), StrEq("audio-fade")))
+        .WillOnce(Return(nullptr));
+    EXPECT_CALL(*testContext->m_rdkGstreamerUtilsWrapper, isSocAudioFadeSupported()).WillOnce(Return(false));
+    EXPECT_CALL(*testContext->m_glibWrapper, gTypeName(_)).WillOnce(Return("GstAutoAudioSink"));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstStreamVolumeSetVolume(_, _, _)).Times(0);
+    EXPECT_CALL(*testContext->m_gstWrapper, gstObjectUnref(GST_OBJECT(testContext->m_element)));
+}
+
+void GenericTasksTestsBase::shouldNotSetVolumeWhenNoAudioSinkAndNoSocAudioFade()
+{
+    EXPECT_CALL(testContext->m_gstPlayer, getSink(firebolt::rialto::MediaSourceType::AUDIO)).WillOnce(Return(nullptr));
+    EXPECT_CALL(*testContext->m_rdkGstreamerUtilsWrapper, isSocAudioFadeSupported()).WillOnce(Return(false));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstStreamVolumeSetVolume(_, _, _)).Times(0);
+}
+
+void GenericTasksTestsBase::checkAudioFadeNotEnabled()
+{
+    EXPECT_FALSE(testContext->m_context.audioFadeEnabled);
+}
+
 void GenericTasksTestsBase::shouldSetGstVolume()
 {
     EXPECT_CALL(testContext->m_gstPlayer, getSink(firebolt::rialto::MediaSourceType::AUDIO)).WillOnce(Return(nullptr));

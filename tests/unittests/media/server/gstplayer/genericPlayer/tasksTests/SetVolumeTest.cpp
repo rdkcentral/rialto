@@ -70,3 +70,24 @@ TEST_F(SetVolumeTest, shouldSetVolumeWithAudioFadeInSocWithCubicOutType)
     shouldSetAudioFadeInSocWithCubicOutEaseType();
     triggerSetVolumeEaseTypeCubicOut();
 }
+
+TEST_F(SetVolumeTest, shouldSetGstVolumeForFadeWhenAudioSinkAndSocHaveNoAudioFadeSupport)
+{
+    shouldSetGstVolumeWhenAudioSinkHasNoAudioFadeSupport();
+    triggerSetVolumeEaseTypeLinear();
+    checkAudioFadeNotEnabled();
+}
+
+TEST_F(SetVolumeTest, shouldNotSetGstVolumeForFadeWhenAutoAudioSinkHasNoChild)
+{
+    shouldNotSetVolumeWhenAudioSinkIsAutoAudioSinkWithoutChild();
+    triggerSetVolumeEaseTypeLinear();
+    checkAudioFadeNotEnabled();
+}
+
+TEST_F(SetVolumeTest, shouldNotSetGstVolumeForFadeWhenNoAudioSinkAndNoSocAudioFade)
+{
+    shouldNotSetVolumeWhenNoAudioSinkAndNoSocAudioFade();
+    triggerSetVolumeEaseTypeLinear();
+    checkAudioFadeNotEnabled();
+}

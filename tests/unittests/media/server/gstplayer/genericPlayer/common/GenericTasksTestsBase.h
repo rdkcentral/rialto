@@ -168,6 +168,10 @@ protected:
     void shouldSetAudioFadeInSocWithLinearEaseType();
     void shouldSetAudioFadeInSocWithCubicInEaseType();
     void shouldSetAudioFadeInSocWithCubicOutEaseType();
+    void shouldSetGstVolumeWhenAudioSinkHasNoAudioFadeSupport();
+    void shouldNotSetVolumeWhenAudioSinkIsAutoAudioSinkWithoutChild();
+    void shouldNotSetVolumeWhenNoAudioSinkAndNoSocAudioFade();
+    void checkAudioFadeNotEnabled();
 
     // AttachSamples test methods
     void shouldAttachAllAudioSamples();

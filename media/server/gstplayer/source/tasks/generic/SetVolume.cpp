@@ -23,6 +23,18 @@
 #include <cmath>
 #include <gst/gst.h>
 #include <stdexcept>
+#include <string>
+
+namespace
+{
+bool isAutoAudioSinkWithoutChild(const std::shared_ptr<firebolt::rialto::wrappers::IGlibWrapper> &glibWrapper,
+                                 GstElement *audioSink)
+{
+    // getSink() returns the child of an autoaudiosink once it exists, so an autoaudiosink here has no child yet.
+    const gchar *kTypeName{glibWrapper->gTypeName(G_OBJECT_TYPE(audioSink))};
+    return kTypeName && std::string{kTypeName} == "GstAutoAudioSink";
+}
+} // namespace
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -112,6 +124,12 @@ void SetVolume::execute() const
         m_rdkGstreamerUtilsWrapper->doAudioEasingonSoc(m_targetVolume, m_volumeDuration, rguEaseType);
         m_context.audioFadeVolume = m_targetVolume;
         m_context.audioFadeEnabled = true;
+    }
+    else if (audioSink && !isAutoAudioSinkWithoutChild(m_glibWrapper, audioSink))
+    {
+        RIALTO_SERVER_LOG_WARN("No audio-fade support in audio sink or SOC, setting volume directly");
+        m_gstWrapper->gstStreamVolumeSetVolume(GST_STREAM_VOLUME(m_context.pipeline), GST_STREAM_VOLUME_FORMAT_LINEAR,
+                                               m_targetVolume);
     }
     else
     {
