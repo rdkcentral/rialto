@@ -1006,7 +1006,7 @@ message FirstFrameReceivedEvent {
  * @brief Event sent by the server when audio or video data becomes available or unavailable.
  *
  * Currently sent with data_available = true when output protection (e.g. HDCP) is restored after a restriction
- * reported by PlaybackErrorEvent OUTPUT_RESTRICTED.
+ * reported by PlaybackErrorEvent OUTPUT_PROTECTION.
  *
  * @param session_id        The id of the A/V session the event is for.
  * @param media_type        The media type of the data.
@@ -1035,8 +1035,7 @@ message PlaybackErrorEvent {
     enum PlaybackError {
         UNKNOWN = 0;            ///< An unknown or undefined network state.
         DECRYPTION = 1;         ///< Player failed to decrypt a buffer and the frame has been dropped.
-        OUTPUT_PROTECTION = 2;  ///< HDCP output protection failure - triggers retune. Deprecated, no longer sent.
-        OUTPUT_RESTRICTED = 3;  ///< Output protection (HDCP) lost; protected frames are dropped until it is restored.
+        OUTPUT_PROTECTION = 2;  ///< Output protection (HDCP) lost; sent once, protected frames are dropped until it is restored.
     }
 
     optional int32 session_id = 1 [default = -1];

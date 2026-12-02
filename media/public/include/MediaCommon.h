@@ -454,9 +454,8 @@ struct CodecData
 enum class PlaybackError
 {
     UNKNOWN,
-    DECRYPTION,        /* Player failed to decrypt a buffer and the frame has been dropped */
-    OUTPUT_PROTECTION, /* Deprecated, no longer sent. Restore is reported by notifyVideoData/notifyAudioData */
-    OUTPUT_RESTRICTED  /* Output protection (e.g. HDCP) lost; protected frames are dropped until it is restored */
+    DECRYPTION,       /* Player failed to decrypt a buffer and the frame has been dropped */
+    OUTPUT_PROTECTION /* HDCP output protection failure */
 };
 
 /**

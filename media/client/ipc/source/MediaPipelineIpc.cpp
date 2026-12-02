@@ -1637,9 +1637,6 @@ void MediaPipelineIpc::onPlaybackError(const std::shared_ptr<firebolt::rialto::P
         case firebolt::rialto::PlaybackErrorEvent_PlaybackError_OUTPUT_PROTECTION:
             playbackError = PlaybackError::OUTPUT_PROTECTION;
             break;
-        case firebolt::rialto::PlaybackErrorEvent_PlaybackError_OUTPUT_RESTRICTED:
-            playbackError = PlaybackError::OUTPUT_RESTRICTED;
-            break;
         default:
             RIALTO_CLIENT_LOG_WARN("Received unknown playback error");
             break;

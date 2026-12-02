@@ -332,7 +332,7 @@ void HandleBusMessage::handleOutputProtectionMessage(bool restricted) const
     {
         RIALTO_SERVER_LOG_MIL("Output restricted on %s, protected frames are dropped",
                               common::convertMediaSourceType(sourceType.value()));
-        m_gstPlayerClient->notifyPlaybackError(sourceType.value(), PlaybackError::OUTPUT_RESTRICTED);
+        m_gstPlayerClient->notifyPlaybackError(sourceType.value(), PlaybackError::OUTPUT_PROTECTION);
     }
     else
     {
