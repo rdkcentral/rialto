@@ -84,6 +84,18 @@ public:
         EXPECT_EQ(receivedQos->qos_info().dropped(), kQosInfo.dropped);
     }
 
+    void subscribeToAllMetrics()
+    {
+        firebolt::rialto::SetMediaMetricsRequest request;
+        request.set_session_id(m_sessionId);
+        for (int type = firebolt::rialto::MediaPipelineMetricEvent::VIDEO_FRAME_DROP;
+             type <= firebolt::rialto::MediaPipelineMetricEvent::BUFFER_UNDERFLOW; ++type)
+        {
+            request.add_types(static_cast<firebolt::rialto::MediaPipelineMetricEvent::MetricType>(type));
+        }
+        ConfigureAction<SetMetricSubscription>(m_clientStub).send(request).expectSuccess();
+    }
+
     void sendVideoDecodeErrorMetric()
     {
         m_gstreamerStub.sendMetric(&m_src, kVideoDecodeErrorMetric, kMetricPhaseOccurrence, kMetricPtsNs);
@@ -401,6 +413,7 @@ TEST_F(QosUpdatesTest, QosUpdates)
     getStats();
 
     // Playback metric message should be parsed and forwarded to the client.
+    subscribeToAllMetrics();
     ExpectMessage<firebolt::rialto::MediaPipelineMetricEvent> expectedMetricEvent{m_clientStub};
     sendVideoDecodeErrorMetric();
 
@@ -636,6 +649,8 @@ TEST_F(QosUpdatesTest, PlaybackMetricMatrixIsParsedAndForwardedThroughIpc)
     // Step 2: Load content
     gstPlayerWillBeCreated();
     load();
+
+    subscribeToAllMetrics();
 
     constexpr guint kFirstMetric{1};
     constexpr guint kLastMetric{7};
