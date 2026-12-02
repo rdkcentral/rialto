@@ -243,7 +243,7 @@ bool MediaPipelineServerInternal::attachSource(const std::unique_ptr<MediaSource
 
 bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<MediaSource> &source)
 {
-    char sourceType[10];
+    const char* sourceType;
     switch (source->getType())
     {
         case MediaSourceType::AUDIO:
