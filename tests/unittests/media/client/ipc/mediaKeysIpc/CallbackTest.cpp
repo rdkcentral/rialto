@@ -38,7 +38,9 @@ protected:
                                               KeyStatus::OUTPUT_RESTRICTED,
                                               KeyStatus::PENDING,
                                               KeyStatus::INTERNAL_ERROR,
-                                              KeyStatus::RELEASED};
+                                              KeyStatus::RELEASED,
+                                              KeyStatus::OUTPUT_DOWNSCALED,
+                                              KeyStatus::USABLE_IN_FUTURE};
         for (uint32_t i = 0; i < numPairs; i++)
         {
             std::vector<unsigned char> keyVector = std::vector<unsigned char>{(unsigned char)i};
