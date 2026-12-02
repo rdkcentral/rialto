@@ -332,7 +332,7 @@ protected:
     NeedDataDelayCalculator m_needDataDelayCalculator;
 
     /**
-     * @brief The metric types the client is notified about. Initialised in the constructor from the default subscription.
+     * @brief The metric types the client is notified about. Empty until set via setMetricSubscription().
      */
     std::set<MetricType> m_metricSubscription;
 

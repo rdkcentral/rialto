@@ -271,6 +271,9 @@ TEST_F(RialtoServerMediaPipelineCallbackTest, notifyMetricMapsEveryOptionalField
     const auto metricType = firebolt::rialto::MetricType::AUDIO_GAP;
     const auto metricPhase = firebolt::rialto::MetricPhase::EPISODE_STARTED;
 
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_TRUE(m_mediaPipeline->setMetricSubscription({metricType}));
+
     // Bit 0: presentationTimeStampNs, bit 1: count, bit 2: durationNs. Absent fields stay unset.
     for (uint32_t mask = 0; mask < 8; ++mask)
     {
@@ -312,18 +315,16 @@ TEST_F(RialtoServerMediaPipelineCallbackTest, notifyMetricMapsEveryOptionalField
 }
 
 /**
- * Test a metric is delivered to the client when no subscription has been set (all types subscribed by default).
+ * Test a metric is dropped when no subscription has been set (no metric types subscribed by default).
  */
-TEST_F(RialtoServerMediaPipelineCallbackTest, notifyMetricDeliveredByDefaultSubscription)
+TEST_F(RialtoServerMediaPipelineCallbackTest, notifyMetricDroppedByDefaultWithoutSubscription)
 {
     firebolt::rialto::MetricEvent metric;
     metric.sourceId = 1;
     metric.type = firebolt::rialto::MetricType::AUDIO_GAP;
     metric.phase = firebolt::rialto::MetricPhase::OCCURRENCE;
 
-    mainThreadWillEnqueueTask();
-    EXPECT_CALL(*m_mediaPipelineClientMock, notifyMetric(::testing::Field(&firebolt::rialto::MetricEvent::type,
-                                                                          firebolt::rialto::MetricType::AUDIO_GAP)));
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyMetric(_)).Times(0);
 
     m_gstPlayerCallback->notifyMetric(metric);
 }
