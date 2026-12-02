@@ -17,11 +17,15 @@
  * limitations under the License.
  */
 
+#include "GlibWrapperMock.h"
+#include "GstWrapperMock.h"
 #include "HeartbeatHandlerMock.h"
 #include "MediaPipelineTestBase.h"
 #include "RialtoMetrics.h"
 #include <thread>
 
+using firebolt::rialto::wrappers::GlibWrapperMock;
+using firebolt::rialto::wrappers::GstWrapperMock;
 using ::testing::ByMove;
 using ::testing::SetArgReferee;
 
@@ -539,7 +543,9 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersSucc
 {
     loadGstPlayer();
     const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::VIDEO, "video/h264");
-    auto metrics = std::make_shared<RialtoMetrics>();
+    auto gstWrapper = std::make_shared<::testing::StrictMock<GstWrapperMock>>();
+    auto glibWrapper = std::make_shared<::testing::StrictMock<GlibWrapperMock>>();
+    auto metrics = std::make_shared<RialtoMetrics>(nullptr, gstWrapper, glibWrapper);
     metrics->updateFrameCounters(m_kSessionId, sourceId,
                                  CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 3141, 95, 7}, 1234});
 
@@ -564,7 +570,9 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersRead
     const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::AUDIO, "audio/x-opus");
     auto metrics = std::make_shared<RialtoMetrics>(
         [this](const MediaSourceType &mediaSourceType, uint64_t &rendered, uint64_t &dropped)
-        { return m_gstPlayerMock->getStats(mediaSourceType, rendered, dropped); });
+        { return m_gstPlayerMock->getStats(mediaSourceType, rendered, dropped); },
+        std::make_shared<::testing::StrictMock<GstWrapperMock>>(),
+        std::make_shared<::testing::StrictMock<GlibWrapperMock>>());
 
     mainThreadWillEnqueueTaskAndWait();
     EXPECT_CALL(*m_gstPlayerMock, getRialtoMetrics()).WillOnce(Return(metrics));
@@ -595,7 +603,9 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersRefr
     const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::VIDEO, "video/h264");
     auto metrics = std::make_shared<RialtoMetrics>(
         [this](const MediaSourceType &mediaSourceType, uint64_t &rendered, uint64_t &dropped)
-        { return m_gstPlayerMock->getStats(mediaSourceType, rendered, dropped); });
+        { return m_gstPlayerMock->getStats(mediaSourceType, rendered, dropped); },
+        std::make_shared<::testing::StrictMock<GstWrapperMock>>(),
+        std::make_shared<::testing::StrictMock<GlibWrapperMock>>());
     metrics->updateFrameCounters(m_kSessionId, sourceId,
                                  CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 3141, 95, 7}, 1234});
 
@@ -635,7 +645,9 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersRead
     const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::VIDEO, "video/h264");
     auto metrics = std::make_shared<RialtoMetrics>(
         [this](const MediaSourceType &mediaSourceType, uint64_t &rendered, uint64_t &dropped)
-        { return m_gstPlayerMock->getStats(mediaSourceType, rendered, dropped); });
+        { return m_gstPlayerMock->getStats(mediaSourceType, rendered, dropped); },
+        std::make_shared<::testing::StrictMock<GstWrapperMock>>(),
+        std::make_shared<::testing::StrictMock<GlibWrapperMock>>());
 
     mainThreadWillEnqueueTaskAndWait();
     EXPECT_CALL(*m_gstPlayerMock, getRialtoMetrics()).WillOnce(Return(metrics));
