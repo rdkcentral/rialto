@@ -330,7 +330,9 @@ enum class KeyStatus
     OUTPUT_RESTRICTED,
     PENDING,
     INTERNAL_ERROR,
-    RELEASED
+    RELEASED,
+    OUTPUT_DOWNSCALED,
+    USABLE_IN_FUTURE
 };
 
 /**
