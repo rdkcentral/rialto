@@ -27,6 +27,7 @@ add_gtests(
 target_link_libraries(
         RialtoServerMetricsUnitTests
         RialtoMetrics
+        RialtoCommonPublic
         RialtoLogging
         ExternalLibraryMocks
         RialtoWrappersMocks
