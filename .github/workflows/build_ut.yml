@@ -102,6 +102,12 @@ jobs:
         run: |
               python build_ut.py -c -xml -f -cov -s servermetrics
 
+      # Print the gtest output when the run fails, since the logs artifact is not uploaded for this job
+      - name: Print servermetrics gtest log on failure
+        if: failure()
+        run: |
+              tail -n 500 gtest_result.log || true
+
       # Processes the results of the unittests and the lcov output
       - name: Process output
         uses: ./.github/workflows/actions/process_results_ut
