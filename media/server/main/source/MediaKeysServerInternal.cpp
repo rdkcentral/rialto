@@ -254,6 +254,19 @@ MediaKeyErrorStatus MediaKeysServerInternal::generateRequest(int32_t keySessionI
     return status;
 }
 
+void MediaKeysServerInternal::generateRequestAsync(int32_t keySessionId, InitDataType initDataType,
+                                                   const std::vector<uint8_t> &initData,
+                                                   const LimitedDurationLicense &ldlState,
+                                                   std::function<void(MediaKeyErrorStatus)> onDone)
+{
+    RIALTO_SERVER_LOG_DEBUG("entry:");
+
+    auto task = [this, keySessionId, initDataType, initData, ldlState, onDone = std::move(onDone)]()
+    { onDone(generateRequestInternal(keySessionId, initDataType, initData, ldlState)); };
+
+    m_mainThread->enqueueTask(m_mainThreadClientId, task);
+}
+
 MediaKeyErrorStatus MediaKeysServerInternal::generateRequestInternal(int32_t keySessionId, InitDataType initDataType,
                                                                      const std::vector<uint8_t> &initData,
                                                                      const LimitedDurationLicense &ldlState)
