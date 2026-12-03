@@ -17,9 +17,9 @@
  * limitations under the License.
  */
 
+#include "RialtoMetrics.h"
 #include "GlibWrapperMock.h"
 #include "GstWrapperMock.h"
-#include "RialtoMetrics.h"
 #include "RialtoLogging.h"
 #include <atomic>
 #include <chrono>
@@ -100,7 +100,7 @@ MetricWrappers makeForwardingWrappers()
     return wrappers;
 }
 
-RialtoMetrics makeMetrics(SinkStatsGetter getSinkStats = nullptr)
+RialtoMetrics makeMetrics(IRialtoMetrics::SinkStatsGetter getSinkStats = nullptr)
 {
     MetricWrappers wrappers{makeForwardingWrappers()};
     return RialtoMetrics{getSinkStats, wrappers.gst, wrappers.glib};
@@ -406,8 +406,7 @@ TEST(RialtoMetricsTest, GetFrameCountersRequestsSinkStatsForRequestedSourceType)
 
 TEST(RialtoMetricsTest, GetFrameCountersRetainsCachedCountsWhenSinkStatsUnavailable)
 {
-    RialtoMetrics metrics = makeMetrics(
-        [](const MediaSourceType &, std::uint64_t &, std::uint64_t &) { return false; });
+    RialtoMetrics metrics = makeMetrics([](const MediaSourceType &, std::uint64_t &, std::uint64_t &) { return false; });
     metrics.updateFrameCounters(7, 11, CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 1, 2, 3}, 4});
 
     CounterSnapshot counters;
@@ -969,7 +968,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsObservationPhaseValueFour)
 
 namespace
 {
-std::string validateAndCaptureWarnings(GstStructure *structure, GstFlowReturn &result)
+std::string validateAndCaptureWarnings(const GstStructure *structure, GstFlowReturn &result)
 {
     std::string logs;
     firebolt::rialto::logging::setLogHandler(

@@ -570,10 +570,9 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersRead
     const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::AUDIO, "audio/x-opus");
     auto gstWrapper = std::make_shared<::testing::StrictMock<GstWrapperMock>>();
     auto glibWrapper = std::make_shared<::testing::StrictMock<GlibWrapperMock>>();
-    auto metrics = std::make_shared<RialtoMetrics>(
-        [this](const MediaSourceType &mediaSourceType, uint64_t &rendered, uint64_t &dropped)
-        { return m_gstPlayerMock->getStats(mediaSourceType, rendered, dropped); },
-        gstWrapper, glibWrapper);
+    auto getStats = [this](const MediaSourceType &mediaSourceType, uint64_t &rendered, uint64_t &dropped)
+    { return m_gstPlayerMock->getStats(mediaSourceType, rendered, dropped); };
+    auto metrics = std::make_shared<RialtoMetrics>(getStats, gstWrapper, glibWrapper);
 
     mainThreadWillEnqueueTaskAndWait();
     EXPECT_CALL(*m_gstPlayerMock, getRialtoMetrics()).WillOnce(Return(metrics));
@@ -604,10 +603,9 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersRefr
     const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::VIDEO, "video/h264");
     auto gstWrapper = std::make_shared<::testing::StrictMock<GstWrapperMock>>();
     auto glibWrapper = std::make_shared<::testing::StrictMock<GlibWrapperMock>>();
-    auto metrics = std::make_shared<RialtoMetrics>(
-        [this](const MediaSourceType &mediaSourceType, uint64_t &rendered, uint64_t &dropped)
-        { return m_gstPlayerMock->getStats(mediaSourceType, rendered, dropped); },
-        gstWrapper, glibWrapper);
+    auto getStats = [this](const MediaSourceType &mediaSourceType, uint64_t &rendered, uint64_t &dropped)
+    { return m_gstPlayerMock->getStats(mediaSourceType, rendered, dropped); };
+    auto metrics = std::make_shared<RialtoMetrics>(getStats, gstWrapper, glibWrapper);
     metrics->updateFrameCounters(m_kSessionId, sourceId,
                                  CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 3141, 95, 7}, 1234});
 
@@ -647,10 +645,9 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersRead
     const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::VIDEO, "video/h264");
     auto gstWrapper = std::make_shared<::testing::StrictMock<GstWrapperMock>>();
     auto glibWrapper = std::make_shared<::testing::StrictMock<GlibWrapperMock>>();
-    auto metrics = std::make_shared<RialtoMetrics>(
-        [this](const MediaSourceType &mediaSourceType, uint64_t &rendered, uint64_t &dropped)
-        { return m_gstPlayerMock->getStats(mediaSourceType, rendered, dropped); },
-        gstWrapper, glibWrapper);
+    auto getStats = [this](const MediaSourceType &mediaSourceType, uint64_t &rendered, uint64_t &dropped)
+    { return m_gstPlayerMock->getStats(mediaSourceType, rendered, dropped); };
+    auto metrics = std::make_shared<RialtoMetrics>(getStats, gstWrapper, glibWrapper);
 
     mainThreadWillEnqueueTaskAndWait();
     EXPECT_CALL(*m_gstPlayerMock, getRialtoMetrics()).WillOnce(Return(metrics));
