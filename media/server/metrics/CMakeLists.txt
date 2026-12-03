@@ -50,8 +50,3 @@ target_link_libraries(
         protobuf::libprotobuf
         RialtoLogging
 )
-
-install(
-        TARGETS RialtoMetrics
-        DESTINATION lib
-)

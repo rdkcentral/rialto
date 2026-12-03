@@ -475,8 +475,8 @@ GstFlowReturn validateMediaPipelineMetric(const wrappers::IGstWrapper &gstWrappe
             }
             else
             {
-                RIALTO_LOG_WARN(RIALTO_COMPONENT_SERVER, "ValidateMediaPipelineMetric: failed to map element %p to session/source IDs, continuing with defaults",
-                                sourceElement);
+                RIALTO_LOG_DEBUG(RIALTO_COMPONENT_SERVER, "ValidateMediaPipelineMetric: failed to map element %p to session/source IDs, continuing with defaults",
+                                 sourceElement);
             }
         }
     }
