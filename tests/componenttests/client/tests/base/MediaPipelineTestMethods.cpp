@@ -2120,6 +2120,36 @@ void MediaPipelineTestMethods::shouldGetSupportedVideoMimeTypes()
                                         &MediaPipelineCapabilitiesModuleMock::defaultReturn))));
 }
 
+void MediaPipelineTestMethods::shouldGetSupportedVideoMimeTypesOnRetry()
+{
+    EXPECT_CALL(*m_mediaPipelineCapabilitiesModuleMock,
+                getSupportedMimeTypes(_, getSupportedMimeTypesRequestMatcher(firebolt::rialto::MediaSourceType::VIDEO),
+                                      _, _))
+        .WillOnce(WithArgs<0, 3>(
+            Invoke(&(*m_mediaPipelineCapabilitiesModuleMock), &MediaPipelineCapabilitiesModuleMock::failureReturn)))
+        .WillOnce(
+            DoAll(SetArgPointee<2>(m_mediaPipelineCapabilitiesModuleMock->getSupportedMimeTypesResponse(kVideoMimeType)),
+                  WithArgs<0, 3>(Invoke(&(*m_mediaPipelineCapabilitiesModuleMock),
+                                        &MediaPipelineCapabilitiesModuleMock::defaultReturn))));
+}
+
+void MediaPipelineTestMethods::shouldFailToGetSupportedVideoMimeTypes()
+{
+    EXPECT_CALL(*m_mediaPipelineCapabilitiesModuleMock,
+                getSupportedMimeTypes(_, getSupportedMimeTypesRequestMatcher(firebolt::rialto::MediaSourceType::VIDEO),
+                                      _, _))
+        .Times(2)
+        .WillRepeatedly(WithArgs<0, 3>(
+            Invoke(&(*m_mediaPipelineCapabilitiesModuleMock), &MediaPipelineCapabilitiesModuleMock::failureReturn)));
+}
+
+void MediaPipelineTestMethods::getDefaultVideoMimeTypesOnFailure()
+{
+    const std::vector<std::string> kDefaultVideoMimeTypes{"video/h264", "video/h265", "video/x-av1", "video/x-vp9"};
+    EXPECT_EQ(m_mediaPipelineCapabilities->getSupportedMimeTypes(firebolt::rialto::MediaSourceType::VIDEO),
+              kDefaultVideoMimeTypes);
+}
+
 void MediaPipelineTestMethods::getSupportedVideoMimeTypes()
 {
     MediaSourceType sourceType = firebolt::rialto::MediaSourceType::VIDEO;
@@ -2198,10 +2228,11 @@ void MediaPipelineTestMethods::shouldGetSupportedPropertiesFailure()
                                        getSupportedPropertiesRequestMatcher(firebolt::rialto::MediaSourceType::VIDEO,
                                                                             kSupportedProperties),
                                        _, _))
-        .WillOnce(DoAll(SetArgPointee<2>(
-                            m_mediaPipelineCapabilitiesModuleMock->getSupportedPropertiesResponse(kSupportedProperties)),
-                        WithArgs<0, 3>(Invoke(&(*m_mediaPipelineCapabilitiesModuleMock),
-                                              &MediaPipelineCapabilitiesModuleMock::failureReturn))));
+        .Times(2)
+        .WillRepeatedly(DoAll(SetArgPointee<2>(m_mediaPipelineCapabilitiesModuleMock->getSupportedPropertiesResponse(
+                                  kSupportedProperties)),
+                              WithArgs<0, 3>(Invoke(&(*m_mediaPipelineCapabilitiesModuleMock),
+                                                    &MediaPipelineCapabilitiesModuleMock::failureReturn))));
 }
 
 void MediaPipelineTestMethods::getSupportedPropertiesFailure()

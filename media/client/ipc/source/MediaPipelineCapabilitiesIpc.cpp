@@ -20,6 +20,31 @@
 #include "MediaPipelineCapabilitiesIpc.h"
 #include "RialtoClientLogging.h"
 #include "RialtoCommonIpc.h"
+#include <chrono>
+#include <thread>
+
+namespace
+{
+constexpr int kMaxCapabilityQueryAttempts{2};
+constexpr std::chrono::milliseconds kCapabilityQueryRetryDelay{100};
+
+// Used when the server cannot be reached, so that rialto sinks never register empty caps.
+// The server still validates the real caps when a source is attached.
+std::vector<std::string> getDefaultMimeTypes(firebolt::rialto::MediaSourceType sourceType)
+{
+    switch (sourceType)
+    {
+    case firebolt::rialto::MediaSourceType::VIDEO:
+        return {"video/h264", "video/h265", "video/x-av1", "video/x-vp9"};
+    case firebolt::rialto::MediaSourceType::AUDIO:
+        return {"audio/mp4", "audio/aac", "audio/mp3", "audio/x-eac3", "audio/x-opus"};
+    case firebolt::rialto::MediaSourceType::SUBTITLE:
+        return {"text/vtt", "text/ttml"};
+    default:
+        return {};
+    }
+}
+} // namespace
 
 namespace firebolt::rialto::client
 {
@@ -62,7 +87,7 @@ MediaPipelineCapabilitiesIpc::MediaPipelineCapabilitiesIpc(IIpcClient &ipcClient
 
     if (!attachChannel())
     {
-        throw std::runtime_error("Failed attach to the ipc channel");
+        RIALTO_CLIENT_LOG_WARN("Failed to attach to the ipc channel, will attach on first capability query");
     }
 }
 
@@ -86,10 +111,31 @@ bool MediaPipelineCapabilitiesIpc::createRpcStubs(const std::shared_ptr<ipc::ICh
 
 std::vector<std::string> MediaPipelineCapabilitiesIpc::getSupportedMimeTypes(MediaSourceType sourceType)
 {
+    for (int attempt = 1; attempt <= kMaxCapabilityQueryAttempts; ++attempt)
+    {
+        std::vector<std::string> mimeTypes;
+        if (tryGetSupportedMimeTypes(sourceType, mimeTypes))
+        {
+            return mimeTypes;
+        }
+        if (attempt < kMaxCapabilityQueryAttempts)
+        {
+            RIALTO_CLIENT_LOG_WARN("Get supported mime types failed, retrying");
+            std::this_thread::sleep_for(kCapabilityQueryRetryDelay);
+        }
+    }
+    RIALTO_CLIENT_LOG_ERROR("Failed to get supported mime types after %d attempts, using default mime types",
+                            kMaxCapabilityQueryAttempts);
+    return getDefaultMimeTypes(sourceType);
+}
+
+bool MediaPipelineCapabilitiesIpc::tryGetSupportedMimeTypes(MediaSourceType sourceType,
+                                                            std::vector<std::string> &mimeTypes)
+{
     if (!reattachChannelIfRequired())
     {
         RIALTO_CLIENT_LOG_ERROR("Reattachment of the ipc channel failed, ipc disconnected");
-        return {};
+        return false;
     }
 
     firebolt::rialto::GetSupportedMimeTypesRequest request;
@@ -108,10 +154,11 @@ std::vector<std::string> MediaPipelineCapabilitiesIpc::getSupportedMimeTypes(Med
     if (ipcController->Failed())
     {
         RIALTO_CLIENT_LOG_ERROR("failed to get supported mime types due to '%s'", ipcController->ErrorText().c_str());
-        return {};
+        return false;
     }
 
-    return std::vector<std::string>{response.mime_types().begin(), response.mime_types().end()};
+    mimeTypes = std::vector<std::string>{response.mime_types().begin(), response.mime_types().end()};
+    return true;
 }
 
 bool MediaPipelineCapabilitiesIpc::isMimeTypeSupported(const std::string &mimeType)
@@ -147,10 +194,32 @@ bool MediaPipelineCapabilitiesIpc::isMimeTypeSupported(const std::string &mimeTy
 std::vector<std::string> MediaPipelineCapabilitiesIpc::getSupportedProperties(MediaSourceType mediaType,
                                                                               const std::vector<std::string> &propertyNames)
 {
+    for (int attempt = 1; attempt <= kMaxCapabilityQueryAttempts; ++attempt)
+    {
+        std::vector<std::string> supportedProperties;
+        if (tryGetSupportedProperties(mediaType, propertyNames, supportedProperties))
+        {
+            return supportedProperties;
+        }
+        if (attempt < kMaxCapabilityQueryAttempts)
+        {
+            RIALTO_CLIENT_LOG_WARN("Get supported properties failed, retrying");
+            std::this_thread::sleep_for(kCapabilityQueryRetryDelay);
+        }
+    }
+    RIALTO_CLIENT_LOG_ERROR("Failed to get supported properties after %d attempts, returning empty list",
+                            kMaxCapabilityQueryAttempts);
+    return {};
+}
+
+bool MediaPipelineCapabilitiesIpc::tryGetSupportedProperties(MediaSourceType mediaType,
+                                                             const std::vector<std::string> &propertyNames,
+                                                             std::vector<std::string> &supportedProperties)
+{
     if (!reattachChannelIfRequired())
     {
         RIALTO_CLIENT_LOG_ERROR("Reattachment of the ipc channel failed, ipc disconnected");
-        return {};
+        return false;
     }
 
     firebolt::rialto::GetSupportedPropertiesRequest request;
@@ -171,10 +240,12 @@ std::vector<std::string> MediaPipelineCapabilitiesIpc::getSupportedProperties(Me
     if (ipcController->Failed())
     {
         RIALTO_CLIENT_LOG_ERROR("failed due to '%s'", ipcController->ErrorText().c_str());
-        return std::vector<std::string>{};
+        return false;
     }
 
-    return std::vector<std::string>{response.supported_properties().begin(), response.supported_properties().end()};
+    supportedProperties =
+        std::vector<std::string>{response.supported_properties().begin(), response.supported_properties().end()};
+    return true;
 }
 
 bool MediaPipelineCapabilitiesIpc::isVideoMaster(bool &isVideoMaster)

@@ -109,6 +109,17 @@ private:
 
     bool createRpcStubs(const std::shared_ptr<ipc::IChannel> &ipcChannel) override;
 
+    /**
+     * @brief Single attempt of getSupportedMimeTypes. Returns false on IPC failure.
+     */
+    bool tryGetSupportedMimeTypes(MediaSourceType sourceType, std::vector<std::string> &mimeTypes);
+
+    /**
+     * @brief Single attempt of getSupportedProperties. Returns false on IPC failure.
+     */
+    bool tryGetSupportedProperties(MediaSourceType mediaType, const std::vector<std::string> &propertyNames,
+                                   std::vector<std::string> &supportedProperties);
+
     bool subscribeToEvents(const std::shared_ptr<ipc::IChannel> &ipcChannel) override { return true; }
 };
 

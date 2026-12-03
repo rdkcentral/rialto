@@ -212,6 +212,11 @@ std::vector<std::string> GstCapabilities::getSupportedMimeTypes(MediaSourceType 
     std::copy_if(m_supportedMimeTypes.begin(), m_supportedMimeTypes.end(), std::back_inserter(supportedMimeTypesSource),
                  [&type](const std::string &supportedMimeType) { return supportedMimeType.find(type) == 0; });
 
+    if (supportedMimeTypesSource.empty())
+    {
+        RIALTO_SERVER_LOG_ERROR("No supported %s mime types found, returning empty list", type.c_str());
+    }
+
     return supportedMimeTypesSource;
 }
 
@@ -316,7 +321,7 @@ void GstCapabilities::fillSupportedMimeTypes()
 
     if (supportedCaps.empty())
     {
-        RIALTO_SERVER_LOG_WARN("There are no supported caps");
+        RIALTO_SERVER_LOG_ERROR("There are no supported caps");
         return;
     }
 
@@ -326,6 +331,15 @@ void GstCapabilities::fillSupportedMimeTypes()
     {
         m_gstWrapper->gstCapsUnref(caps);
     }
+
+    const auto kCountWithPrefix = [this](const std::string &prefix)
+    {
+        return std::count_if(m_supportedMimeTypes.begin(), m_supportedMimeTypes.end(),
+                             [&prefix](const std::string &mimeType) { return mimeType.find(prefix) == 0; });
+    };
+    RIALTO_SERVER_LOG_MIL("Supported mime types found: %zu video, %zu audio",
+                          static_cast<size_t>(kCountWithPrefix("video/")),
+                          static_cast<size_t>(kCountWithPrefix("audio/")));
 }
 
 void GstCapabilities::appendLinkableCapsFromParserDecoderChains(std::vector<GstCaps *> &supportedCaps)
