@@ -3396,23 +3396,6 @@ void GstGenericPlayer::setMetricSourceId(MediaSourceType type, int32_t sourceId)
         m_metricVideoSourceId = sourceId;
     }
     registerPendingMetricElements();
-    if (previousSourceId != sourceId)
-    {
-        rebindRegisteredMetricElements(type);
-    }
-}
-
-int32_t GstGenericPlayer::getMetricSourceId(MediaSourceType type) const
-{
-    if (type == MediaSourceType::AUDIO)
-    {
-        return m_metricAudioSourceId.load();
-    }
-    if (type == MediaSourceType::VIDEO)
-    {
-        return m_metricVideoSourceId.load();
-    }
-    return -1;
 }
 
 int32_t GstGenericPlayer::getMetricSourceId(MediaSourceType type) const
