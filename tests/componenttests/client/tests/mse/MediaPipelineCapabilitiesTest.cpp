@@ -138,4 +138,29 @@ TEST_F(MediaPipelineCapabilitiesTest, checkSupportedMimeTypesAndProperties)
     // Step 9: Destroy MediaPipelineCapabilities
     MediaPipelineTestMethods::destroyMediaPipelineCapabilitiesObject();
 }
+
+/*
+ * Component Test: Supported mime types query is retried when the first IPC call fails
+ * Test Objective:
+ *  A transient failure of the first getSupportedMimeTypes call must not return an empty list
+ *  when the retry succeeds, and a persistent failure must return an empty list after the retry.
+ *
+ * Code:
+ */
+TEST_F(MediaPipelineCapabilitiesTest, retrySupportedMimeTypesQueryOnFailure)
+{
+    // Step 1: Create a MediaPipelineCabilities object.
+    MediaPipelineTestMethods::createMediaPipelineCapabilitiesObject();
+
+    // Step 2: First call fails, retry succeeds
+    MediaPipelineTestMethods::shouldGetSupportedVideoMimeTypesOnRetry();
+    MediaPipelineTestMethods::getSupportedVideoMimeTypes();
+
+    // Step 3: Both attempts fail
+    MediaPipelineTestMethods::shouldFailToGetSupportedVideoMimeTypes();
+    MediaPipelineTestMethods::getSupportedVideoMimeTypesFailure();
+
+    // Step 4: Destroy MediaPipelineCapabilities
+    MediaPipelineTestMethods::destroyMediaPipelineCapabilitiesObject();
+}
 } // namespace firebolt::rialto::client::ct

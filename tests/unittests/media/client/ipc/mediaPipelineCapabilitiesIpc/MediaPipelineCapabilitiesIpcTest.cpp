@@ -73,6 +73,23 @@ public:
             dynamic_cast<firebolt::rialto::IsVideoMasterResponse *>(response);
         isVideoMasterResponse->set_is_video_master(true);
     }
+
+    // After a failed reattach the module holds no channel, so the next attempt goes straight to attachChannel()
+    void expectRetryAttachFailure()
+    {
+        EXPECT_CALL(*m_ipcClientMock, getChannel()).WillOnce(Return(m_channelMock)).RetiresOnSaturation();
+        EXPECT_CALL(*m_channelMock, isConnected()).InSequence(m_isConnectedSeq).WillOnce(Return(false)).RetiresOnSaturation();
+        EXPECT_CALL(*m_ipcClientMock, reconnect()).WillOnce(Return(false)).RetiresOnSaturation();
+    }
+
+    void expectRetryAttachSuccess()
+    {
+        expectAttachChannel();
+        EXPECT_CALL(*m_ipcClientMock, createRpcController()).WillOnce(Return(m_controllerMock)).RetiresOnSaturation();
+        EXPECT_CALL(*m_ipcClientMock, createBlockingClosure()).WillOnce(Return(m_blockingClosureMock)).RetiresOnSaturation();
+        EXPECT_CALL(*m_blockingClosureMock, wait()).RetiresOnSaturation();
+        EXPECT_CALL(*m_controllerMock, Failed()).WillOnce(Return(false)).RetiresOnSaturation();
+    }
 };
 
 TEST_F(MediaPipelineCapabilitiesIpcTest, createMediaPipelineCapabilitiesIpc)
@@ -83,7 +100,24 @@ TEST_F(MediaPipelineCapabilitiesIpcTest, createMediaPipelineCapabilitiesIpc)
 TEST_F(MediaPipelineCapabilitiesIpcTest, createMediaPipelineCapabilitiesTestAttachChannelFailure)
 {
     expectInitIpcButAttachChannelFailure();
-    EXPECT_THROW(m_sut = std::make_unique<MediaPipelineCapabilitiesIpc>(*m_ipcClientMock), std::runtime_error);
+    EXPECT_NO_THROW(m_sut = std::make_unique<MediaPipelineCapabilitiesIpc>(*m_ipcClientMock));
+}
+
+TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedMimeTypesAttachesChannelOnFirstUseAfterAttachFailure)
+{
+    expectInitIpcButAttachChannelFailure();
+    EXPECT_NO_THROW(m_sut = std::make_unique<MediaPipelineCapabilitiesIpc>(*m_ipcClientMock));
+
+    expectAttachChannel();
+    EXPECT_CALL(*m_ipcClientMock, createRpcController()).WillOnce(Return(m_controllerMock));
+    EXPECT_CALL(*m_ipcClientMock, createBlockingClosure()).WillOnce(Return(m_blockingClosureMock));
+    EXPECT_CALL(*m_blockingClosureMock, wait());
+    EXPECT_CALL(*m_controllerMock, Failed()).WillOnce(Return(false));
+    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("getSupportedMimeTypes"), m_controllerMock.get(), _, _,
+                                           m_blockingClosureMock.get()))
+        .WillOnce(WithArgs<3>(Invoke(this, &MediaPipelineCapabilitiesIpcTest::setGetSupportedMimeTypesResponse)));
+
+    EXPECT_EQ(m_sut->getSupportedMimeTypes(MediaSourceType::VIDEO), m_mimeTypes);
 }
 
 TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedMimeTypesSuccess)
@@ -102,6 +136,7 @@ TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedMimeTypesDisconnected)
 {
     createMediaPipelineCapabilitiesIpc();
     expectIpcApiCallDisconnected();
+    expectRetryAttachFailure();
 
     EXPECT_EQ(m_sut->getSupportedMimeTypes(MediaSourceType::VIDEO), std::vector<std::string>{});
 }
@@ -122,10 +157,42 @@ TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedMimeTypesFailure)
 {
     createMediaPipelineCapabilitiesIpc();
     expectIpcApiCallFailure();
+    expectIpcApiCallFailure();
 
-    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("getSupportedMimeTypes"), _, _, _, _));
+    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("getSupportedMimeTypes"), _, _, _, _)).Times(2);
 
     EXPECT_EQ(m_sut->getSupportedMimeTypes(MediaSourceType::VIDEO), std::vector<std::string>{});
+}
+
+TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedMimeTypesFailureThenRetrySucceeds)
+{
+    createMediaPipelineCapabilitiesIpc();
+
+    EXPECT_CALL(*m_channelMock, isConnected()).WillRepeatedly(Return(true));
+    EXPECT_CALL(*m_ipcClientMock, createRpcController()).Times(2).WillRepeatedly(Return(m_controllerMock));
+    EXPECT_CALL(*m_ipcClientMock, createBlockingClosure()).Times(2).WillRepeatedly(Return(m_blockingClosureMock));
+    EXPECT_CALL(*m_blockingClosureMock, wait()).Times(2);
+    EXPECT_CALL(*m_controllerMock, Failed()).WillOnce(Return(true)).WillOnce(Return(false));
+    EXPECT_CALL(*m_controllerMock, ErrorText()).WillOnce(Return("Failed for some reason..."));
+    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("getSupportedMimeTypes"), m_controllerMock.get(), _, _,
+                                           m_blockingClosureMock.get()))
+        .WillOnce(Return())
+        .WillOnce(WithArgs<3>(Invoke(this, &MediaPipelineCapabilitiesIpcTest::setGetSupportedMimeTypesResponse)));
+
+    EXPECT_EQ(m_sut->getSupportedMimeTypes(MediaSourceType::VIDEO), m_mimeTypes);
+}
+
+TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedMimeTypesDisconnectedThenReconnectsOnRetry)
+{
+    createMediaPipelineCapabilitiesIpc();
+    expectIpcApiCallDisconnected();
+    expectRetryAttachSuccess();
+
+    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("getSupportedMimeTypes"), m_controllerMock.get(), _, _,
+                                           m_blockingClosureMock.get()))
+        .WillOnce(WithArgs<3>(Invoke(this, &MediaPipelineCapabilitiesIpcTest::setGetSupportedMimeTypesResponse)));
+
+    EXPECT_EQ(m_sut->getSupportedMimeTypes(MediaSourceType::VIDEO), m_mimeTypes);
 }
 
 TEST_F(MediaPipelineCapabilitiesIpcTest, IsMimeTypeSupportedSuccess)
@@ -159,13 +226,33 @@ TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedPropertiesFailure)
 {
     createMediaPipelineCapabilitiesIpc();
     expectIpcApiCallFailure();
+    expectIpcApiCallFailure();
 
-    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("getSupportedProperties"), _, _, _, _));
+    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("getSupportedProperties"), _, _, _, _)).Times(2);
 
     std::vector<std::string> propertiesToLookFor{kPropertyName};
     std::vector<std::string> propertiesSupported{
         m_sut->getSupportedProperties(MediaSourceType::VIDEO, propertiesToLookFor)};
     EXPECT_TRUE(propertiesSupported.empty());
+}
+
+TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedPropertiesFailureThenRetrySucceeds)
+{
+    createMediaPipelineCapabilitiesIpc();
+
+    EXPECT_CALL(*m_channelMock, isConnected()).WillRepeatedly(Return(true));
+    EXPECT_CALL(*m_ipcClientMock, createRpcController()).Times(2).WillRepeatedly(Return(m_controllerMock));
+    EXPECT_CALL(*m_ipcClientMock, createBlockingClosure()).Times(2).WillRepeatedly(Return(m_blockingClosureMock));
+    EXPECT_CALL(*m_blockingClosureMock, wait()).Times(2);
+    EXPECT_CALL(*m_controllerMock, Failed()).WillOnce(Return(true)).WillOnce(Return(false));
+    EXPECT_CALL(*m_controllerMock, ErrorText()).WillOnce(Return("Failed for some reason..."));
+    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("getSupportedProperties"), m_controllerMock.get(), _, _,
+                                           m_blockingClosureMock.get()))
+        .WillOnce(Return())
+        .WillOnce(WithArgs<3>(Invoke(this, &MediaPipelineCapabilitiesIpcTest::setGetSupportedPropertiesResponse)));
+
+    std::vector<std::string> propertiesToLookFor{kPropertyName};
+    EXPECT_EQ(m_sut->getSupportedProperties(MediaSourceType::VIDEO, propertiesToLookFor), propertiesToLookFor);
 }
 
 TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedPropertiesSuccess)

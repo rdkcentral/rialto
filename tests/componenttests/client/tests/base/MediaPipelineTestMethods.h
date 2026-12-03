@@ -254,6 +254,9 @@ protected:
     void destroyMediaPipelineCapabilitiesObject();
     void getSupportedAudioMimeTypes();
     void getSupportedVideoMimeTypes();
+    void shouldGetSupportedVideoMimeTypesOnRetry();
+    void shouldFailToGetSupportedVideoMimeTypes();
+    void getSupportedVideoMimeTypesFailure();
     void getUnknownMimeTypes();
     void isMimeTypeSupported();
     void getSupportedProperties();
