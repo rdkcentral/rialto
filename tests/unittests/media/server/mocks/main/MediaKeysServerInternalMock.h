@@ -21,6 +21,7 @@
 #define FIREBOLT_RIALTO_SERVER_MEDIA_KEYS_SERVER_INTERNAL_MOCK_H_
 
 #include "IMediaKeysServerInternal.h"
+#include <functional>
 #include <gmock/gmock.h>
 #include <memory>
 #include <string>
@@ -42,6 +43,10 @@ public:
                 (int32_t keySessionId, InitDataType initDataType, const std::vector<uint8_t> &initData,
                  const LimitedDurationLicense &ldlState),
                 (override));
+    MOCK_METHOD(void, generateRequestAsync,
+                (int32_t keySessionId, InitDataType initDataType, const std::vector<uint8_t> &initData,
+                 const LimitedDurationLicense &ldlState, std::function<void(MediaKeyErrorStatus)> onDone),
+                (override));
     MOCK_METHOD(MediaKeyErrorStatus, loadSession, (int32_t keySessionId, const std::string &cdmKeySessionId), (override));
     MOCK_METHOD(MediaKeyErrorStatus, updateSession, (int32_t keySessionId, const std::vector<uint8_t> &responseData),
                 (override));
@@ -58,7 +63,12 @@ public:
     MOCK_METHOD(MediaKeyErrorStatus, getDrmTime, (uint64_t & drmTime), (override));
     MOCK_METHOD(MediaKeyErrorStatus, getCdmKeySessionId, (int32_t keySessionId, std::string &cdmKeySessionId),
                 (override));
-    MOCK_METHOD(MediaKeyErrorStatus, decrypt, (int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps), (override));
+    MOCK_METHOD(wrappers::DecryptionStatus, decrypt, (int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps),
+                (override));
+    MOCK_METHOD(std::unique_ptr<IDecryptionServiceSubscription>, subscribeForKeyStatusChange,
+                (int32_t keySessionId, const std::vector<uint8_t> &key, IDecryptionServiceClient *client,
+                 KeyStatus &currentState),
+                (override));
     MOCK_METHOD(void, ping, (std::unique_ptr<IHeartbeatHandler> && heartbeatHandler), (override));
     MOCK_METHOD(MediaKeyErrorStatus, releaseKeySession, (int32_t keySessionId), (override));
     MOCK_METHOD(MediaKeyErrorStatus, getMetricSystemData, (std::vector<uint8_t> & buffer), (override));

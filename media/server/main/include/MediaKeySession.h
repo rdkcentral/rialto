@@ -20,7 +20,6 @@
 #ifndef FIREBOLT_RIALTO_SERVER_MEDIA_KEY_SESSION_H_
 #define FIREBOLT_RIALTO_SERVER_MEDIA_KEY_SESSION_H_
 
-#include "IMainThread.h"
 #include "IMediaKeySession.h"
 #include "IOcdmSessionClient.h"
 #include <atomic>
@@ -43,7 +42,8 @@ public:
     std::unique_ptr<IMediaKeySession> createMediaKeySession(const std::string &keySystem, int32_t keySessionId,
                                                             const firebolt::rialto::wrappers::IOcdmSystem &ocdmSystem,
                                                             KeySessionType sessionType,
-                                                            std::weak_ptr<IMediaKeysClient> client) const override;
+                                                            std::weak_ptr<IMediaKeysClient> client,
+                                                            const std::shared_ptr<IMainThread> &mainThread) const override;
 };
 
 /**
@@ -64,7 +64,7 @@ public:
      */
     MediaKeySession(const std::string &keySystem, int32_t keySessionId,
                     const firebolt::rialto::wrappers::IOcdmSystem &ocdmSystem, KeySessionType sessionType,
-                    std::weak_ptr<IMediaKeysClient> client, const std::shared_ptr<IMainThreadFactory> &mainThreadFactory);
+                    std::weak_ptr<IMediaKeysClient> client, const std::shared_ptr<IMainThread> &mainThread);
 
     /**
      * @brief Virtual destructor.
@@ -78,7 +78,7 @@ public:
 
     MediaKeyErrorStatus updateSession(const std::vector<uint8_t> &responseData) override;
 
-    MediaKeyErrorStatus decrypt(GstBuffer *encrypted, GstCaps *caps) override;
+    wrappers::DecryptionStatus decrypt(GstBuffer *encrypted, GstCaps *caps) override;
 
     MediaKeyErrorStatus closeKeySession() override;
 
@@ -94,6 +94,10 @@ public:
 
     MediaKeyErrorStatus selectKeyId(const std::vector<uint8_t> &keyId) override;
 
+    std::unique_ptr<IDecryptionServiceSubscription> subscribeForKeyStatusChange(const std::vector<uint8_t> &key,
+                                                                                IDecryptionServiceClient *client,
+                                                                                KeyStatus &currentState) override;
+
     void onProcessChallenge(const char url[], const uint8_t challenge[], const uint16_t challengeLength) override;
 
     void onKeyUpdated(const uint8_t keyId[], const uint8_t keyIdLength) override;
@@ -103,6 +107,23 @@ public:
     void onError(const char message[]) override;
 
 private:
+    /**
+     * @brief Helper class for key status change subscription. It is used to unsubscribe from the MediaKeySession when
+     * the subscription is destroyed.
+     */
+    class DecryptionServiceSubscription : public IDecryptionServiceSubscription
+    {
+    public:
+        DecryptionServiceSubscription(MediaKeySession &mediaKeySession, const std::vector<uint8_t> &key,
+                                      IDecryptionServiceClient *client);
+        ~DecryptionServiceSubscription() override;
+
+    private:
+        MediaKeySession &m_mediaKeySession;
+        std::vector<uint8_t> m_key;
+        IDecryptionServiceClient *m_client;
+    };
+
     /**
      * @brief KeySystem type of the MediaKeys.
      */
@@ -194,6 +215,11 @@ private:
     bool m_extendedInterfaceInUse{false};
 
     /**
+     * @brief List of subscribers for key status change notifications
+     */
+    std::vector<std::pair<IDecryptionServiceClient *, std::vector<uint8_t>>> m_keyStatusSubscribers;
+
+    /**
      * @brief Posts a getChallenge task onto the main thread.
      *
      * @param[in] ldlState : The Limited Duration License state.
@@ -215,6 +241,14 @@ private:
      * @retval True if an error was received.
      */
     bool checkForOcdmErrors(const char *operationStr);
+
+    /**
+     * @brief Unsubscribes from key status change notifications.
+     *
+     * @param[in] key    : The subscribed key
+     * @param[in] client : The client to unsubscribe.
+     */
+    void unsubscribeFromKeyStatusChange(const std::vector<uint8_t> &key, IDecryptionServiceClient *client);
 };
 } // namespace firebolt::rialto::server
 

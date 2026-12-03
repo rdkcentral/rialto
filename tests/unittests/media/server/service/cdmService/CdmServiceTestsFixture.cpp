@@ -25,6 +25,7 @@ using testing::_;
 using testing::ByMove;
 using testing::DoAll;
 using testing::Invoke;
+using testing::InvokeArgument;
 using testing::Return;
 using testing::SetArgReferee;
 using testing::Throw;
@@ -60,7 +61,9 @@ CdmServiceTests::CdmServiceTests()
           dynamic_cast<StrictMock<firebolt::rialto::MediaKeysCapabilitiesMock> &>(*m_mediaKeysCapabilities)},
       m_mediaKeysClientMock{std::make_shared<StrictMock<firebolt::rialto::MediaKeysClientMock>>()},
       m_heartbeatProcedureMock{std::make_shared<StrictMock<firebolt::rialto::server::HeartbeatProcedureMock>>()},
-      m_sut{m_mediaKeysFactoryMock, m_mediaKeysCapabilitiesFactoryMock}
+      m_mainThreadFactoryMock{std::make_shared<StrictMock<firebolt::rialto::server::mock::MainThreadFactoryMock>>()},
+      m_mainThreadMock{std::make_shared<StrictMock<firebolt::rialto::server::mock::MainThreadMock>>()},
+      m_sut{m_mediaKeysFactoryMock, m_mediaKeysCapabilitiesFactoryMock, m_mainThreadFactoryMock}
 {
 }
 
@@ -112,6 +115,12 @@ void CdmServiceTests::getSupportedRobustnessLevelsWillFail()
     EXPECT_CALL(m_mediaKeysCapabilitiesMock, getSupportedRobustnessLevels(kKeySystems[0], _)).WillOnce(Return(false));
 }
 
+void CdmServiceTests::willSubscribeForKeyStatusChange()
+{
+    EXPECT_CALL(m_mediaKeysMock, subscribeForKeyStatusChange(kKeySessionId, keyId, &m_decryptionServiceClientMock, _))
+        .WillOnce(Return(std::make_unique<firebolt::rialto::server::DecryptionServiceSubscriptionMock>()));
+}
+
 void CdmServiceTests::triggerSwitchToActiveSuccess()
 {
     EXPECT_TRUE(m_sut.switchToActive());
@@ -122,6 +131,20 @@ void CdmServiceTests::triggerSwitchToInactive()
     m_sut.switchToInactive();
 }
 
+void CdmServiceTests::triggerSetDecryptionRetryParams(std::chrono::milliseconds decryptionWaitTime,
+                                                      unsigned int decryptionMaxRetries)
+{
+    m_sut.setDecryptionWaitTime(decryptionWaitTime);
+    m_sut.setDecryptionMaxRetries(decryptionMaxRetries);
+}
+
+void CdmServiceTests::decryptionRetryParamsShouldBe(std::chrono::milliseconds decryptionWaitTime,
+                                                    unsigned int decryptionMaxRetries)
+{
+    EXPECT_EQ(m_sut.getDecryptionWaitTime(), decryptionWaitTime);
+    EXPECT_EQ(m_sut.getDecryptionMaxRetries(), decryptionMaxRetries);
+}
+
 void CdmServiceTests::triggerPing()
 {
     m_sut.ping(m_heartbeatProcedureMock);
@@ -129,12 +152,15 @@ void CdmServiceTests::triggerPing()
 
 void CdmServiceTests::mediaKeysFactoryWillCreateMediaKeys()
 {
-    EXPECT_CALL(*m_mediaKeysFactoryMock, createMediaKeysServerInternal(_)).WillOnce(Return(ByMove(std::move(m_mediaKeys))));
+    EXPECT_CALL(*m_mainThreadFactoryMock, createMainThread()).WillOnce(Return(m_mainThreadMock));
+    EXPECT_CALL(*m_mediaKeysFactoryMock, createMediaKeysServerInternal(_, _))
+        .WillOnce(Return(ByMove(std::move(m_mediaKeys))));
 }
 
 void CdmServiceTests::mediaKeysFactoryWillReturnNullptr()
 {
-    EXPECT_CALL(*m_mediaKeysFactoryMock, createMediaKeysServerInternal(_))
+    EXPECT_CALL(*m_mainThreadFactoryMock, createMainThread()).WillOnce(Return(m_mainThreadMock));
+    EXPECT_CALL(*m_mediaKeysFactoryMock, createMediaKeysServerInternal(_, _))
         .WillOnce(Return(ByMove(std::unique_ptr<firebolt::rialto::server::IMediaKeysServerInternal>())));
 }
 
@@ -146,14 +172,14 @@ void CdmServiceTests::mediaKeysWillCreateKeySessionWithStatus(firebolt::rialto::
 
 void CdmServiceTests::mediaKeysWillGenerateRequestWithStatus(firebolt::rialto::MediaKeyErrorStatus status)
 {
-    EXPECT_CALL(m_mediaKeysMock, generateRequest(kKeySessionId, kInitDataType, kInitData, kLdlState))
-        .WillOnce(Return(status));
+    EXPECT_CALL(m_mediaKeysMock, generateRequestAsync(kKeySessionId, kInitDataType, kInitData, kLdlState, _))
+        .WillOnce(InvokeArgument<4>(status));
 }
 
 void CdmServiceTests::mediaKeysWillGenerateRequestLdlEnabledWithStatus(firebolt::rialto::MediaKeyErrorStatus status)
 {
-    EXPECT_CALL(m_mediaKeysMock, generateRequest(kKeySessionId, kInitDataType, kInitData, kLdlStateEnabled))
-        .WillOnce(Return(status));
+    EXPECT_CALL(m_mediaKeysMock, generateRequestAsync(kKeySessionId, kInitDataType, kInitData, kLdlStateEnabled, _))
+        .WillOnce(InvokeArgument<4>(status));
 }
 
 void CdmServiceTests::mediaKeysWillLoadSessionWithStatus(firebolt::rialto::MediaKeyErrorStatus status)
@@ -231,7 +257,7 @@ void CdmServiceTests::mediaKeysWillReleaseKeySessionWithStatus(firebolt::rialto:
     EXPECT_CALL(m_mediaKeysMock, releaseKeySession(kKeySessionId)).WillOnce(Return(status));
 }
 
-void CdmServiceTests::mediaKeysWillDecryptWithStatus(firebolt::rialto::MediaKeyErrorStatus status)
+void CdmServiceTests::mediaKeysWillDecryptWithStatus(firebolt::rialto::wrappers::DecryptionStatus status)
 {
     EXPECT_CALL(m_mediaKeysMock, decrypt(kKeySessionId, _, _)).WillOnce(Return(status));
 }
@@ -289,12 +315,30 @@ void CdmServiceTests::createKeySessionShouldFailWithReturnStatus(firebolt::rialt
 
 void CdmServiceTests::generateRequestShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status)
 {
-    EXPECT_EQ(status, m_sut.generateRequest(kMediaKeysHandle, kKeySessionId, kInitDataType, kInitData, kLdlState));
+    int callCount{0};
+    firebolt::rialto::MediaKeyErrorStatus result{};
+    m_sut.generateRequest(kMediaKeysHandle, kKeySessionId, kInitDataType, kInitData, kLdlState,
+                          [&](firebolt::rialto::MediaKeyErrorStatus s)
+                          {
+                              ++callCount;
+                              result = s;
+                          });
+    EXPECT_EQ(1, callCount);
+    EXPECT_EQ(status, result);
 }
 
 void CdmServiceTests::generateRequestWithLdlEnabledShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status)
 {
-    EXPECT_EQ(status, m_sut.generateRequest(kMediaKeysHandle, kKeySessionId, kInitDataType, kInitData, kLdlStateEnabled));
+    int callCount{0};
+    firebolt::rialto::MediaKeyErrorStatus result{};
+    m_sut.generateRequest(kMediaKeysHandle, kKeySessionId, kInitDataType, kInitData, kLdlStateEnabled,
+                          [&](firebolt::rialto::MediaKeyErrorStatus s)
+                          {
+                              ++callCount;
+                              result = s;
+                          });
+    EXPECT_EQ(1, callCount);
+    EXPECT_EQ(status, result);
 }
 
 void CdmServiceTests::loadSessionShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status)
@@ -323,7 +367,7 @@ void CdmServiceTests::getCdmKeySessionIdShouldReturnStatus(firebolt::rialto::Med
     EXPECT_EQ(status, m_sut.getCdmKeySessionId(kMediaKeysHandle, kKeySessionId, cdmKeySessionId));
 }
 
-void CdmServiceTests::decryptShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status)
+void CdmServiceTests::decryptShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus status)
 {
     GstBuffer encryptedData{};
     GstCaps caps{};
@@ -449,6 +493,18 @@ void CdmServiceTests::getSupportedRobustnessLevelsShouldFail()
 {
     std::vector<std::string> levels;
     EXPECT_FALSE(m_sut.getSupportedRobustnessLevels(kKeySystems[0], levels));
+}
+
+void CdmServiceTests::subscribeForKeyStatusChangeShouldSucceed()
+{
+    firebolt::rialto::KeyStatus status;
+    EXPECT_NE(nullptr, m_sut.subscribeForKeyStatusChange(kKeySessionId, keyId, &m_decryptionServiceClientMock, status));
+}
+
+void CdmServiceTests::subscribeForKeyStatusChangeShouldFail()
+{
+    firebolt::rialto::KeyStatus status;
+    EXPECT_EQ(nullptr, m_sut.subscribeForKeyStatusChange(kKeySessionId, keyId, &m_decryptionServiceClientMock, status));
 }
 
 void CdmServiceTests::incrementSessionIdUsageCounter()

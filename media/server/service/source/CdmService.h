@@ -22,7 +22,9 @@
 
 #include "ICdmService.h"
 #include "IDecryptionService.h"
+#include "IMainThread.h"
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <map>
@@ -45,19 +47,22 @@ class CdmService : public ICdmService, public IDecryptionService
 
 public:
     CdmService(std::shared_ptr<IMediaKeysServerInternalFactory> &&mediaKeysFactory,
-               std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory);
+               std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory,
+               const std::shared_ptr<IMainThreadFactory> &mainThreadFactory);
     virtual ~CdmService();
 
     bool switchToActive() override;
     void switchToInactive() override;
+    void setDecryptionWaitTime(std::chrono::milliseconds decryptionWaitTime) override;
+    void setDecryptionMaxRetries(unsigned int decryptionMaxRetries) override;
 
     bool createMediaKeys(int mediaKeysHandle, std::string keySystem) override;
     bool destroyMediaKeys(int mediaKeysHandle) override;
     MediaKeyErrorStatus createKeySession(int mediaKeysHandle, KeySessionType sessionType,
                                          const std::shared_ptr<IMediaKeysClient> &client, int32_t &keySessionId) override;
-    MediaKeyErrorStatus generateRequest(int mediaKeysHandle, int32_t keySessionId, InitDataType initDataType,
-                                        const std::vector<uint8_t> &initData,
-                                        const LimitedDurationLicense &ldlState) override;
+    void generateRequest(int mediaKeysHandle, int32_t keySessionId, InitDataType initDataType,
+                         const std::vector<uint8_t> &initData, const LimitedDurationLicense &ldlState,
+                         std::function<void(MediaKeyErrorStatus)> onDone) override;
     MediaKeyErrorStatus loadSession(int mediaKeysHandle, int32_t keySessionId,
                                     const std::string &cdmKeySessionId) override;
     MediaKeyErrorStatus updateSession(int mediaKeysHandle, int32_t keySessionId,
@@ -84,17 +89,26 @@ public:
     bool getSupportedKeySystemVersion(const std::string &keySystem, std::string &version) override;
     bool isServerCertificateSupported(const std::string &keySystem) override;
     bool getSupportedRobustnessLevels(const std::string &keySystem, std::vector<std::string> &robustnessLevels) override;
-    MediaKeyErrorStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) override;
+    wrappers::DecryptionStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) override;
     bool isExtendedInterfaceUsed(int32_t keySessionId) override;
     MediaKeyErrorStatus selectKeyId(int32_t keySessionId, const std::vector<uint8_t> &keyId) override;
     void incrementSessionIdUsageCounter(int32_t keySessionId) override;
     void decrementSessionIdUsageCounter(int32_t keySessionId) override;
+    std::unique_ptr<IDecryptionServiceSubscription> subscribeForKeyStatusChange(int32_t keySessionId,
+                                                                                const std::vector<uint8_t> &key,
+                                                                                IDecryptionServiceClient *client,
+                                                                                KeyStatus &currentState) override;
+    std::chrono::milliseconds getDecryptionWaitTime() const override;
+    unsigned int getDecryptionMaxRetries() const override;
     void ping(const std::shared_ptr<IHeartbeatProcedure> &heartbeatProcedure) override;
 
 private:
     std::shared_ptr<IMediaKeysServerInternalFactory> m_mediaKeysFactory;
     std::shared_ptr<IMediaKeysCapabilitiesFactory> m_mediaKeysCapabilitiesFactory;
+    std::shared_ptr<IMainThreadFactory> m_mainThreadFactory;
     std::atomic<bool> m_isActive;
+    std::atomic<std::chrono::milliseconds> m_decryptionWaitTime;
+    std::atomic<unsigned int> m_decryptionMaxRetries;
     std::map<int, std::unique_ptr<IMediaKeysServerInternal>> m_mediaKeys;
     std::map<int, std::shared_ptr<IMediaKeysClient>> m_mediaKeysClients;
     std::map<int32_t, MediaKeySessionInfo> m_sessionInfo;

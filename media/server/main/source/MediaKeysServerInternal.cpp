@@ -82,13 +82,13 @@ std::unique_ptr<IMediaKeys> MediaKeysServerInternalFactory::createMediaKeys(cons
 }
 
 std::unique_ptr<IMediaKeysServerInternal>
-MediaKeysServerInternalFactory::createMediaKeysServerInternal(const std::string &keySystem) const
+MediaKeysServerInternalFactory::createMediaKeysServerInternal(const std::string &keySystem,
+                                                              const std::shared_ptr<IMainThread> &mainThread) const
 {
     std::unique_ptr<IMediaKeysServerInternal> mediaKeys;
     try
     {
-        mediaKeys = std::make_unique<server::MediaKeysServerInternal>(keySystem,
-                                                                      server::IMainThreadFactory::createFactory(),
+        mediaKeys = std::make_unique<server::MediaKeysServerInternal>(keySystem, mainThread,
                                                                       wrappers::IOcdmSystemFactory::createFactory(),
                                                                       server::IMediaKeySessionFactory::createFactory());
     }
@@ -104,14 +104,12 @@ MediaKeysServerInternalFactory::createMediaKeysServerInternal(const std::string 
 namespace firebolt::rialto::server
 {
 MediaKeysServerInternal::MediaKeysServerInternal(
-    const std::string &keySystem, const std::shared_ptr<IMainThreadFactory> &mainThreadFactory,
+    const std::string &keySystem, const std::shared_ptr<IMainThread> &mainThread,
     const std::shared_ptr<firebolt::rialto::wrappers::IOcdmSystemFactory> &ocdmSystemFactory,
     const std::shared_ptr<IMediaKeySessionFactory> &mediaKeySessionFactory)
-    : m_mediaKeySessionFactory(mediaKeySessionFactory), m_kKeySystem(keySystem)
+    : m_mainThread{mainThread}, m_mediaKeySessionFactory(mediaKeySessionFactory), m_kKeySystem(keySystem)
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
-
-    m_mainThread = mainThreadFactory->getMainThread();
     if (!m_mainThread)
     {
         throw std::runtime_error("Failed to get the main thread");
@@ -231,7 +229,7 @@ MediaKeyErrorStatus MediaKeysServerInternal::createKeySessionInternal(KeySession
     int32_t keySessionIdTemp = generateSessionId();
     std::unique_ptr<IMediaKeySession> mediaKeySession =
         m_mediaKeySessionFactory->createMediaKeySession(m_kKeySystem, keySessionIdTemp, *m_ocdmSystem, sessionType,
-                                                        client);
+                                                        client, m_mainThread);
     if (!mediaKeySession)
     {
         RIALTO_SERVER_LOG_ERROR("Failed to create a new media key session");
@@ -254,6 +252,19 @@ MediaKeyErrorStatus MediaKeysServerInternal::generateRequest(int32_t keySessionI
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
+}
+
+void MediaKeysServerInternal::generateRequestAsync(int32_t keySessionId, InitDataType initDataType,
+                                                   const std::vector<uint8_t> &initData,
+                                                   const LimitedDurationLicense &ldlState,
+                                                   std::function<void(MediaKeyErrorStatus)> onDone)
+{
+    RIALTO_SERVER_LOG_DEBUG("entry:");
+
+    auto task = [this, keySessionId, initDataType, initData, ldlState, onDone = std::move(onDone)]()
+    { onDone(generateRequestInternal(keySessionId, initDataType, initData, ldlState)); };
+
+    m_mainThread->enqueueTask(m_mainThreadClientId, task);
 }
 
 MediaKeyErrorStatus MediaKeysServerInternal::generateRequestInternal(int32_t keySessionId, InitDataType initDataType,
@@ -571,11 +582,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::getCdmKeySessionIdInternal(int32_t 
     return status;
 }
 
-MediaKeyErrorStatus MediaKeysServerInternal::decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps)
+wrappers::DecryptionStatus MediaKeysServerInternal::decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps)
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
-    MediaKeyErrorStatus status{MediaKeyErrorStatus::FAIL};
+    wrappers::DecryptionStatus status{wrappers::DecryptionStatus::FAIL};
 
     auto task = [&]() { status = decryptInternal(keySessionId, encrypted, caps); };
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
@@ -583,17 +594,18 @@ MediaKeyErrorStatus MediaKeysServerInternal::decrypt(int32_t keySessionId, GstBu
     return status;
 }
 
-MediaKeyErrorStatus MediaKeysServerInternal::decryptInternal(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps)
+wrappers::DecryptionStatus MediaKeysServerInternal::decryptInternal(int32_t keySessionId, GstBuffer *encrypted,
+                                                                    GstCaps *caps)
 {
     auto sessionIter = m_mediaKeySessions.find(keySessionId);
     if (sessionIter == m_mediaKeySessions.end())
     {
         RIALTO_SERVER_LOG_ERROR("Failed to find the session %d", keySessionId);
-        return MediaKeyErrorStatus::BAD_SESSION_ID;
+        return wrappers::DecryptionStatus::INVALID_SESSION;
     }
 
-    MediaKeyErrorStatus status = sessionIter->second->decrypt(encrypted, caps);
-    if (MediaKeyErrorStatus::OK != status)
+    wrappers::DecryptionStatus status = sessionIter->second->decrypt(encrypted, caps);
+    if (wrappers::DecryptionStatus::OK != status)
     {
         RIALTO_SERVER_LOG_DEBUG("Failed to decrypt buffer.");
         return status;
@@ -601,6 +613,33 @@ MediaKeyErrorStatus MediaKeysServerInternal::decryptInternal(int32_t keySessionI
     RIALTO_SERVER_LOG_INFO("Successfully decrypted buffer.");
 
     return status;
+}
+
+std::unique_ptr<IDecryptionServiceSubscription>
+MediaKeysServerInternal::subscribeForKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key,
+                                                     IDecryptionServiceClient *client, KeyStatus &currentState)
+{
+    RIALTO_SERVER_LOG_DEBUG("entry:");
+
+    std::unique_ptr<IDecryptionServiceSubscription> subscription{nullptr};
+
+    auto task = [&]() { subscription = subscribeForKeyStatusChangeInternal(keySessionId, key, client, currentState); };
+    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
+
+    return subscription;
+}
+
+std::unique_ptr<IDecryptionServiceSubscription>
+MediaKeysServerInternal::subscribeForKeyStatusChangeInternal(int32_t keySessionId, const std::vector<uint8_t> &key,
+                                                             IDecryptionServiceClient *client, KeyStatus &currentState)
+{
+    auto sessionIter = m_mediaKeySessions.find(keySessionId);
+    if (sessionIter == m_mediaKeySessions.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to find the session %d", keySessionId);
+        return nullptr;
+    }
+    return sessionIter->second->subscribeForKeyStatusChange(key, client, currentState);
 }
 
 void MediaKeysServerInternal::ping(std::unique_ptr<IHeartbeatHandler> &&heartbeatHandler)

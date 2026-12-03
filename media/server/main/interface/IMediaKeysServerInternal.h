@@ -28,10 +28,14 @@
  * This interface defines the server internal API of Rialto for EME decryption of AV content.
  */
 
+#include "DecryptionStatus.h"
+#include "IDecryptionService.h"
 #include "IHeartbeatHandler.h"
+#include "IMainThread.h"
 #include "IMediaKeys.h"
 #include "MediaCommon.h"
 #include <cstdint>
+#include <functional>
 #include <gst/gst.h>
 #include <memory>
 #include <string>
@@ -60,10 +64,12 @@ public:
      * @brief IMediaKeysServerInternal factory method, returns a concrete implementation of IMediaKeysServerInternal
      *
      * @param[in] keySystem : The key system for which to create a Media Keys instance
+     * @param[in] mainThread : The main thread instance to be used by the media keys
      *
      * @retval the new media keys instance or null on error.
      */
-    virtual std::unique_ptr<IMediaKeysServerInternal> createMediaKeysServerInternal(const std::string &keySystem) const = 0;
+    virtual std::unique_ptr<IMediaKeysServerInternal>
+    createMediaKeysServerInternal(const std::string &keySystem, const std::shared_ptr<IMainThread> &mainThread) const = 0;
 };
 
 /**
@@ -87,7 +93,20 @@ public:
      *
      * @retval an error status.
      */
-    virtual MediaKeyErrorStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) = 0;
+    virtual wrappers::DecryptionStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) = 0;
+
+    /**
+     * @brief Generates a licence request asynchronously.
+     *
+     * @param[in] keySessionId : The key session id for the session.
+     * @param[in] initDataType : The init data type.
+     * @param[in] initData     : The init data.
+     * @param[in] ldlState     : The Limited Duration License state. Most of key systems do not need this parameter.
+     * @param[in] onDone       : Callback called with the result on the media keys thread.
+     */
+    virtual void generateRequestAsync(int32_t keySessionId, InitDataType initDataType,
+                                      const std::vector<uint8_t> &initData, const LimitedDurationLicense &ldlState,
+                                      std::function<void(MediaKeyErrorStatus)> onDone) = 0;
 
     /**
      * @brief Checks, if MediaKeys main thread is not deadlocked
@@ -96,6 +115,21 @@ public:
      *
      */
     virtual void ping(std::unique_ptr<IHeartbeatHandler> &&heartbeatHandler) = 0;
+
+    /**
+     * @brief Subscribes for key status change notifications.
+     *
+     * @param[in]  keySessionId   : The session id for the session.
+     * @param[in]  key            : The key for the session.
+     * @param[in]  client         : The decryption service client.
+     * @param[out] currentState   : The current state of the key.
+     *
+     * @retval a RAII subscription object, unsubscribe will be called when the object is destroyed.
+     */
+    virtual std::unique_ptr<IDecryptionServiceSubscription> subscribeForKeyStatusChange(int32_t keySessionId,
+                                                                                        const std::vector<uint8_t> &key,
+                                                                                        IDecryptionServiceClient *client,
+                                                                                        KeyStatus &currentState) = 0;
 };
 } // namespace firebolt::rialto::server
 

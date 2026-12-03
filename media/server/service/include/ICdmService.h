@@ -24,7 +24,9 @@
 #include "IMediaKeysCapabilities.h"
 #include "IMediaKeysServerInternal.h"
 #include "MediaCommon.h"
+#include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -44,15 +46,17 @@ public:
 
     virtual bool switchToActive() = 0;
     virtual void switchToInactive() = 0;
+    virtual void setDecryptionWaitTime(std::chrono::milliseconds decryptionWaitTime) = 0;
+    virtual void setDecryptionMaxRetries(unsigned int decryptionMaxRetries) = 0;
 
     virtual bool createMediaKeys(int mediaKeysHandle, std::string keySystem) = 0;
     virtual bool destroyMediaKeys(int mediaKeysHandle) = 0;
     virtual MediaKeyErrorStatus createKeySession(int mediaKeysHandle, KeySessionType sessionType,
                                                  const std::shared_ptr<IMediaKeysClient> &client,
                                                  int32_t &keySessionId) = 0;
-    virtual MediaKeyErrorStatus generateRequest(int mediaKeysHandle, int32_t keySessionId, InitDataType initDataType,
-                                                const std::vector<uint8_t> &initData,
-                                                const LimitedDurationLicense &ldlState) = 0;
+    virtual void generateRequest(int mediaKeysHandle, int32_t keySessionId, InitDataType initDataType,
+                                 const std::vector<uint8_t> &initData, const LimitedDurationLicense &ldlState,
+                                 std::function<void(MediaKeyErrorStatus)> onDone) = 0;
     virtual MediaKeyErrorStatus loadSession(int mediaKeysHandle, int32_t keySessionId,
                                             const std::string &cdmKeySessionId) = 0;
     virtual MediaKeyErrorStatus updateSession(int mediaKeysHandle, int32_t keySessionId,

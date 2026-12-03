@@ -21,6 +21,7 @@
 #define FIREBOLT_RIALTO_SERVER_SERVICE_CDM_SERVICE_MOCK_H_
 
 #include "ICdmService.h"
+#include <functional>
 #include <gmock/gmock.h>
 #include <memory>
 #include <string>
@@ -33,15 +34,18 @@ class CdmServiceMock : public ICdmService
 public:
     MOCK_METHOD(bool, switchToActive, (), (override));
     MOCK_METHOD(void, switchToInactive, (), (override));
+    MOCK_METHOD(void, setDecryptionWaitTime, (std::chrono::milliseconds decryptionWaitTime), (override));
+    MOCK_METHOD(void, setDecryptionMaxRetries, (unsigned int decryptionMaxRetries), (override));
     MOCK_METHOD(bool, createMediaKeys, (int mediaKeysHandle, std::string keySystem), (override));
     MOCK_METHOD(bool, destroyMediaKeys, (int mediaKeysHandle), (override));
     MOCK_METHOD(MediaKeyErrorStatus, createKeySession,
                 (int mediaKeysHandle, KeySessionType sessionType, const std::shared_ptr<IMediaKeysClient> &client,
                  int32_t &keySessionId),
                 (override));
-    MOCK_METHOD(MediaKeyErrorStatus, generateRequest,
+    MOCK_METHOD(void, generateRequest,
                 (int mediaKeysHandle, int32_t keySessionId, InitDataType initDataType,
-                 const std::vector<uint8_t> &initData, const LimitedDurationLicense &ldlState),
+                 const std::vector<uint8_t> &initData, const LimitedDurationLicense &ldlState,
+                 std::function<void(MediaKeyErrorStatus)> onDone),
                 (override));
     MOCK_METHOD(MediaKeyErrorStatus, loadSession,
                 (int mediaKeysHandle, int32_t keySessionId, const std::string &cdmKeySessionId), (override));

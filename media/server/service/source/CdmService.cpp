@@ -30,9 +30,11 @@
 namespace firebolt::rialto::server::service
 {
 CdmService::CdmService(std::shared_ptr<IMediaKeysServerInternalFactory> &&mediaKeysFactory,
-                       std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory)
+                       std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory,
+                       const std::shared_ptr<IMainThreadFactory> &mainThreadFactory)
     : m_mediaKeysFactory{std::move(mediaKeysFactory)},
-      m_mediaKeysCapabilitiesFactory{std::move(mediaKeysCapabilitiesFactory)}, m_isActive{false}
+      m_mediaKeysCapabilitiesFactory{std::move(mediaKeysCapabilitiesFactory)}, m_mainThreadFactory{mainThreadFactory},
+      m_isActive{false}, m_decryptionWaitTime{std::chrono::milliseconds{150}}, m_decryptionMaxRetries{6}
 {
     RIALTO_SERVER_LOG_DEBUG("CdmService is constructed");
 }
@@ -62,6 +64,16 @@ void CdmService::switchToInactive()
     }
 }
 
+void CdmService::setDecryptionWaitTime(std::chrono::milliseconds decryptionWaitTime)
+{
+    m_decryptionWaitTime = decryptionWaitTime;
+}
+
+void CdmService::setDecryptionMaxRetries(unsigned int decryptionMaxRetries)
+{
+    m_decryptionMaxRetries = decryptionMaxRetries;
+}
+
 bool CdmService::createMediaKeys(int mediaKeysHandle, std::string keySystem)
 {
     RIALTO_SERVER_LOG_DEBUG("CdmService requested to create new media keys handle: %d", mediaKeysHandle);
@@ -79,7 +91,10 @@ bool CdmService::createMediaKeys(int mediaKeysHandle, std::string keySystem)
             RIALTO_SERVER_LOG_ERROR("Media keys handle: %d already exists", mediaKeysHandle);
             return false;
         }
-        m_mediaKeys.emplace(std::make_pair(mediaKeysHandle, m_mediaKeysFactory->createMediaKeysServerInternal(keySystem)));
+        m_mediaKeys.emplace(
+            std::make_pair(mediaKeysHandle,
+                           m_mediaKeysFactory->createMediaKeysServerInternal(keySystem,
+                                                                             m_mainThreadFactory->createMainThread())));
         if (!m_mediaKeys.at(mediaKeysHandle))
         {
             RIALTO_SERVER_LOG_ERROR("Could not create MediaKeys for media keys handle: %d", mediaKeysHandle);
@@ -151,9 +166,9 @@ MediaKeyErrorStatus CdmService::createKeySession(int mediaKeysHandle, KeySession
     return status;
 }
 
-MediaKeyErrorStatus CdmService::generateRequest(int mediaKeysHandle, int32_t keySessionId, InitDataType initDataType,
-                                                const std::vector<uint8_t> &initData,
-                                                const LimitedDurationLicense &ldlState)
+void CdmService::generateRequest(int mediaKeysHandle, int32_t keySessionId, InitDataType initDataType,
+                                 const std::vector<uint8_t> &initData, const LimitedDurationLicense &ldlState,
+                                 std::function<void(MediaKeyErrorStatus)> onDone)
 {
     RIALTO_SERVER_LOG_DEBUG("CdmService requested to generate request: %d", mediaKeysHandle);
 
@@ -162,13 +177,14 @@ MediaKeyErrorStatus CdmService::generateRequest(int mediaKeysHandle, int32_t key
     if (mediaKeysIter == m_mediaKeys.end())
     {
         RIALTO_SERVER_LOG_ERROR("Media keys handle: %d does not exists", mediaKeysHandle);
-        return MediaKeyErrorStatus::FAIL;
+        onDone(MediaKeyErrorStatus::FAIL);
+        return;
     }
     if (LimitedDurationLicense::NOT_SPECIFIED != ldlState && m_sessionInfo.find(keySessionId) != m_sessionInfo.end())
     {
         m_sessionInfo[keySessionId].isExtendedInterfaceUsed = true;
     }
-    return mediaKeysIter->second->generateRequest(keySessionId, initDataType, initData, ldlState);
+    mediaKeysIter->second->generateRequestAsync(keySessionId, initDataType, initData, ldlState, std::move(onDone));
 }
 
 MediaKeyErrorStatus CdmService::loadSession(int mediaKeysHandle, int32_t keySessionId, const std::string &cdmKeySessionId)
@@ -522,7 +538,7 @@ bool CdmService::getSupportedRobustnessLevels(const std::string &keySystem, std:
     return mediaKeysCapabilities->getSupportedRobustnessLevels(keySystem, robustnessLevels);
 }
 
-MediaKeyErrorStatus CdmService::decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps)
+wrappers::DecryptionStatus CdmService::decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps)
 {
     RIALTO_SERVER_LOG_DEBUG("CdmService requested to decrypt, key session id: %d", keySessionId);
 
@@ -531,7 +547,7 @@ MediaKeyErrorStatus CdmService::decrypt(int32_t keySessionId, GstBuffer *encrypt
     if (mediaKeysHandleIter == m_sessionInfo.end())
     {
         RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
-        return MediaKeyErrorStatus::FAIL;
+        return wrappers::DecryptionStatus::FAIL;
     }
     return m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->decrypt(keySessionId, encrypted, caps);
 }
@@ -612,6 +628,32 @@ void CdmService::decrementSessionIdUsageCounter(int32_t keySessionId)
             m_sessionInfo.erase(keySessionId);
         }
     }
+}
+
+std::unique_ptr<IDecryptionServiceSubscription> CdmService::subscribeForKeyStatusChange(int32_t keySessionId,
+                                                                                        const std::vector<uint8_t> &key,
+                                                                                        IDecryptionServiceClient *client,
+                                                                                        KeyStatus &currentState)
+{
+    std::lock_guard<std::mutex> lock{m_mediaKeysMutex};
+    auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
+    if (mediaKeysHandleIter == m_sessionInfo.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
+        return nullptr;
+    }
+    return m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->subscribeForKeyStatusChange(keySessionId, key,
+                                                                                                 client, currentState);
+}
+
+std::chrono::milliseconds CdmService::getDecryptionWaitTime() const
+{
+    return m_decryptionWaitTime;
+}
+
+unsigned int CdmService::getDecryptionMaxRetries() const
+{
+    return m_decryptionMaxRetries;
 }
 
 void CdmService::ping(const std::shared_ptr<IHeartbeatProcedure> &heartbeatProcedure)

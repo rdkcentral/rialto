@@ -38,7 +38,8 @@ public:
                    const std::list<std::string> &environmentVariables, const std::string &sessionServerPath,
                    std::chrono::milliseconds sessionServerStartupTimeout, std::chrono::seconds healthcheckInterval,
                    unsigned numOfFailedPingsBeforeRecovery, unsigned int socketPermissions,
-                   const std::string &socketOwner, const std::string &socketGroup);
+                   const std::string &socketOwner, const std::string &socketGroup,
+                   std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries);
     ~ServiceContext() override;
 
     common::ISessionServerAppManager &getSessionServerAppManager() override;

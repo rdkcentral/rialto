@@ -20,7 +20,6 @@
 #ifndef FIREBOLT_RIALTO_SERVER_MEDIA_KEYS_SERVER_INTERNAL_H_
 #define FIREBOLT_RIALTO_SERVER_MEDIA_KEYS_SERVER_INTERNAL_H_
 
-#include "IMainThread.h"
 #include "IMediaKeySession.h"
 #include "IMediaKeysServerInternal.h"
 #include "IOcdmSystem.h"
@@ -41,7 +40,9 @@ public:
     ~MediaKeysServerInternalFactory() override = default;
 
     std::unique_ptr<IMediaKeys> createMediaKeys(const std::string &keySystem) const override;
-    std::unique_ptr<IMediaKeysServerInternal> createMediaKeysServerInternal(const std::string &keySystem) const override;
+    std::unique_ptr<IMediaKeysServerInternal>
+    createMediaKeysServerInternal(const std::string &keySystem,
+                                  const std::shared_ptr<IMainThread> &mainThread) const override;
 };
 
 }; // namespace firebolt::rialto::server
@@ -58,12 +59,12 @@ public:
      * @brief The constructor.
      *
      * @param[in] keySystem                 : The key system for which to create a Media Keys instance.
-     * @param[in] mainThreadFactory         : The main thread factory.
+     * @param[in] mainThread                : The main thread instance.
      * @param[in] ocdmSystemFactory         : The ocdm system factory.
      * @param[in] mediaKeySessionFactory    : The media key session factory.
      *
      */
-    MediaKeysServerInternal(const std::string &keySystem, const std::shared_ptr<IMainThreadFactory> &mainThreadFactory,
+    MediaKeysServerInternal(const std::string &keySystem, const std::shared_ptr<IMainThread> &mainThread,
                             const std::shared_ptr<firebolt::rialto::wrappers::IOcdmSystemFactory> &ocdmSystemFactory,
                             const std::shared_ptr<IMediaKeySessionFactory> &mediaKeySessionFactory);
 
@@ -82,6 +83,10 @@ public:
     MediaKeyErrorStatus generateRequest(int32_t keySessionId, InitDataType initDataType,
                                         const std::vector<uint8_t> &initData,
                                         const LimitedDurationLicense &ldlState) override;
+
+    void generateRequestAsync(int32_t keySessionId, InitDataType initDataType, const std::vector<uint8_t> &initData,
+                              const LimitedDurationLicense &ldlState,
+                              std::function<void(MediaKeyErrorStatus)> onDone) override;
 
     MediaKeyErrorStatus loadSession(int32_t keySessionId, const std::string &cdmKeySessionId) override;
 
@@ -111,7 +116,12 @@ public:
 
     MediaKeyErrorStatus releaseKeySession(int32_t keySessionId) override;
 
-    MediaKeyErrorStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) override;
+    wrappers::DecryptionStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) override;
+
+    std::unique_ptr<IDecryptionServiceSubscription> subscribeForKeyStatusChange(int32_t keySessionId,
+                                                                                const std::vector<uint8_t> &key,
+                                                                                IDecryptionServiceClient *client,
+                                                                                KeyStatus &currentState) override;
 
     MediaKeyErrorStatus getMetricSystemData(std::vector<uint8_t> &buffer) override;
 
@@ -232,7 +242,7 @@ private:
      *
      * @retval an error status.
      */
-    MediaKeyErrorStatus decryptInternal(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps);
+    wrappers::DecryptionStatus decryptInternal(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps);
 
     /**
      * @brief Selects the specified keyId for the key session internally, only to be called on the main thread.
@@ -283,6 +293,21 @@ private:
      * @retval an error status.
      */
     MediaKeyErrorStatus releaseKeySessionInternal(int32_t keySessionId);
+
+    /**
+     * @brief Subscribes for key status change notifications internally, only to be called on the main thread.
+     *
+     * @param[in]  keySessionId   : The session id for the session.
+     * @param[in]  key            : The key for the session.
+     * @param[in]  client         : The decryption service client.
+     * @param[out] currentState   : The current state of the key.
+     *
+     * @retval a RAII subscription object, unsubscribe will be called when the object is destroyed.
+     */
+    std::unique_ptr<IDecryptionServiceSubscription> subscribeForKeyStatusChangeInternal(int32_t keySessionId,
+                                                                                        const std::vector<uint8_t> &key,
+                                                                                        IDecryptionServiceClient *client,
+                                                                                        KeyStatus &currentState);
 };
 
 }; // namespace firebolt::rialto::server

@@ -20,6 +20,9 @@
 #ifndef FIREBOLT_RIALTO_SERVER_I_MEDIA_KEY_SESSION_H_
 #define FIREBOLT_RIALTO_SERVER_I_MEDIA_KEY_SESSION_H_
 
+#include "DecryptionStatus.h"
+#include "IDecryptionService.h"
+#include "IMainThread.h"
 #include "IMediaKeysClient.h"
 #include "IOcdmSystem.h"
 #include "MediaCommon.h"
@@ -55,13 +58,15 @@ public:
      * @param[in]  ocdmSystem   : The ocdm system object to create the session on.
      * @param[in]  sessionType  : The session type.
      * @param[in]  client       : Client object for callbacks.
+     * @param[in]  mainThread   : The main thread object.
      *
      * @retval the new media keys instance or null on error.
      */
     virtual std::unique_ptr<IMediaKeySession>
     createMediaKeySession(const std::string &keySystem, int32_t keySessionId,
                           const firebolt::rialto::wrappers::IOcdmSystem &ocdmSystem, KeySessionType sessionType,
-                          std::weak_ptr<IMediaKeysClient> client) const = 0;
+                          std::weak_ptr<IMediaKeysClient> client,
+                          const std::shared_ptr<IMainThread> &mainThread) const = 0;
 };
 
 /**
@@ -116,7 +121,7 @@ public:
      *
      * @retval an error status.
      */
-    virtual MediaKeyErrorStatus decrypt(GstBuffer *encrypted, GstCaps *caps) = 0;
+    virtual wrappers::DecryptionStatus decrypt(GstBuffer *encrypted, GstCaps *caps) = 0;
 
     /**
      * @brief Closes the key session.
@@ -181,6 +186,19 @@ public:
      * @retval an error status.
      */
     virtual MediaKeyErrorStatus selectKeyId(const std::vector<uint8_t> &keyId) = 0;
+
+    /**
+     * @brief Subscribes for key status change notifications.
+     *
+     * @param[in]  key            : The key for the session.
+     * @param[in]  client         : The decryption service client.
+     * @param[out] currentState   : The current state of the key.
+     *
+     * @retval a RAII subscription object, unsubscribe will be called when the object is destroyed.
+     */
+    virtual std::unique_ptr<IDecryptionServiceSubscription> subscribeForKeyStatusChange(const std::vector<uint8_t> &key,
+                                                                                        IDecryptionServiceClient *client,
+                                                                                        KeyStatus &currentState) = 0;
 };
 } // namespace firebolt::rialto::server
 
