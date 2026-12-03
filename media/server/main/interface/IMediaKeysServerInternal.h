@@ -32,10 +32,13 @@
 #include "IMediaKeys.h"
 #include "MediaCommon.h"
 #include <cstdint>
-#include <gst/gst.h>
 #include <memory>
 #include <string>
 #include <vector>
+
+// Same declarations as GStreamer's own headers; only pointers are used here, so gst.h is not required.
+typedef struct _GstBuffer GstBuffer;
+typedef struct _GstCaps GstCaps;
 
 namespace firebolt::rialto::server
 {
