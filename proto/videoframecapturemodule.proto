@@ -72,14 +72,14 @@ enum VideoFrameCaptureWireStatus {
  * @brief Returns platform capture support and limits by invoking the HAL via the server.
  *
  * This call requires the capture to be attached to a pipeline whose capture session was admitted; otherwise it
- * returns SESSION_NOT_READY. capture_id names the capture whose session is queried (an addition to the interim
- * proto: api alone cannot reach the pipeline's HAL session). max_concurrent_frames is the admitted slot count.
+ * returns SESSION_NOT_READY. capture_id names the capture whose session is queried. max_concurrent_frames is the
+ * admitted slot count.
  * Graphics-specific limits (Vulkan formats) are determined client-side from the supplied graphics context and the
  * formats listed here.
  */
 message GetVideoFrameCaptureCapabilitiesRequest {
-    optional VideoFrameCaptureGraphicsAPIType api = 1 [default = GRAPHICS_API_TYPE_UNKNOWN];
-    optional uint32 capture_id = 2;
+    optional uint32 capture_id = 1;
+    optional VideoFrameCaptureGraphicsAPIType api = 2 [default = GRAPHICS_API_TYPE_UNKNOWN];
 }
 message GetVideoFrameCaptureCapabilitiesResponse {
     optional VideoFrameCaptureWireStatus status = 1 [default = VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR];

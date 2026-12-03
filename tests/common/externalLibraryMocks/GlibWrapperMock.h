@@ -76,18 +76,17 @@ public:
                 gint val = va_arg(args, gint);
                 gObjectSetIntStub(object, kProperty, val);
             }
-            else if (g_strcmp0(kProperty, "audio-fade") == 0 || g_strcmp0(kProperty, "rdk-codec") == 0)
+            else if (g_strcmp0(kProperty, "audio-fade") == 0 || g_strcmp0(kProperty, "capture-codec") == 0)
             {
                 const gchar *val = va_arg(args, const gchar *);
                 gObjectSetStrStub(object, kProperty, val);
             }
-            else if (g_strcmp0(kProperty, "rdk-resolution-width") == 0 ||
-                     g_strcmp0(kProperty, "rdk-resolution-height") == 0)
+            else if (g_strcmp0(kProperty, "capture-width") == 0 || g_strcmp0(kProperty, "capture-height") == 0)
             {
                 guint val = va_arg(args, guint);
                 gObjectSetUintStub(object, kProperty, val);
             }
-            else if (g_strcmp0(kProperty, "rdk-capture-session") == 0)
+            else if (g_strcmp0(kProperty, "capture-session") == 0)
             {
                 gpointer val = va_arg(args, gpointer);
                 gObjectSetPointerStub(object, kProperty, val);

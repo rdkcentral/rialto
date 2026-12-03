@@ -111,19 +111,19 @@ public:
         std::shared_ptr<bool> m_accepts;
     };
 
-    // The caps become the rdk-codec string; the sink gets the session, that string and the pipeline's maximum size.
+    // The caps become the capture-codec string; the sink gets the session, that string and the pipeline's maximum size.
     void capturePropertiesWillBeSet(guint maxWidth, guint maxHeight)
     {
         EXPECT_CALL(*m_gstWrapperMock, gstCapsToString(&m_captureCaps))
             .WillOnce(Invoke([](const GstCaps *) { return g_strdup(kCaptureCodec); }))
             .RetiresOnSaturation();
         EXPECT_CALL(*m_glibWrapperMock, gFree(_)).WillOnce(Invoke([](gpointer mem) { g_free(mem); })).RetiresOnSaturation();
-        for (const char *kName : {"rdk-capture-session", "rdk-codec", "rdk-resolution-width", "rdk-resolution-height"})
+        for (const char *kName : {"capture-session", "capture-codec", "capture-width", "capture-height"})
             EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq(kName))).WillOnce(Return(&m_paramSpec));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_captureSink, StrEq("rdk-capture-session"), NotNull()));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_captureSink, StrEq("rdk-codec"), StrEq(kCaptureCodec)));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_captureSink, StrEq("rdk-resolution-width"), maxWidth));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_captureSink, StrEq("rdk-resolution-height"), maxHeight));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_captureSink, StrEq("capture-session"), NotNull()));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_captureSink, StrEq("capture-codec"), StrEq(kCaptureCodec)));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_captureSink, StrEq("capture-width"), maxWidth));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_captureSink, StrEq("capture-height"), maxHeight));
     }
 
     // The commit with a capture builds the codec caps, then creates, configures and readies a westerossink.

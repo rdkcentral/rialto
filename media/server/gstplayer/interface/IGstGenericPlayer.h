@@ -113,9 +113,9 @@ public:
      * @brief Sets up the video frame capture sink (proposal 3.3 steps 4 to 6). Runs on the worker thread and
      *        returns when it is done.
      *
-     * Creates a westerossink (with res-usage 0 on a secondary-video pipeline), sets rdk-capture-session, rdk-codec
-     * (the caps appsrc gets for the video source, as a string) and rdk-resolution-width / rdk-resolution-height (the
-     * maximum size from the player's video requirements) on it, assigns it to playbin's video-sink and drives it to
+     * Creates a westerossink (with res-usage 0 on a secondary-video pipeline), sets capture-session, capture-codec
+     * (the caps appsrc gets for the video source, as a string) and capture-width / capture-height (the maximum
+     * size from the player's video requirements) on it, assigns it to playbin's video-sink and drives it to
      * READY, waiting at most the READY timeout (RIALTO_VIDEO_FRAME_CAPTURE_READY_TIMEOUT_MS, read at each call,
      * default 5000). It then sets the sink to PAUSED and accepts SUCCESS, ASYNC or NO_PREROLL without waiting for
      * preroll, which cannot happen before admission (proposal 3.3 step 7).

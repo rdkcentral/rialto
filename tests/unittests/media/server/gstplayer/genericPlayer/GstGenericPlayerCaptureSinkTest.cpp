@@ -84,11 +84,11 @@ protected:
 
     void sinkHasCaptureProperties()
     {
-        for (const char *kName : {"rdk-capture-session", "rdk-codec", "rdk-resolution-width", "rdk-resolution-height"})
+        for (const char *kName : {"capture-session", "capture-codec", "capture-width", "capture-height"})
             EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq(kName))).WillOnce(Return(&m_property));
     }
 
-    // The caps builder makes the source's caps; the player turns them into the rdk-codec string and releases both.
+    // The caps builder makes the source's caps; the player turns them into the capture-codec string and releases both.
     void codecCapsWillBeBuilt(const char *mediaType = "video/x-h264")
     {
         EXPECT_CALL(*m_gstWrapperMock, gstCapsNewEmptySimple(StrEq(mediaType))).WillOnce(Return(m_codecCaps));
@@ -98,7 +98,7 @@ protected:
         EXPECT_CALL(*m_glibWrapperMock, gFree(_)).WillOnce(Invoke([](gpointer mem) { g_free(mem); }));
     }
 
-    // The rdk-codec value the player must set: the caps as a string.
+    // The capture-codec value the player must set: the caps as a string.
     std::string codecString() const
     {
         gchar *text = gst_caps_to_string(m_codecCaps);
@@ -109,9 +109,9 @@ protected:
 
     void captureValuesWillBeSet()
     {
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_sink, StrEq("rdk-codec"), StrEq(codecString())));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_sink, StrEq("rdk-resolution-width"), kMaxWidth));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_sink, StrEq("rdk-resolution-height"), kMaxHeight));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_sink, StrEq("capture-codec"), StrEq(codecString())));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_sink, StrEq("capture-width"), kMaxWidth));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_sink, StrEq("capture-height"), kMaxHeight));
     }
 
     bool configure()
@@ -138,7 +138,7 @@ TEST_F(GstGenericPlayerCaptureSinkTest, ShouldConfigureEverythingBeforeTheSinkLe
         InSequence sequence;
         westerossinkWillBeCreated();
         sinkHasCaptureProperties();
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_sink, StrEq("rdk-capture-session"), m_session));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_sink, StrEq("capture-session"), m_session));
         captureValuesWillBeSet();
         EXPECT_CALL(*m_gstWrapperMock, gstObjectRef(m_sink));
         EXPECT_CALL(*m_glibWrapperMock, gObjectSetStub(&m_pipeline, StrEq("video-sink")));
@@ -159,8 +159,8 @@ protected:
     {
         westerossinkWillBeCreated();
         sinkHasCaptureProperties();
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_sink, StrEq("rdk-capture-session"), _));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_sink, StrEq("rdk-codec"), _));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_sink, StrEq("capture-session"), _));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_sink, StrEq("capture-codec"), _));
         EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_sink, _, _)).Times(2);
         EXPECT_CALL(*m_gstWrapperMock, gstObjectRef(m_sink));
     }
@@ -234,9 +234,9 @@ TEST_F(GstGenericPlayerCaptureSinkRollbackTest, MissingPropertyLeavesNoSinkAndNo
 {
     executeTaskWhenEnqueued();
     westerossinkWillBeCreated();
-    for (const char *kName : {"rdk-capture-session", "rdk-codec", "rdk-resolution-width"})
+    for (const char *kName : {"capture-session", "capture-codec", "capture-width"})
         EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq(kName))).WillOnce(Return(&m_property));
-    EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq("rdk-resolution-height"))).WillOnce(Return(nullptr));
+    EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq("capture-height"))).WillOnce(Return(nullptr));
     EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(GST_OBJECT(m_sink)));
     // no video-sink assignment and no state change: the strict mocks would flag them
     EXPECT_FALSE(configure());
@@ -300,7 +300,7 @@ protected:
         executeTaskWhenEnqueued();
         westerossinkWillBeCreated();
         sinkHasCaptureProperties();
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_sink, StrEq("rdk-capture-session"), m_session));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_sink, StrEq("capture-session"), m_session));
         captureValuesWillBeSet();
         EXPECT_CALL(*m_gstWrapperMock, gstObjectRef(m_sink));
         EXPECT_CALL(*m_glibWrapperMock, gObjectSetStub(&m_pipeline, StrEq("video-sink")));

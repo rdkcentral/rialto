@@ -690,7 +690,7 @@ bool GstGenericPlayer::configureCaptureSinkInternal(void *captureSession, const 
                                 westerossinkMissing ? "is not installed" : "could not be created");
         return false;
     }
-    for (const char *kProperty : {"rdk-capture-session", "rdk-codec", "rdk-resolution-width", "rdk-resolution-height"})
+    for (const char *kProperty : {"capture-session", "capture-codec", "capture-width", "capture-height"})
     {
         if (!m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(sink), kProperty))
         {
@@ -703,10 +703,10 @@ bool GstGenericPlayer::configureCaptureSinkInternal(void *captureSession, const 
 
     // everything is set before the sink leaves NULL (proposal 3.3 steps 4 and 5): the maximum size, since an ABR
     // change cannot re-admit the session
-    m_glibWrapper->gObjectSet(sink, "rdk-capture-session", captureSession, nullptr);
-    m_glibWrapper->gObjectSet(sink, "rdk-codec", codec.c_str(), nullptr);
-    m_glibWrapper->gObjectSet(sink, "rdk-resolution-width", static_cast<guint>(m_captureMaxWidth), nullptr);
-    m_glibWrapper->gObjectSet(sink, "rdk-resolution-height", static_cast<guint>(m_captureMaxHeight), nullptr);
+    m_glibWrapper->gObjectSet(sink, "capture-session", captureSession, nullptr);
+    m_glibWrapper->gObjectSet(sink, "capture-codec", codec.c_str(), nullptr);
+    m_glibWrapper->gObjectSet(sink, "capture-width", static_cast<guint>(m_captureMaxWidth), nullptr);
+    m_glibWrapper->gObjectSet(sink, "capture-height", static_cast<guint>(m_captureMaxHeight), nullptr);
     m_gstWrapper->gstObjectRef(sink); // the player's reference; playbin takes the floating one
     m_glibWrapper->gObjectSet(m_context.pipeline, "video-sink", sink, nullptr);
     m_context.captureSink = sink;

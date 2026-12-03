@@ -56,3 +56,14 @@ TEST(VideoFrameCaptureStatusTest, ShouldKeepWireNumbersAfterRename)
     // field 1 as a varint (tag 0x08) holding 7: the encoding before the value names gained WIRE_
     EXPECT_EQ(response.SerializeAsString(), std::string("\x08\x07", 2));
 }
+
+TEST(VideoFrameCaptureStatusTest, ShouldEncodeCapabilitiesRequestAsTheInterimProto)
+{
+    firebolt::rialto::GetVideoFrameCaptureCapabilitiesRequest request;
+    request.set_capture_id(5);
+    request.set_api(firebolt::rialto::GRAPHICS_API_TYPE_VULKAN);
+
+    // SoC spec v0.96: capture_id is field 1 (tag 0x08) and api is field 2 (tag 0x10), both varints, so a swap would
+    // be misread rather than rejected
+    EXPECT_EQ(request.SerializeAsString(), std::string("\x08\x05\x10\x02", 4));
+}

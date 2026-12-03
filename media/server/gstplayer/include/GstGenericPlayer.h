@@ -496,8 +496,7 @@ private:
     bool m_isSecondaryVideo{false};
 
     /**
-     * @brief The capture sink's rdk-resolution-width and rdk-resolution-height: the maximum size from the video
-     *        requirements.
+     * @brief The capture sink's capture-width and capture-height: the maximum size from the video requirements.
      */
     std::uint32_t m_captureMaxWidth{0};
     std::uint32_t m_captureMaxHeight{0};
