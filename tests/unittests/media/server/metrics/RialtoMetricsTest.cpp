@@ -18,8 +18,11 @@
  */
 
 #include "RialtoMetrics.h"
+#include "GlibWrapperFactoryMock.h"
 #include "GlibWrapperMock.h"
+#include "GstWrapperFactoryMock.h"
 #include "GstWrapperMock.h"
+#include "IFactoryAccessor.h"
 #include "RialtoLogging.h"
 #include <atomic>
 #include <chrono>
@@ -37,11 +40,15 @@ using firebolt::rialto::MetricEvent;
 using firebolt::rialto::MetricPhase;
 using firebolt::rialto::MetricType;
 using firebolt::rialto::VideoFrameCounters;
+using firebolt::rialto::wrappers::GlibWrapperFactoryMock;
 using firebolt::rialto::wrappers::GlibWrapperMock;
+using firebolt::rialto::wrappers::GstWrapperFactoryMock;
 using firebolt::rialto::wrappers::GstWrapperMock;
+using firebolt::rialto::wrappers::IFactoryAccessor;
 using ::testing::_;
 using ::testing::AnyNumber;
 using ::testing::Invoke;
+using ::testing::Return;
 using ::testing::StrictMock;
 
 namespace
@@ -52,8 +59,7 @@ struct MetricWrappers
     std::shared_ptr<StrictMock<GlibWrapperMock>> glib;
 };
 
-// Strict mocks whose calls forward to the real GStreamer/GLib functions. Unit-test builds do not compile the real
-// wrappers, so without these the metrics code would dereference null factories.
+// Strict mocks whose calls forward to the real GStreamer/GLib functions.
 MetricWrappers makeForwardingWrappers()
 {
     MetricWrappers wrappers{std::make_shared<StrictMock<GstWrapperMock>>(),
@@ -100,17 +106,48 @@ MetricWrappers makeForwardingWrappers()
     return wrappers;
 }
 
+// Installs mock factories on IFactoryAccessor for the whole run, as the gstplayer and main unit tests do. Unit-test
+// builds do not provide real wrappers, so the mocks forward to the real GStreamer/GLib functions. RialtoMetrics and the
+// default validateMediaPipelineMetric() resolve their wrappers through these factories.
+class MetricWrapperFactoryEnvironment : public ::testing::Environment
+{
+public:
+    void SetUp() override
+    {
+        m_wrappers = makeForwardingWrappers();
+        m_gstWrapperFactory = std::make_shared<StrictMock<GstWrapperFactoryMock>>();
+        EXPECT_CALL(*m_gstWrapperFactory, getGstWrapper()).WillRepeatedly(Return(m_wrappers.gst));
+        m_glibWrapperFactory = std::make_shared<StrictMock<GlibWrapperFactoryMock>>();
+        EXPECT_CALL(*m_glibWrapperFactory, getGlibWrapper()).WillRepeatedly(Return(m_wrappers.glib));
+
+        IFactoryAccessor::instance().gstWrapperFactory() = m_gstWrapperFactory;
+        IFactoryAccessor::instance().glibWrapperFactory() = m_glibWrapperFactory;
+    }
+
+    void TearDown() override
+    {
+        IFactoryAccessor::instance().gstWrapperFactory() = nullptr;
+        IFactoryAccessor::instance().glibWrapperFactory() = nullptr;
+    }
+
+private:
+    MetricWrappers m_wrappers;
+    std::shared_ptr<StrictMock<GstWrapperFactoryMock>> m_gstWrapperFactory;
+    std::shared_ptr<StrictMock<GlibWrapperFactoryMock>> m_glibWrapperFactory;
+};
+
+[[maybe_unused]] const bool kMetricWrapperFactoryEnvironmentRegistered =
+    (::testing::AddGlobalTestEnvironment(new MetricWrapperFactoryEnvironment), true);
+
 RialtoMetrics makeMetrics(IRialtoMetrics::SinkStatsGetter getSinkStats = nullptr)
 {
-    MetricWrappers wrappers{makeForwardingWrappers()};
-    return RialtoMetrics{getSinkStats, wrappers.gst, wrappers.glib};
+    return RialtoMetrics{getSinkStats};
 }
 
 GstFlowReturn validateMetric(const GstStructure *msg, MetricEvent &out, GstMessage *gstMessage = nullptr,
                              ElementToSourceMapper *mapper = nullptr, int32_t *outSessionId = nullptr)
 {
-    MetricWrappers wrappers{makeForwardingWrappers()};
-    return validateMediaPipelineMetric(*wrappers.gst, *wrappers.glib, msg, out, gstMessage, mapper, outSessionId);
+    return validateMediaPipelineMetric(msg, out, gstMessage, mapper, outSessionId);
 }
 } // namespace
 

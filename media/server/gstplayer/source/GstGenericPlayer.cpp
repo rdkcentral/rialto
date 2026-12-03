@@ -641,8 +641,6 @@ void GstGenericPlayer::registerMetricElement(GstElement *element, MediaSourceTyp
     }
 
     ElementToSourceMapper *mapper = m_metrics->getElementToSourceMapper();
-    // Defensive unregister: remove any stale entry at this address before re-registering
-    mapper->UnregisterElement(element);
     mapper->RegisterElement(element, static_cast<uint32_t>(sessionId), static_cast<uint32_t>(sourceId));
     if (std::find_if(m_registeredMetricElements.begin(), m_registeredMetricElements.end(),
                      [element](const PendingMetricElement &registered)
@@ -2065,6 +2063,12 @@ bool GstGenericPlayer::reattachSource(const std::unique_ptr<IMediaPipeline::Medi
     if (oldCaps)
         m_gstWrapper->gstCapsUnref(oldCaps);
 
+    // Rebind retained elements only once the source transition has succeeded
+    {
+        std::lock_guard<std::mutex> lock(m_metricMutex);
+        rebindRegisteredMetricElements(source->getType());
+    }
+
     return true;
 }
 
@@ -3383,7 +3387,6 @@ void GstGenericPlayer::setMetricSessionId(int32_t sessionId)
 void GstGenericPlayer::setMetricSourceId(MediaSourceType type, int32_t sourceId)
 {
     std::lock_guard<std::mutex> lock(m_metricMutex);
-    const int32_t previousSourceId = getMetricSourceId(type);
     if (type == MediaSourceType::AUDIO)
     {
         m_metricAudioSourceId = sourceId;
@@ -3393,10 +3396,6 @@ void GstGenericPlayer::setMetricSourceId(MediaSourceType type, int32_t sourceId)
         m_metricVideoSourceId = sourceId;
     }
     registerPendingMetricElements();
-    if (previousSourceId != sourceId)
-    {
-        rebindRegisteredMetricElements(type);
-    }
 }
 
 int32_t GstGenericPlayer::getMetricSourceId(MediaSourceType type) const
