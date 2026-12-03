@@ -1310,6 +1310,34 @@ public:
     virtual bool gstStructureHasField(const GstStructure *structure, const gchar *fieldname) const = 0;
 
     /**
+     * @brief Gets the structure of a message (see gst_message_get_structure).
+     *
+     * @param message : a GstMessage.
+     *
+     * @retval the structure or NULL if the message has none
+     */
+    virtual const GstStructure *gstMessageGetStructure(GstMessage *message) const = 0;
+
+    /**
+     * @brief Gets the name of a structure (see gst_structure_get_name).
+     *
+     * @param structure : a GstStructure.
+     *
+     * @retval the structure name
+     */
+    virtual const gchar *gstStructureGetName(const GstStructure *structure) const = 0;
+
+    /**
+     * @brief Gets the value of a structure field (see gst_structure_get_value).
+     *
+     * @param structure : a GstStructure.
+     * @param fieldname : the name of the field
+     *
+     * @retval the value or NULL if the field does not exist
+     */
+    virtual const GValue *gstStructureGetValue(const GstStructure *structure, const gchar *fieldname) const = 0;
+
+    /**
      * @brief Update the segment structure with the field values of a seek event (see gst_event_new_seek).
      *
      * @param[in] segment   : a GstSegment structure.
@@ -1450,6 +1478,15 @@ public:
      * @return TRUE if element is an instance of GstBaseParse
      */
     virtual gboolean gstIsBaseParse(GstElement *element) const = 0;
+
+    /**
+     * @brief Checks, if object is an instance of GstElement
+     *
+     * @param object  : a GstObject
+     *
+     * @return TRUE if object is an instance of GstElement
+     */
+    virtual gboolean gstIsElement(GstObject *object) const = 0;
 
     /**
      * @brief By default, the base class will guess PTS timestamps using a simple interpolation (previous timestamp +

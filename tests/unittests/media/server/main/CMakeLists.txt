@@ -154,6 +154,7 @@ target_link_libraries(
 
         # # Link application source
         RialtoServerMain
+        RialtoMetrics
         RialtoPlayerCommon
         RialtoCommonMisc
         )
