@@ -18,11 +18,18 @@
  */
 
 #include "RialtoMetrics.h"
+#include "GlibWrapperFactoryMock.h"
+#include "GlibWrapperMock.h"
+#include "GstWrapperFactoryMock.h"
+#include "GstWrapperMock.h"
+#include "IFactoryAccessor.h"
 #include "RialtoLogging.h"
 #include <atomic>
 #include <chrono>
+#include <gmock/gmock.h>
 #include <gst/gst.h>
 #include <gtest/gtest.h>
+#include <memory>
 #include <string>
 #include <thread>
 #include <vector>
@@ -33,6 +40,116 @@ using firebolt::rialto::MetricEvent;
 using firebolt::rialto::MetricPhase;
 using firebolt::rialto::MetricType;
 using firebolt::rialto::VideoFrameCounters;
+using firebolt::rialto::wrappers::GlibWrapperFactoryMock;
+using firebolt::rialto::wrappers::GlibWrapperMock;
+using firebolt::rialto::wrappers::GstWrapperFactoryMock;
+using firebolt::rialto::wrappers::GstWrapperMock;
+using firebolt::rialto::wrappers::IFactoryAccessor;
+using ::testing::_;
+using ::testing::AnyNumber;
+using ::testing::Invoke;
+using ::testing::Return;
+using ::testing::StrictMock;
+
+namespace
+{
+struct MetricWrappers
+{
+    std::shared_ptr<StrictMock<GstWrapperMock>> gst;
+    std::shared_ptr<StrictMock<GlibWrapperMock>> glib;
+};
+
+// Strict mocks whose calls forward to the real GStreamer/GLib functions.
+MetricWrappers makeForwardingWrappers()
+{
+    MetricWrappers wrappers{std::make_shared<StrictMock<GstWrapperMock>>(),
+                            std::make_shared<StrictMock<GlibWrapperMock>>()};
+
+    EXPECT_CALL(*wrappers.gst, gstMessageGetStructure(_))
+        .Times(AnyNumber())
+        .WillRepeatedly(Invoke([](GstMessage *message) { return gst_message_get_structure(message); }));
+    EXPECT_CALL(*wrappers.gst, gstStructureHasName(_, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Invoke([](const GstStructure *structure, const gchar *name)
+                               { return gst_structure_has_name(structure, name) != FALSE; }));
+    EXPECT_CALL(*wrappers.gst, gstStructureGetName(_))
+        .Times(AnyNumber())
+        .WillRepeatedly(Invoke([](const GstStructure *structure) { return gst_structure_get_name(structure); }));
+    EXPECT_CALL(*wrappers.gst, gstStructureHasField(_, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Invoke([](const GstStructure *structure, const gchar *field)
+                               { return gst_structure_has_field(structure, field) != FALSE; }));
+    EXPECT_CALL(*wrappers.gst, gstStructureGetValue(_, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Invoke([](const GstStructure *structure, const gchar *field)
+                               { return gst_structure_get_value(structure, field); }));
+    EXPECT_CALL(*wrappers.gst, gstIsElement(_))
+        .Times(AnyNumber())
+        .WillRepeatedly(Invoke([](GstObject *object) { return GST_IS_ELEMENT(object) != FALSE; }));
+
+    EXPECT_CALL(*wrappers.glib, gTypeName(_))
+        .Times(AnyNumber())
+        .WillRepeatedly(Invoke([](GType type) { return g_type_name(type); }));
+    EXPECT_CALL(*wrappers.glib, gValueHolds(_, _))
+        .Times(AnyNumber())
+        .WillRepeatedly(Invoke([](const GValue *value, GType type) { return g_type_check_value_holds(value, type); }));
+    EXPECT_CALL(*wrappers.glib, gValueGetUint(_))
+        .Times(AnyNumber())
+        .WillRepeatedly(Invoke([](const GValue *value) { return g_value_get_uint(value); }));
+    EXPECT_CALL(*wrappers.glib, gValueGetInt64(_))
+        .Times(AnyNumber())
+        .WillRepeatedly(Invoke([](const GValue *value) { return g_value_get_int64(value); }));
+    EXPECT_CALL(*wrappers.glib, gValueGetUint64(_))
+        .Times(AnyNumber())
+        .WillRepeatedly(Invoke([](const GValue *value) { return g_value_get_uint64(value); }));
+
+    return wrappers;
+}
+
+// Installs mock factories on IFactoryAccessor for the whole run, as the gstplayer and main unit tests do. Unit-test
+// builds do not provide real wrappers, so the mocks forward to the real GStreamer/GLib functions. RialtoMetrics and the
+// default validateMediaPipelineMetric() resolve their wrappers through these factories.
+class MetricWrapperFactoryEnvironment : public ::testing::Environment
+{
+public:
+    void SetUp() override
+    {
+        m_wrappers = makeForwardingWrappers();
+        m_gstWrapperFactory = std::make_shared<StrictMock<GstWrapperFactoryMock>>();
+        EXPECT_CALL(*m_gstWrapperFactory, getGstWrapper()).WillRepeatedly(Return(m_wrappers.gst));
+        m_glibWrapperFactory = std::make_shared<StrictMock<GlibWrapperFactoryMock>>();
+        EXPECT_CALL(*m_glibWrapperFactory, getGlibWrapper()).WillRepeatedly(Return(m_wrappers.glib));
+
+        IFactoryAccessor::instance().gstWrapperFactory() = m_gstWrapperFactory;
+        IFactoryAccessor::instance().glibWrapperFactory() = m_glibWrapperFactory;
+    }
+
+    void TearDown() override
+    {
+        IFactoryAccessor::instance().gstWrapperFactory() = nullptr;
+        IFactoryAccessor::instance().glibWrapperFactory() = nullptr;
+    }
+
+private:
+    MetricWrappers m_wrappers;
+    std::shared_ptr<StrictMock<GstWrapperFactoryMock>> m_gstWrapperFactory;
+    std::shared_ptr<StrictMock<GlibWrapperFactoryMock>> m_glibWrapperFactory;
+};
+
+[[maybe_unused]] const bool kMetricWrapperFactoryEnvironmentRegistered =
+    (::testing::AddGlobalTestEnvironment(new MetricWrapperFactoryEnvironment), true);
+
+RialtoMetrics makeMetrics(IRialtoMetrics::SinkStatsGetter getSinkStats = nullptr)
+{
+    return RialtoMetrics{getSinkStats};
+}
+
+GstFlowReturn validateMetric(const GstStructure *msg, MetricEvent &out, GstMessage *gstMessage = nullptr,
+                             ElementToSourceMapper *mapper = nullptr, int32_t *outSessionId = nullptr)
+{
+    return validateMediaPipelineMetric(msg, out, gstMessage, mapper, outSessionId);
+}
+} // namespace
 
 TEST(RialtoMetricsTest, ConvertsObservationKindValues)
 {
@@ -47,7 +164,7 @@ TEST(RialtoMetricsTest, ParsesElementMetricMessageWithMappedSessionAndSource)
 
     GstElement *source = gst_pipeline_new("metrics-source");
     ASSERT_NE(nullptr, source);
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     metrics.getElementToSourceMapper()->RegisterElement(source, 7U, 11U);
 
     GstStructure *structure = gst_structure_new("media-pipeline-metric", "metric", G_TYPE_UINT, 1U, "observation-kind",
@@ -74,7 +191,7 @@ TEST(RialtoMetricsTest, UnmappedElementDefaultsSessionAndSourceToZero)
 
     GstElement *source = gst_pipeline_new("metrics-source");
     ASSERT_NE(nullptr, source);
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
 
     GstStructure *structure = gst_structure_new("media-pipeline-metric", "metric", G_TYPE_UINT, 1U, "observation-kind",
                                                 G_TYPE_UINT, 1U, nullptr);
@@ -107,7 +224,7 @@ TEST(RialtoMetricsTest, ObservedAtUsesGstMessageTimestamp)
     constexpr std::uint64_t kAgeNs{1000000};
     GST_MESSAGE_TIMESTAMP(message) = nowNs - kAgeNs;
 
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     metrics.setSessionId(7);
     const auto unixBefore =
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -132,7 +249,7 @@ TEST(RialtoMetricsTest, IgnoresMalformedElementMetricMessage)
     gst_object_unref(source);
     ASSERT_NE(nullptr, message);
 
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     metrics.setSessionId(7);
     const auto parsed = metrics.onMetricMessage(message);
     gst_message_unref(message);
@@ -148,7 +265,7 @@ TEST(RialtoMetricsTest, AcceptsValidMessageAfterRejectedMessage)
 
     GstElement *source = gst_pipeline_new("metrics-source");
     ASSERT_NE(nullptr, source);
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     metrics.setSessionId(7);
     metrics.getElementToSourceMapper()->RegisterElement(source, 7U, 11U);
 
@@ -176,7 +293,7 @@ TEST(RialtoMetricsTest, CountsVideoDecodeErrorOccurrencesAsCorrupted)
 
     GstElement *source = gst_pipeline_new("metrics-source");
     ASSERT_NE(nullptr, source);
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     metrics.setSessionId(7);
     metrics.getElementToSourceMapper()->RegisterElement(source, 7U, 11U);
 
@@ -210,7 +327,7 @@ TEST(RialtoMetricsTest, RepeatedMessagesWithIncreasingPtsDoNotChangeOrDuplicateC
 
     GstElement *source = gst_pipeline_new("metrics-source");
     ASSERT_NE(nullptr, source);
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     metrics.setSessionId(7);
     metrics.getElementToSourceMapper()->RegisterElement(source, 7U, 11U);
 
@@ -253,7 +370,7 @@ TEST(RialtoMetricsTest, RepeatedMessagesWithIncreasingPtsDoNotChangeOrDuplicateC
 
 TEST(RialtoMetricsTest, ReturnsLatestSnapshotForSessionAndSource)
 {
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     metrics.updateFrameCounters(7, 11, CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 1, 2, 3}, 4});
     metrics.updateFrameCounters(7, 11, CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 5, 6, 7}, 8});
 
@@ -268,7 +385,7 @@ TEST(RialtoMetricsTest, ReturnsLatestSnapshotForSessionAndSource)
 
 TEST(RialtoMetricsTest, UpdatingSinkStatsUsesServerTimestampAndPreservesCorruption)
 {
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     metrics.updateFrameCounters(7, 11, CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 1, 2, 3}, 4});
     metrics.updateSinkStats(7, 11, 9, 6);
 
@@ -290,7 +407,7 @@ TEST(RialtoMetricsTest, UpdatingSinkStatsUsesServerTimestampAndPreservesCorrupti
 
 TEST(RialtoMetricsTest, GetFrameCountersRefreshesCacheFromSinkStatsAndKeepsCorruptedFrames)
 {
-    RialtoMetrics metrics(
+    RialtoMetrics metrics = makeMetrics(
         [](const MediaSourceType &, std::uint64_t &rendered, std::uint64_t &dropped)
         {
             rendered = 20;
@@ -309,7 +426,7 @@ TEST(RialtoMetricsTest, GetFrameCountersRefreshesCacheFromSinkStatsAndKeepsCorru
 TEST(RialtoMetricsTest, GetFrameCountersRequestsSinkStatsForRequestedSourceType)
 {
     MediaSourceType requestedType{MediaSourceType::UNKNOWN};
-    RialtoMetrics metrics(
+    RialtoMetrics metrics = makeMetrics(
         [&requestedType](const MediaSourceType &type, std::uint64_t &rendered, std::uint64_t &dropped)
         {
             requestedType = type;
@@ -326,7 +443,7 @@ TEST(RialtoMetricsTest, GetFrameCountersRequestsSinkStatsForRequestedSourceType)
 
 TEST(RialtoMetricsTest, GetFrameCountersRetainsCachedCountsWhenSinkStatsUnavailable)
 {
-    RialtoMetrics metrics([](const MediaSourceType &, std::uint64_t &, std::uint64_t &) { return false; });
+    RialtoMetrics metrics = makeMetrics([](const MediaSourceType &, std::uint64_t &, std::uint64_t &) { return false; });
     metrics.updateFrameCounters(7, 11, CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 1, 2, 3}, 4});
 
     CounterSnapshot counters;
@@ -337,7 +454,7 @@ TEST(RialtoMetricsTest, GetFrameCountersRetainsCachedCountsWhenSinkStatsUnavaila
 
 TEST(RialtoMetricsTest, FrameCountersNeverDecrease)
 {
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     metrics.updateFrameCounters(7, 11,
                                 CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 10, 5, 3}, 100});
     metrics.updateFrameCounters(7, 11, CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 8, 4, 2}, 90});
@@ -357,7 +474,7 @@ TEST(RialtoMetricsTest, ConcurrentQueriesReadConsistentSnapshots)
     constexpr std::uint64_t kIterations{10000};
     constexpr unsigned int kReaderCount{4};
 
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     metrics.updateFrameCounters(kSessionId, kSourceId,
                                 CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 0, 1, 2}, 3});
 
@@ -434,7 +551,7 @@ TEST(RialtoMetricsTest, RapidBusBurstOfValidAndInvalidMessagesLeavesStateConsist
     GstBus *bus = gst_bus_new();
     ASSERT_NE(nullptr, bus);
 
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     metrics.setSessionId(7);
     metrics.getElementToSourceMapper()->RegisterElement(source, 7U, 11U);
 
@@ -501,7 +618,7 @@ TEST(ValidateMediaPipelineMetricTest, AcceptsValidMediaPipelineMetricStructureNa
     ASSERT_NE(nullptr, msgStructure);
 
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
 
     gst_message_unref(message);
     gst_object_unref(source);
@@ -522,11 +639,11 @@ TEST(ValidateMediaPipelineMetricTest, ReusedOutputDoesNotKeepOptionalFieldsFromP
     ASSERT_NE(nullptr, occurrence);
 
     MetricEvent out;
-    EXPECT_EQ(GST_FLOW_OK, validateMediaPipelineMetric(episode, out));
+    EXPECT_EQ(GST_FLOW_OK, validateMetric(episode, out));
     ASSERT_TRUE(out.presentationTimeStampNs.has_value());
     ASSERT_TRUE(out.durationNs.has_value());
 
-    EXPECT_EQ(GST_FLOW_OK, validateMediaPipelineMetric(occurrence, out));
+    EXPECT_EQ(GST_FLOW_OK, validateMetric(occurrence, out));
     EXPECT_EQ(MetricPhase::OCCURRENCE, out.phase);
     EXPECT_FALSE(out.presentationTimeStampNs.has_value());
     EXPECT_FALSE(out.durationNs.has_value());
@@ -553,7 +670,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsStructureNamedMetric)
     ASSERT_NE(nullptr, msgStructure);
 
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
 
     gst_message_unref(message);
     gst_object_unref(source);
@@ -578,7 +695,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsStructureNamedLegacyMetric)
     ASSERT_NE(nullptr, msgStructure);
 
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
 
     gst_message_unref(message);
     gst_object_unref(source);
@@ -589,7 +706,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsStructureNamedLegacyMetric)
 TEST(ValidateMediaPipelineMetricTest, RejectsNullStructure)
 {
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(nullptr, out);
+    GstFlowReturn result = validateMetric(nullptr, out);
 
     EXPECT_EQ(GST_FLOW_ERROR, result);
 }
@@ -611,7 +728,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsMissingMetricField)
     ASSERT_NE(nullptr, msgStructure);
 
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
 
     gst_message_unref(message);
     gst_object_unref(source);
@@ -636,7 +753,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsMetricFieldWithWrongType)
     ASSERT_NE(nullptr, msgStructure);
 
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
 
     gst_message_unref(message);
     gst_object_unref(source);
@@ -664,7 +781,7 @@ TEST(ValidateMediaPipelineMetricTest, AcceptsAllValidMetricValuesOneToSeven)
         ASSERT_NE(nullptr, msgStructure);
 
         MetricEvent out;
-        GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+        GstFlowReturn result = validateMetric(msgStructure, out);
 
         gst_message_unref(message);
 
@@ -693,7 +810,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsMetricValueZero)
     ASSERT_NE(nullptr, msgStructure);
 
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
 
     gst_message_unref(message);
     gst_object_unref(source);
@@ -718,7 +835,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsMetricValueEight)
     ASSERT_NE(nullptr, msgStructure);
 
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
 
     gst_message_unref(message);
     gst_object_unref(source);
@@ -743,7 +860,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsMetricValueTwoFiftFive)
     ASSERT_NE(nullptr, msgStructure);
 
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
 
     gst_message_unref(message);
     gst_object_unref(source);
@@ -768,7 +885,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsMissingObservationPhaseField)
     ASSERT_NE(nullptr, msgStructure);
 
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
 
     gst_message_unref(message);
     gst_object_unref(source);
@@ -794,7 +911,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsObservationPhaseFieldWithWrongType)
     ASSERT_NE(nullptr, msgStructure);
 
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
 
     gst_message_unref(message);
     gst_object_unref(source);
@@ -822,7 +939,7 @@ TEST(ValidateMediaPipelineMetricTest, AcceptsAllValidObservationPhaseValues)
         ASSERT_NE(nullptr, msgStructure);
 
         MetricEvent out;
-        GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+        GstFlowReturn result = validateMetric(msgStructure, out);
 
         gst_message_unref(message);
 
@@ -852,7 +969,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsObservationPhaseValueZero)
     ASSERT_NE(nullptr, msgStructure);
 
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
 
     gst_message_unref(message);
     gst_object_unref(source);
@@ -878,7 +995,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsObservationPhaseValueFour)
     ASSERT_NE(nullptr, msgStructure);
 
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
 
     gst_message_unref(message);
     gst_object_unref(source);
@@ -888,7 +1005,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsObservationPhaseValueFour)
 
 namespace
 {
-std::string validateAndCaptureWarnings(GstStructure *structure, GstFlowReturn &result)
+std::string validateAndCaptureWarnings(const GstStructure *structure, GstFlowReturn &result)
 {
     std::string logs;
     firebolt::rialto::logging::setLogHandler(
@@ -904,7 +1021,7 @@ std::string validateAndCaptureWarnings(GstStructure *structure, GstFlowReturn &r
         true);
 
     MetricEvent out;
-    result = validateMediaPipelineMetric(structure, out);
+    result = validateMetric(structure, out);
     firebolt::rialto::logging::setLogHandler(RIALTO_COMPONENT_SERVER, nullptr, false);
     return logs;
 }
@@ -1004,7 +1121,7 @@ TEST(ElementToSourceMapperTest, UnregisterElementRemovesOnlyThatElement)
     ASSERT_NE(nullptr, first);
     ASSERT_NE(nullptr, second);
 
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     ElementToSourceMapper *mapper = metrics.getElementToSourceMapper();
     mapper->RegisterElement(first, 1U, 2U);
     mapper->RegisterElement(second, 3U, 4U);
@@ -1031,7 +1148,7 @@ TEST(ElementToSourceMapperTest, UnregisterAllElementsClearsEveryMapping)
     ASSERT_NE(nullptr, first);
     ASSERT_NE(nullptr, second);
 
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     ElementToSourceMapper *mapper = metrics.getElementToSourceMapper();
     mapper->RegisterElement(first, 1U, 2U);
     mapper->RegisterElement(second, 3U, 4U);
@@ -1056,7 +1173,7 @@ TEST(ElementToSourceMapperTest, NullElementsAreIgnoredAndUnknownElementIsNoOp)
     ASSERT_NE(nullptr, registered);
     ASSERT_NE(nullptr, unknown);
 
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     ElementToSourceMapper *mapper = metrics.getElementToSourceMapper();
     mapper->RegisterElement(nullptr, 1U, 2U);
     mapper->RegisterElement(registered, 3U, 4U);
@@ -1078,7 +1195,7 @@ TEST(RialtoMetricsTest, OnMetricMessageIgnoresNullAndUnrelatedMessages)
 {
     gst_init(nullptr, nullptr);
 
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     EXPECT_FALSE(metrics.onMetricMessage(nullptr).has_value());
 
     GstElement *source = gst_pipeline_new("metrics-source");
@@ -1119,7 +1236,7 @@ TEST(RialtoMetricsTest, FutureMessageTimestampFallsBackToCurrentTime)
     const std::uint64_t beforeNs = monotonicNowNs();
     GST_MESSAGE_TIMESTAMP(message) = beforeNs + kOneHourNs;
 
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     const auto parsed = metrics.onMetricMessage(message);
     const std::uint64_t afterNs = monotonicNowNs();
     gst_message_unref(message);
@@ -1141,7 +1258,7 @@ TEST(RialtoMetricsTest, MetricFromNonElementSourceKeepsDefaultSessionAndSource)
     gst_object_unref(bus);
     ASSERT_NE(nullptr, message);
 
-    RialtoMetrics metrics;
+    RialtoMetrics metrics = makeMetrics();
     metrics.setSessionId(7);
     const auto parsed = metrics.onMetricMessage(message);
     gst_message_unref(message);
@@ -1169,7 +1286,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsCountValueZero)
     ASSERT_NE(nullptr, msgStructure);
 
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
 
     gst_message_unref(message);
     gst_object_unref(source);
@@ -1183,7 +1300,7 @@ static GstFlowReturn validateOwnedStructure(GstStructure *structure, MetricEvent
     GstElement *source = gst_pipeline_new("test-source");
     GstMessage *message = gst_message_new_element(GST_OBJECT(source), structure);
     const GstStructure *msgStructure = gst_message_get_structure(message);
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
     gst_message_unref(message);
     gst_object_unref(source);
     return result;
@@ -1293,7 +1410,7 @@ TEST(ValidateMediaPipelineMetricTest, RejectsObservationPhaseValueTwoFiftFive)
     ASSERT_NE(nullptr, msgStructure);
 
     MetricEvent out;
-    GstFlowReturn result = validateMediaPipelineMetric(msgStructure, out);
+    GstFlowReturn result = validateMetric(msgStructure, out);
 
     gst_message_unref(message);
     gst_object_unref(source);

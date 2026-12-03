@@ -366,7 +366,7 @@ TEST_F(GstGenericPlayerTest, shouldRegisterElementSetUpBeforeMetricSourceIdIsKno
     EXPECT_EQ(static_cast<uint32_t>(kSourceId), sourceId);
 }
 
-TEST_F(GstGenericPlayerTest, shouldRebindRetainedAudioSinkWhenSourceIdChanges)
+TEST_F(GstGenericPlayerTest, shouldDeferRetainedAudioSinkRebind)
 {
     constexpr int32_t kSessionId{7};
     constexpr int32_t kOldSourceId{11};
@@ -415,9 +415,10 @@ TEST_F(GstGenericPlayerTest, shouldRebindRetainedAudioSinkWhenSourceIdChanges)
         .WillOnce(Return(ByMove(std::move(reattachTask))));
     m_sut->attachSource(newSource);
 
+    // The rebind is deferred until the worker's source transition succeeds, so the mapping keeps the old source ID
     ASSERT_TRUE(m_sut->getRialtoMetrics()->getElementToSourceMapper()->MapElement(m_element, sessionId, sourceId));
     EXPECT_EQ(static_cast<uint32_t>(kSessionId), sessionId);
-    EXPECT_EQ(static_cast<uint32_t>(kNewSourceId), sourceId);
+    EXPECT_EQ(static_cast<uint32_t>(kOldSourceId), sourceId);
 }
 
 TEST_F(GstGenericPlayerTest, shouldNotRegisterElementWithoutMetricSourceId)

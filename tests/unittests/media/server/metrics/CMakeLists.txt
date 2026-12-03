@@ -28,5 +28,7 @@ target_link_libraries(
         RialtoServerMetricsUnitTests
         RialtoMetrics
         RialtoLogging
+        ExternalLibraryMocks
+        RialtoWrappersMocks
         PkgConfig::RialtoMetricsTestGStreamer
 )
