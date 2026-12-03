@@ -162,6 +162,13 @@ public:
     virtual void notifyQos(MediaSourceType mediaSourceType, const QosInfo &qosInfo) = 0;
 
     /**
+     * @brief Notifies the client of a validated playback metric event.
+     *
+     * @param[in] metric       : The parsed and validated metric event.
+     */
+    virtual void notifyMetric(const MetricEvent &metric) = 0;
+
+    /**
      * @brief Notifies the client that buffer underflow occurred.
      *
      * Notification shall be sent whenever a video/audio buffer underflow occurs
