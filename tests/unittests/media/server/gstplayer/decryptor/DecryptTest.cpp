@@ -373,7 +373,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldWaitForKeyStatusChangeWhen
                              {
                                  std::unique_lock<std::mutex> lock{m_mutex};
                                  m_cv.wait(lock, [&]() { return m_subscribedForKeyStatusChange; });
-                                 std::this_thread::sleep_for(std::chrono::milliseconds{20});
+                                 std::this_thread::sleep_for(std::chrono::milliseconds{200});
                                  m_gstRialtoDecryptorPrivate->onKeyStatusChanged(m_keyVector, KeyStatus::USABLE);
                              }};
 
@@ -399,7 +399,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldWaitForStateChangeToNullWh
                              {
                                  std::unique_lock<std::mutex> lock{m_mutex};
                                  m_cv.wait(lock, [&]() { return m_subscribedForKeyStatusChange; });
-                                 std::this_thread::sleep_for(std::chrono::milliseconds{20});
+                                 std::this_thread::sleep_for(std::chrono::milliseconds{200});
                                  m_gstRialtoDecryptorPrivate->onStateChangeToNull();
                              }};
 
