@@ -42,7 +42,7 @@ using testing::StrEq;
 
 namespace
 {
-constexpr const char *kCaptureHalLibraryEnv{"RIALTO_CAPTURE_HAL_LIBRARY"};
+constexpr const char *kCaptureHalLibraryEnv{"RDK_CAPTURE_LIBRARY"};
 constexpr const char *kCaptureCodec{"video/x-h264, alignment=(string)nal, stream-format=(string)raw"};
 constexpr std::uint32_t kStandInPoolId{1};
 constexpr std::uint32_t kStandInSlotCount{3};

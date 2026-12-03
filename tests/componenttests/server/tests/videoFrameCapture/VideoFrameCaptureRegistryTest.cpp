@@ -29,7 +29,7 @@ namespace firebolt::rialto::server::ct
 {
 namespace
 {
-constexpr const char *kCaptureHalLibraryEnv{"RIALTO_CAPTURE_HAL_LIBRARY"};
+constexpr const char *kCaptureHalLibraryEnv{"RDK_CAPTURE_LIBRARY"};
 } // namespace
 
 class VideoFrameCaptureRegistryTest : public RialtoServerComponentTest

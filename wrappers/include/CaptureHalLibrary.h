@@ -53,7 +53,7 @@ public:
     /** Default library name (SoC capture spec 8.1). */
     static constexpr const char *kDefaultLibraryName{"lib_capture_hal.so"};
     /** Environment variable that overrides the library name. */
-    static constexpr const char *kLibraryNameEnv{"RIALTO_CAPTURE_HAL_LIBRARY"};
+    static constexpr const char *kLibraryNameEnv{"RDK_CAPTURE_LIBRARY"};
     /** Exported factory symbol. */
     static constexpr const char *kFactorySymbol{"createCaptureSession"};
 

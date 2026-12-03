@@ -64,7 +64,7 @@ public:
 /**
  * @brief Loads the vendor capture HAL library and creates sessions from it (SoC capture spec 8.1).
  *
- * The library is lib_capture_hal.so unless RIALTO_CAPTURE_HAL_LIBRARY names another one. It is loaded on first use
+ * The library is lib_capture_hal.so unless RDK_CAPTURE_LIBRARY names another one. It is loaded on first use
  * and stays loaded until this object and every session created from it are gone.
  */
 class ICaptureHalLibrary
