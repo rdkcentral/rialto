@@ -557,6 +557,21 @@ public:
         return gst_structure_has_field(structure, fieldname);
     }
 
+    const GstStructure *gstMessageGetStructure(GstMessage *message) const override
+    {
+        return gst_message_get_structure(message);
+    }
+
+    const gchar *gstStructureGetName(const GstStructure *structure) const override
+    {
+        return gst_structure_get_name(structure);
+    }
+
+    const GValue *gstStructureGetValue(const GstStructure *structure, const gchar *fieldname) const override
+    {
+        return gst_structure_get_value(structure, fieldname);
+    }
+
     gboolean gstSegmentDoSeek(GstSegment *segment, gdouble rate, GstFormat format, GstSeekFlags flags,
                               GstSeekType startType, guint64 start, GstSeekType stopType, guint64 stop,
                               gboolean *update) const override
@@ -614,6 +629,8 @@ public:
     void gstValueSetBuffer(GValue *value, GstBuffer *buffer) const override { gst_value_set_buffer(value, buffer); }
 
     gboolean gstIsBaseParse(GstElement *element) const { return GST_IS_BASE_PARSE(element); }
+
+    gboolean gstIsElement(GstObject *object) const override { return GST_IS_ELEMENT(object); }
 
     void gstBaseParseSetPtsInterpolation(GstBaseParse *parse, gboolean ptsInterpolate) const override
     {
