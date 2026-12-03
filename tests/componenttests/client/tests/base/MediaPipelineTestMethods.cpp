@@ -2143,9 +2143,11 @@ void MediaPipelineTestMethods::shouldFailToGetSupportedVideoMimeTypes()
             Invoke(&(*m_mediaPipelineCapabilitiesModuleMock), &MediaPipelineCapabilitiesModuleMock::failureReturn)));
 }
 
-void MediaPipelineTestMethods::getSupportedVideoMimeTypesFailure()
+void MediaPipelineTestMethods::getDefaultVideoMimeTypesOnFailure()
 {
-    EXPECT_TRUE(m_mediaPipelineCapabilities->getSupportedMimeTypes(firebolt::rialto::MediaSourceType::VIDEO).empty());
+    const std::vector<std::string> kDefaultVideoMimeTypes{"video/h264", "video/h265", "video/x-av1", "video/x-vp9"};
+    EXPECT_EQ(m_mediaPipelineCapabilities->getSupportedMimeTypes(firebolt::rialto::MediaSourceType::VIDEO),
+              kDefaultVideoMimeTypes);
 }
 
 void MediaPipelineTestMethods::getSupportedVideoMimeTypes()

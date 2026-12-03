@@ -27,6 +27,23 @@ namespace
 {
 constexpr int kMaxCapabilityQueryAttempts{2};
 constexpr std::chrono::milliseconds kCapabilityQueryRetryDelay{100};
+
+// Used when the server cannot be reached, so that rialto sinks never register empty caps.
+// The server still validates the real caps when a source is attached.
+std::vector<std::string> getDefaultMimeTypes(firebolt::rialto::MediaSourceType sourceType)
+{
+    switch (sourceType)
+    {
+    case firebolt::rialto::MediaSourceType::VIDEO:
+        return {"video/h264", "video/h265", "video/x-av1", "video/x-vp9"};
+    case firebolt::rialto::MediaSourceType::AUDIO:
+        return {"audio/mp4", "audio/aac", "audio/mp3", "audio/x-eac3", "audio/x-opus"};
+    case firebolt::rialto::MediaSourceType::SUBTITLE:
+        return {"text/vtt", "text/ttml"};
+    default:
+        return {};
+    }
+}
 } // namespace
 
 namespace firebolt::rialto::client
@@ -107,9 +124,9 @@ std::vector<std::string> MediaPipelineCapabilitiesIpc::getSupportedMimeTypes(Med
             std::this_thread::sleep_for(kCapabilityQueryRetryDelay);
         }
     }
-    RIALTO_CLIENT_LOG_ERROR("Failed to get supported mime types after %d attempts, returning empty list",
+    RIALTO_CLIENT_LOG_ERROR("Failed to get supported mime types after %d attempts, using default mime types",
                             kMaxCapabilityQueryAttempts);
-    return {};
+    return getDefaultMimeTypes(sourceType);
 }
 
 bool MediaPipelineCapabilitiesIpc::tryGetSupportedMimeTypes(MediaSourceType sourceType,

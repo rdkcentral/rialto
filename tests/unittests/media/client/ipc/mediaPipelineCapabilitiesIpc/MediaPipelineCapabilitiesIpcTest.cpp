@@ -26,8 +26,12 @@ using ::testing::WithArgs;
 
 namespace
 {
+const std::vector<std::string> kDefaultVideoMimeTypes{"video/h264", "video/h265", "video/x-av1", "video/x-vp9"};
+const std::vector<std::string> kDefaultAudioMimeTypes{"audio/mp4", "audio/aac", "audio/mp3", "audio/x-eac3",
+                                                      "audio/x-opus"};
+const std::vector<std::string> kDefaultSubtitleMimeTypes{"text/vtt", "text/ttml"};
 const char *kPropertyName = "immediate-output";
-}
+} // namespace
 class MediaPipelineCapabilitiesIpcTest : public IpcModuleBase, public ::testing::Test
 {
 protected:
@@ -138,7 +142,7 @@ TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedMimeTypesDisconnected)
     expectIpcApiCallDisconnected();
     expectRetryAttachFailure();
 
-    EXPECT_EQ(m_sut->getSupportedMimeTypes(MediaSourceType::VIDEO), std::vector<std::string>{});
+    EXPECT_EQ(m_sut->getSupportedMimeTypes(MediaSourceType::VIDEO), kDefaultVideoMimeTypes);
 }
 
 TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedMimeTypesDisconnectedReconnectChannel)
@@ -161,7 +165,40 @@ TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedMimeTypesFailure)
 
     EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("getSupportedMimeTypes"), _, _, _, _)).Times(2);
 
-    EXPECT_EQ(m_sut->getSupportedMimeTypes(MediaSourceType::VIDEO), std::vector<std::string>{});
+    EXPECT_EQ(m_sut->getSupportedMimeTypes(MediaSourceType::VIDEO), kDefaultVideoMimeTypes);
+}
+
+TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedMimeTypesFailureReturnsDefaultAudioMimeTypes)
+{
+    createMediaPipelineCapabilitiesIpc();
+    expectIpcApiCallFailure();
+    expectIpcApiCallFailure();
+
+    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("getSupportedMimeTypes"), _, _, _, _)).Times(2);
+
+    EXPECT_EQ(m_sut->getSupportedMimeTypes(MediaSourceType::AUDIO), kDefaultAudioMimeTypes);
+}
+
+TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedMimeTypesFailureReturnsDefaultSubtitleMimeTypes)
+{
+    createMediaPipelineCapabilitiesIpc();
+    expectIpcApiCallFailure();
+    expectIpcApiCallFailure();
+
+    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("getSupportedMimeTypes"), _, _, _, _)).Times(2);
+
+    EXPECT_EQ(m_sut->getSupportedMimeTypes(MediaSourceType::SUBTITLE), kDefaultSubtitleMimeTypes);
+}
+
+TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedMimeTypesFailureReturnsEmptyListForUnknownSource)
+{
+    createMediaPipelineCapabilitiesIpc();
+    expectIpcApiCallFailure();
+    expectIpcApiCallFailure();
+
+    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("getSupportedMimeTypes"), _, _, _, _)).Times(2);
+
+    EXPECT_TRUE(m_sut->getSupportedMimeTypes(MediaSourceType::UNKNOWN).empty());
 }
 
 TEST_F(MediaPipelineCapabilitiesIpcTest, GetSupportedMimeTypesFailureThenRetrySucceeds)

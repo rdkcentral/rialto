@@ -256,7 +256,7 @@ protected:
     void getSupportedVideoMimeTypes();
     void shouldGetSupportedVideoMimeTypesOnRetry();
     void shouldFailToGetSupportedVideoMimeTypes();
-    void getSupportedVideoMimeTypesFailure();
+    void getDefaultVideoMimeTypesOnFailure();
     void getUnknownMimeTypes();
     void isMimeTypeSupported();
     void getSupportedProperties();
