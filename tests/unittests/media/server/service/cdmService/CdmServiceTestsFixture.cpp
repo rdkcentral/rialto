@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -60,7 +61,9 @@ CdmServiceTests::CdmServiceTests()
           dynamic_cast<StrictMock<firebolt::rialto::MediaKeysCapabilitiesMock> &>(*m_mediaKeysCapabilities)},
       m_mediaKeysClientMock{std::make_shared<StrictMock<firebolt::rialto::MediaKeysClientMock>>()},
       m_heartbeatProcedureMock{std::make_shared<StrictMock<firebolt::rialto::server::HeartbeatProcedureMock>>()},
-      m_sut{m_mediaKeysFactoryMock, m_mediaKeysCapabilitiesFactoryMock}
+      m_ocdmFactoryMock{std::make_shared<StrictMock<firebolt::rialto::wrappers::OcdmFactoryMock>>()},
+      m_ocdmMock{std::make_shared<StrictMock<firebolt::rialto::wrappers::OcdmMock>>()},
+      m_sut{m_mediaKeysFactoryMock, m_mediaKeysCapabilitiesFactoryMock, m_ocdmFactoryMock}
 {
 }
 
@@ -236,6 +239,11 @@ void CdmServiceTests::mediaKeysWillDecryptWithStatus(firebolt::rialto::MediaKeyE
     EXPECT_CALL(m_mediaKeysMock, decrypt(kKeySessionId, _, _)).WillOnce(Return(status));
 }
 
+void CdmServiceTests::mediaKeysWillDecryptMultiWithStatus(firebolt::rialto::MediaKeyErrorStatus status)
+{
+    EXPECT_CALL(m_mediaKeysMock, decryptMulti(kKeySessionId, _, _)).WillOnce(Return(status));
+}
+
 void CdmServiceTests::mediaKeysWillSelectKeyIdWithStatus(firebolt::rialto::MediaKeyErrorStatus status)
 {
     EXPECT_CALL(m_mediaKeysMock, selectKeyId(kKeySessionId, keyId)).WillOnce(Return(status));
@@ -330,6 +338,15 @@ void CdmServiceTests::decryptShouldReturnStatus(firebolt::rialto::MediaKeyErrorS
     EXPECT_EQ(status, m_sut.decrypt(kKeySessionId, &encryptedData, &caps));
 }
 
+void CdmServiceTests::decryptMultiShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status)
+{
+    GstBuffer encryptedData1{};
+    GstBuffer encryptedData2{};
+    std::vector<GstBuffer *> bufferVec{&encryptedData1, &encryptedData2};
+    GstCaps caps{};
+    EXPECT_EQ(status, m_sut.decryptMulti(kKeySessionId, bufferVec, &caps));
+}
+
 void CdmServiceTests::selectKeyIdShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status)
 {
     EXPECT_EQ(status, m_sut.selectKeyId(kKeySessionId, keyId));
@@ -393,6 +410,26 @@ void CdmServiceTests::releaseKeySessionShouldReturnStatus(firebolt::rialto::Medi
 void CdmServiceTests::isExtendedInterfaceUsedShouldReturn(bool result)
 {
     EXPECT_EQ(result, m_sut.isExtendedInterfaceUsed(kKeySessionId));
+}
+
+void CdmServiceTests::ocdmFactoryWillReturnOcdm()
+{
+    EXPECT_CALL(*m_ocdmFactoryMock, getOcdm()).WillOnce(Return(m_ocdmMock));
+}
+
+void CdmServiceTests::ocdmFactoryWillReturnNullptr()
+{
+    EXPECT_CALL(*m_ocdmFactoryMock, getOcdm()).WillOnce(Return(nullptr));
+}
+
+void CdmServiceTests::ocdmWillReturnBatchDecryptionSupported(bool isSupported)
+{
+    EXPECT_CALL(*m_ocdmMock, isBatchDecryptionSupported()).WillOnce(Return(isSupported));
+}
+
+void CdmServiceTests::isBatchDecryptionSupportedShouldReturn(bool result)
+{
+    EXPECT_EQ(result, m_sut.isBatchDecryptionSupported());
 }
 
 void CdmServiceTests::getSupportedKeySystemsShouldSucceed()

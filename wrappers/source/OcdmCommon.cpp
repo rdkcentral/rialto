@@ -18,6 +18,7 @@
  */
 
 #include "OcdmCommon.h"
+#include <dlfcn.h>
 
 namespace firebolt::rialto::wrappers
 {
@@ -50,5 +51,12 @@ firebolt::rialto::MediaKeyErrorStatus convertOpenCdmError(const OpenCDMError &st
         return firebolt::rialto::MediaKeyErrorStatus::FAIL;
     }
     }
+}
+
+void *getOcdmLibraryHandle()
+{
+    // Keep the library handle for the lifetime of the process so the optional symbols remain valid.
+    static void *handle = dlopen("libocdm.so", RTLD_LAZY | RTLD_LOCAL);
+    return handle;
 }
 } // namespace firebolt::rialto::wrappers

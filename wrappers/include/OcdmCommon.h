@@ -34,6 +34,13 @@ namespace firebolt::rialto::wrappers
  * @retval the media key error status.
  */
 firebolt::rialto::MediaKeyErrorStatus convertOpenCdmError(const OpenCDMError &status);
+
+/**
+ * @brief Gets the handle of the ocdm library, used to look up the optional symbols.
+ *
+ * @retval the library handle or null if the library could not be opened.
+ */
+void *getOcdmLibraryHandle();
 } // namespace firebolt::rialto::wrappers
 
 #endif // FIREBOLT_RIALTO_WRAPPERS_OCDM_COMMON_H_
