@@ -938,7 +938,7 @@ void MediaKeysModuleServiceTests::sendLicenseRequestEvent()
 
 void MediaKeysModuleServiceTests::sendLicenseRenewalEvent()
 {
-    m_client->onLicenseRenewal(kKeySessionId, kLicenseRenewalMessage);
+    m_client->onLicenseRenewal(kKeySessionId, kLicenseRenewalMessage, kUrl);
 }
 
 void MediaKeysModuleServiceTests::sendKeyStatusesChangedEvent()
