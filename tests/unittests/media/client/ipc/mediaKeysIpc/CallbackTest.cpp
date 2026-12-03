@@ -24,7 +24,6 @@ class RialtoClientMediaKeysIpcCallbackTest : public MediaKeysIpcTestBase
 {
 protected:
     std::vector<unsigned char> m_licenseRequestMessage{'u', 'v', 'w'};
-    std::string m_url{"http://"};
     KeyStatusVector m_keyStatuses;
 
     RialtoClientMediaKeysIpcCallbackTest() { createMediaKeysIpc(); }
@@ -126,7 +125,7 @@ TEST_F(RialtoClientMediaKeysIpcCallbackTest, NotifyLicenseRenewal)
     createKeySession();
 
     EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
-    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(m_kKeySessionId, m_licenseRenewalMessage));
+    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(m_kKeySessionId, m_licenseRenewalMessage, m_url));
 
     m_licenseRenewalCb(createLicenseRenewalEvent());
 }

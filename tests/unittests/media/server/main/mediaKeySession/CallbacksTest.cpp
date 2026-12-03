@@ -53,7 +53,7 @@ protected:
 TEST_F(RialtoServerMediaKeySessionCallbacksTest, ProcessChallengeNoGenerateRequest)
 {
     mainThreadWillEnqueueTask();
-    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(m_kKeySessionId, m_kLicenseRenewalMessage));
+    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(m_kKeySessionId, m_kLicenseRenewalMessage, m_kUrl));
 
     m_mediaKeySession->onProcessChallenge(m_kUrl.c_str(), &m_kLicenseRenewalMessage[0], m_kLicenseRenewalMessage.size());
 }
