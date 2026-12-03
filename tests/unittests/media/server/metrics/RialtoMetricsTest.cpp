@@ -128,6 +128,11 @@ public:
     {
         IFactoryAccessor::instance().gstWrapperFactory() = nullptr;
         IFactoryAccessor::instance().glibWrapperFactory() = nullptr;
+
+        // gtest never deletes global environments, so release the mocks here to avoid leak reports at exit
+        m_wrappers = {};
+        m_gstWrapperFactory.reset();
+        m_glibWrapperFactory.reset();
     }
 
 private:
