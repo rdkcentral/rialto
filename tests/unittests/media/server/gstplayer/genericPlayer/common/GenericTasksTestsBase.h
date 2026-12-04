@@ -94,6 +94,10 @@ protected:
     void shouldSetupVideoElementWithoutFallbackAfterApiCall();
     void checkPendingGeometry(const firebolt::rialto::server::Rectangle &geometry);
     void shouldSetupVideoElementWithPendingImmediateOutput();
+    void shouldSkipImmediateOutputAlreadyAppliedInElementSetup();
+    void shouldSetImmediateOutputWhenElementSetupAppliedDifferentValue();
+    void checkImmediateOutputNotPending();
+    void checkElementSetupMarkCleared();
     void shouldSetupAudioSinkElementWithPendingLowLatency();
     void shouldSetupAudioSinkElementWithPendingLowLatencyAudioSink();
     void shouldSetupAudioDecoderElementWithPendingLowLatency();
