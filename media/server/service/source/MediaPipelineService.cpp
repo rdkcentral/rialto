@@ -56,10 +56,20 @@ MediaPipelineService::MediaPipelineService(
 MediaPipelineService::~MediaPipelineService()
 {
     RIALTO_SERVER_LOG_DEBUG("MediaPipelineService is destructed");
+    {
+        std::lock_guard<std::mutex> lock{m_teardownMutex};
+        m_isTeardownThreadRunning = false;
+    }
+    m_teardownCv.notify_all();
+    if (m_teardownThread.joinable())
+    {
+        m_teardownThread.join();
+    }
 }
 
 void MediaPipelineService::clearMediaPipelines()
 {
+    waitForPendingTeardowns();
     std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
     m_mediaPipelines.clear();
 }
@@ -73,6 +83,8 @@ bool MediaPipelineService::createSession(int sessionId, const std::shared_ptr<IM
         RIALTO_SERVER_LOG_ERROR("Skip to create session with id: %d - Session Server in Inactive state", sessionId);
         return false;
     }
+
+    waitForPendingTeardowns();
 
     {
         std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
@@ -112,6 +124,7 @@ bool MediaPipelineService::createSession(int sessionId, const std::shared_ptr<IM
 bool MediaPipelineService::destroySession(int sessionId)
 {
     RIALTO_SERVER_LOG_DEBUG("MediaPipelineService requested to destroy session with id: %d", sessionId);
+    std::unique_ptr<IMediaPipelineServerInternal> mediaPipeline;
     {
         std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
         auto mediaPipelineIter = m_mediaPipelines.find(sessionId);
@@ -120,9 +133,41 @@ bool MediaPipelineService::destroySession(int sessionId)
             RIALTO_SERVER_LOG_ERROR("Session with id: %d does not exists", sessionId);
             return false;
         }
+        mediaPipeline = std::move(mediaPipelineIter->second);
         m_mediaPipelines.erase(mediaPipelineIter);
     }
+    mediaPipeline.reset();
     RIALTO_SERVER_LOG_INFO("Session with id: %d destroyed", sessionId);
+    return true;
+}
+
+bool MediaPipelineService::destroySessionAsync(int sessionId, std::function<void()> &&onDestroyed)
+{
+    RIALTO_SERVER_LOG_DEBUG("MediaPipelineService requested to destroy session with id: %d asynchronously", sessionId);
+    std::unique_ptr<IMediaPipelineServerInternal> mediaPipeline;
+    {
+        std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
+        auto mediaPipelineIter = m_mediaPipelines.find(sessionId);
+        if (mediaPipelineIter == m_mediaPipelines.end())
+        {
+            RIALTO_SERVER_LOG_ERROR("Session with id: %d does not exists", sessionId);
+            return false;
+        }
+        mediaPipeline = std::move(mediaPipelineIter->second);
+        m_mediaPipelines.erase(mediaPipelineIter);
+    }
+
+    std::shared_ptr<IMediaPipelineServerInternal> pipelineToDestroy{std::move(mediaPipeline)};
+    scheduleTeardownTask(
+        [sessionId, pipelineToDestroy = std::move(pipelineToDestroy), onDestroyed = std::move(onDestroyed)]() mutable
+        {
+            pipelineToDestroy.reset();
+            RIALTO_SERVER_LOG_INFO("Session with id: %d destroyed", sessionId);
+            if (onDestroyed)
+            {
+                onDestroyed();
+            }
+        });
     return true;
 }
 
@@ -716,11 +761,91 @@ std::vector<std::string> MediaPipelineService::getSupportedProperties(MediaSourc
 void MediaPipelineService::ping(const std::shared_ptr<IHeartbeatProcedure> &heartbeatProcedure)
 {
     RIALTO_SERVER_LOG_DEBUG("Ping requested");
-    std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
-    for (const auto &mediaPipelinePair : m_mediaPipelines)
     {
-        auto &mediaPipeline = mediaPipelinePair.second;
-        mediaPipeline->ping(heartbeatProcedure->createHandler());
+        std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
+        for (const auto &mediaPipelinePair : m_mediaPipelines)
+        {
+            auto &mediaPipeline = mediaPipelinePair.second;
+            mediaPipeline->ping(heartbeatProcedure->createHandler());
+        }
+    }
+
+    bool isTeardownInProgress{false};
+    {
+        std::lock_guard<std::mutex> lock{m_teardownMutex};
+        isTeardownInProgress = m_pendingTeardownTasks > 0;
+    }
+    if (isTeardownInProgress)
+    {
+        std::shared_ptr<IHeartbeatHandler> heartbeatHandler{heartbeatProcedure->createHandler()};
+        scheduleTeardownTask([heartbeatHandler]() {});
+    }
+}
+
+void MediaPipelineService::scheduleTeardownTask(std::function<void()> &&task)
+{
+    bool isQueued{false};
+    {
+        std::lock_guard<std::mutex> lock{m_teardownMutex};
+        try
+        {
+            if (!m_teardownThread.joinable())
+            {
+                m_isTeardownThreadRunning = true;
+                m_teardownThread = std::thread(&MediaPipelineService::teardownThreadLoop, this);
+            }
+            m_teardownQueue.push(std::move(task));
+            ++m_pendingTeardownTasks;
+            isQueued = true;
+        }
+        catch (const std::exception &e)
+        {
+            RIALTO_SERVER_LOG_ERROR("Failed to schedule the teardown task, executing it synchronously: %s", e.what());
+        }
+    }
+    if (!isQueued)
+    {
+        task();
+        return;
+    }
+    m_teardownCv.notify_all();
+}
+
+void MediaPipelineService::teardownThreadLoop()
+{
+    std::unique_lock<std::mutex> lock{m_teardownMutex};
+    while (true)
+    {
+        m_teardownCv.wait(lock, [this]() { return !m_teardownQueue.empty() || !m_isTeardownThreadRunning; });
+        if (m_teardownQueue.empty())
+        {
+            break;
+        }
+        std::function<void()> task{std::move(m_teardownQueue.front())};
+        m_teardownQueue.pop();
+        lock.unlock();
+        try
+        {
+            task();
+        }
+        catch (const std::exception &e)
+        {
+            RIALTO_SERVER_LOG_ERROR("Teardown task failed: %s", e.what());
+        }
+        task = nullptr;
+        lock.lock();
+        --m_pendingTeardownTasks;
+        m_teardownCv.notify_all();
+    }
+}
+
+void MediaPipelineService::waitForPendingTeardowns()
+{
+    std::unique_lock<std::mutex> lock{m_teardownMutex};
+    if (m_pendingTeardownTasks > 0)
+    {
+        RIALTO_SERVER_LOG_INFO("Waiting for %zu pending media pipeline teardown task(s)", m_pendingTeardownTasks);
+        m_teardownCv.wait(lock, [this]() { return 0 == m_pendingTeardownTasks; });
     }
 }
 

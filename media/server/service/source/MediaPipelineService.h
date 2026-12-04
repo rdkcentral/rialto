@@ -31,6 +31,7 @@
 #include "ISharedMemoryBuffer.h"
 #include <atomic>
 #include <condition_variable>
+#include <cstddef>
 #include <functional>
 #include <map>
 #include <memory>
@@ -62,6 +63,7 @@ public:
     bool createSession(int sessionId, const std::shared_ptr<IMediaPipelineClient> &mediaPipelineClient,
                        std::uint32_t maxWidth, std::uint32_t maxHeight) override;
     bool destroySession(int sessionId) override;
+    bool destroySessionAsync(int sessionId, std::function<void()> &&onDestroyed) override;
     bool load(int sessionId, MediaType type, const std::string &mimeType, const std::string &url, bool isLive) override;
     bool attachSource(int sessionId, const std::unique_ptr<IMediaPipeline::MediaSource> &source) override;
     bool removeSource(int sessionId, std::int32_t sourceId) override;
@@ -120,6 +122,23 @@ public:
                                   const std::optional<common::VideoDecoderCapabilities> &videoCaps) override;
 
 private:
+    /**
+     * @brief Queues a task on the teardown thread, starting the thread if needed.
+     *
+     * Tasks are executed in order. If the thread cannot be started, the task is executed on the calling thread.
+     */
+    void scheduleTeardownTask(std::function<void()> &&task);
+
+    /**
+     * @brief Main loop of the teardown thread. Exits when stopped and the queue is empty.
+     */
+    void teardownThreadLoop();
+
+    /**
+     * @brief Blocks until all queued teardown tasks have been executed.
+     */
+    void waitForPendingTeardowns();
+
     IPlaybackService &m_playbackService;
     std::shared_ptr<IMainThread> m_playbackThread;
     std::shared_ptr<IMediaPipelineServerInternalFactory> m_mediaPipelineFactory;
@@ -129,6 +148,13 @@ private:
     IPrivateMetricsService &m_metricsService;
     std::map<int, std::unique_ptr<IMediaPipelineServerInternal>> m_mediaPipelines;
     std::mutex m_mediaPipelineMutex;
+
+    std::mutex m_teardownMutex;
+    std::condition_variable m_teardownCv;
+    std::queue<std::function<void()>> m_teardownQueue;
+    std::size_t m_pendingTeardownTasks{0};
+    bool m_isTeardownThreadRunning{false};
+    std::thread m_teardownThread;
 };
 } // namespace firebolt::rialto::server::service
 
