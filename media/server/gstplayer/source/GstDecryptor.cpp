@@ -69,7 +69,8 @@ static GstCaps *gst_rialto_decryptor_transform_caps(GstBaseTransform *, // NOLIN
                                                     GstPadDirection, GstCaps *, GstCaps *);
 static GstFlowReturn gst_rialto_decryptor_transform_ip(GstBaseTransform *base, // NOLINT(build/function_format)
                                                        GstBuffer *buffer);
-static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *element, GstStateChange transition);
+static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *element, // NOLINT(build/function_format)
+                                                              GstStateChange transition);
 static gboolean gst_rialto_decryptor_sink_event(GstBaseTransform *base, // NOLINT(build/function_format)
                                                 GstEvent *event);
 
