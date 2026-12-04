@@ -1585,7 +1585,8 @@ public:
      * @retval true on success.
      */
     virtual bool getFrameCounters(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
-                                  uint64_t &corruptedFrames, uint64_t &timestamp) {
+                                  uint64_t &corruptedFrames, uint64_t &timestamp)
+    {
         return false;
     }
 
