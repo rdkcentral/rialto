@@ -25,6 +25,7 @@
 #include <AudioDecoderCapabilities.h>
 #include <IIpcController.h>
 #include <VideoDecoderCapabilities.h>
+#include <chrono>
 #include <optional>
 
 using firebolt::rialto::ipc::common::deserialiseAudioCapabilities;
@@ -144,7 +145,9 @@ void ServerManagerModuleService::setConfiguration(::google::protobuf::RpcControl
     m_sessionServerManager.setPreloadedCapabilities(audioCaps, videoCaps);
 
     success &= m_sessionServerManager.configureServices(convertSessionServerState(request->initialsessionserverstate()),
-                                                        maxResource, kClientDisplayName, request->appname());
+                                                        maxResource, kClientDisplayName, request->appname(),
+                                                        std::chrono::milliseconds{request->decryptionwaittimems()},
+                                                        request->decryptionmaxretries());
     m_sessionServerManager.setLogLevels(static_cast<RIALTO_DEBUG_LEVEL>(request->loglevels().defaultloglevels()),
                                         static_cast<RIALTO_DEBUG_LEVEL>(request->loglevels().clientloglevels()),
                                         static_cast<RIALTO_DEBUG_LEVEL>(request->loglevels().sessionserverloglevels()),

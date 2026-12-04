@@ -36,7 +36,8 @@ public:
 
     void onLicenseRequest(int32_t keySessionId, const std::vector<unsigned char> &licenseRequestMessage,
                           const std::string &url) override;
-    void onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage) override;
+    void onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage,
+                          const std::string &url) override;
     void onKeyStatusesChanged(int32_t keySessionId, const KeyStatusVector &keyStatuses) override;
     void onLicenseRelease(int32_t keySessionId, const std::vector<unsigned char> &licenseReleaseMessage,
                           const std::string &url) override;

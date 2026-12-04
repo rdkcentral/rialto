@@ -83,7 +83,8 @@ void MediaKeysClient::onLicenseRequest(int32_t keySessionId, const std::vector<u
     m_ipcClient->sendEvent(event);
 }
 
-void MediaKeysClient::onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage)
+void MediaKeysClient::onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage,
+                                       const std::string &url)
 {
     RIALTO_SERVER_LOG_DEBUG("Sending LicenseRenewalEvent");
 
@@ -94,6 +95,7 @@ void MediaKeysClient::onLicenseRenewal(int32_t keySessionId, const std::vector<u
     }
     event->set_media_keys_handle(m_mediaKeysHandle);
     event->set_key_session_id(keySessionId);
+    event->set_url(url);
 
     m_ipcClient->sendEvent(event);
 }

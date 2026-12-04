@@ -123,6 +123,7 @@ std::shared_ptr<firebolt::rialto::LicenseRenewalEvent> MediaKeysIpcTestBase::cre
     auto licenseRenewalEvent = std::make_shared<firebolt::rialto::LicenseRenewalEvent>();
     licenseRenewalEvent->set_media_keys_handle(m_mediaKeysHandle);
     licenseRenewalEvent->set_key_session_id(m_kKeySessionId);
+    licenseRenewalEvent->set_url(m_url);
 
     for (auto it = m_licenseRenewalMessage.begin(); it != m_licenseRenewalMessage.end(); it++)
     {
