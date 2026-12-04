@@ -31,13 +31,13 @@
 using namespace firebolt::rialto;
 using namespace firebolt::rialto::server;
 
-using ::testing::Return;
-using ::testing::StrictMock;
 using firebolt::rialto::wrappers::GlibWrapperFactoryMock;
 using firebolt::rialto::wrappers::GlibWrapperMock;
 using firebolt::rialto::wrappers::GstWrapperFactoryMock;
 using firebolt::rialto::wrappers::GstWrapperMock;
 using firebolt::rialto::wrappers::IFactoryAccessor;
+using ::testing::Return;
+using ::testing::StrictMock;
 
 /**
  * Tests of the real decryptor GStreamer element, which cover the static callbacks (change_state, sink_event)
@@ -63,8 +63,8 @@ protected:
         IFactoryAccessor::instance().gstWrapperFactory() = m_gstWrapperFactoryMock;
         IFactoryAccessor::instance().glibWrapperFactory() = m_glibWrapperFactoryMock;
 
-        m_element = GstDecryptorElementFactory{}.createDecryptorElement(nullptr, &m_decryptionServiceMock,
-                                                                        m_gstWrapperMock);
+        m_element =
+            GstDecryptorElementFactory{}.createDecryptorElement(nullptr, &m_decryptionServiceMock, m_gstWrapperMock);
         ASSERT_NE(nullptr, m_element);
     }
 
