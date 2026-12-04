@@ -114,8 +114,12 @@ void CdmServiceTests::getSupportedRobustnessLevelsWillFail()
 
 void CdmServiceTests::willSubscribeForKeyStatusChange()
 {
-    EXPECT_CALL(m_mediaKeysMock, subscribeForKeyStatusChange(kKeySessionId, keyId, &m_decryptionServiceClientMock, _))
-        .WillOnce(Return(std::make_unique<firebolt::rialto::server::DecryptionServiceSubscriptionMock>()));
+    EXPECT_CALL(m_mediaKeysMock, subscribeForKeyStatusChange(kKeySessionId, keyId, &m_decryptionServiceClientMock, _));
+}
+
+void CdmServiceTests::willUnsubscribeFromKeyStatusChange()
+{
+    EXPECT_CALL(m_mediaKeysMock, unsubscribeFromKeyStatusChange(kKeySessionId, keyId, &m_decryptionServiceClientMock));
 }
 
 void CdmServiceTests::triggerSwitchToActiveSuccess()
@@ -474,7 +478,10 @@ void CdmServiceTests::getSupportedRobustnessLevelsShouldFail()
 void CdmServiceTests::subscribeForKeyStatusChangeShouldSucceed()
 {
     firebolt::rialto::KeyStatus status;
-    EXPECT_NE(nullptr, m_sut.subscribeForKeyStatusChange(kKeySessionId, keyId, &m_decryptionServiceClientMock, status));
+    auto subscription{m_sut.subscribeForKeyStatusChange(kKeySessionId, keyId, &m_decryptionServiceClientMock, status)};
+    EXPECT_NE(nullptr, subscription);
+    willUnsubscribeFromKeyStatusChange();
+    subscription.reset();
 }
 
 void CdmServiceTests::subscribeForKeyStatusChangeShouldFail()

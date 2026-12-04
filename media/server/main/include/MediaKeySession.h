@@ -95,9 +95,10 @@ public:
 
     MediaKeyErrorStatus selectKeyId(const std::vector<uint8_t> &keyId) override;
 
-    std::unique_ptr<IDecryptionServiceSubscription> subscribeForKeyStatusChange(const std::vector<uint8_t> &key,
-                                                                                IDecryptionServiceClient *client,
-                                                                                KeyStatus &currentState) override;
+    void subscribeForKeyStatusChange(const std::vector<uint8_t> &key, IDecryptionServiceClient *client,
+                                     KeyStatus &currentState) override;
+
+    void unsubscribeFromKeyStatusChange(const std::vector<uint8_t> &key, IDecryptionServiceClient *client) override;
 
     void onProcessChallenge(const char url[], const uint8_t challenge[], const uint16_t challengeLength) override;
 
@@ -108,23 +109,6 @@ public:
     void onError(const char message[]) override;
 
 private:
-    /**
-     * @brief Helper class for key status change subscription. It is used to unsubscribe from the MediaKeySession when
-     * the subscription is destroyed.
-     */
-    class DecryptionServiceSubscription : public IDecryptionServiceSubscription
-    {
-    public:
-        DecryptionServiceSubscription(MediaKeySession &mediaKeySession, const std::vector<uint8_t> &key,
-                                      IDecryptionServiceClient *client);
-        ~DecryptionServiceSubscription() override;
-
-    private:
-        MediaKeySession &m_mediaKeySession;
-        std::vector<uint8_t> m_key;
-        IDecryptionServiceClient *m_client;
-    };
-
     /**
      * @brief KeySystem type of the MediaKeys.
      */
@@ -242,14 +226,6 @@ private:
      * @retval True if an error was received.
      */
     bool checkForOcdmErrors(const char *operationStr);
-
-    /**
-     * @brief Unsubscribes from key status change notifications.
-     *
-     * @param[in] key    : The subscribed key
-     * @param[in] client : The client to unsubscribe.
-     */
-    void unsubscribeFromKeyStatusChange(const std::vector<uint8_t> &key, IDecryptionServiceClient *client);
 };
 } // namespace firebolt::rialto::server
 

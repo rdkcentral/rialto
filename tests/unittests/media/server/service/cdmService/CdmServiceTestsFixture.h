@@ -77,6 +77,7 @@ public:
     void getSupportedRobustnessLevelsWillSucceed();
     void getSupportedRobustnessLevelsWillFail();
     void willSubscribeForKeyStatusChange();
+    void willUnsubscribeFromKeyStatusChange();
 
     void triggerSwitchToActiveSuccess();
     void triggerSwitchToInactive();

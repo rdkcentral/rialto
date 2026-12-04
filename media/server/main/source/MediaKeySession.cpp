@@ -441,13 +441,11 @@ MediaKeyErrorStatus MediaKeySession::selectKeyId(const std::vector<uint8_t> &key
     return status;
 }
 
-std::unique_ptr<IDecryptionServiceSubscription>
-MediaKeySession::subscribeForKeyStatusChange(const std::vector<uint8_t> &key, IDecryptionServiceClient *client,
-                                             KeyStatus &currentState)
+void MediaKeySession::subscribeForKeyStatusChange(const std::vector<uint8_t> &key, IDecryptionServiceClient *client,
+                                                  KeyStatus &currentState)
 {
     currentState = m_ocdmSession->getStatus(key.data(), key.size());
     m_keyStatusSubscribers.push_back(std::make_pair(client, key));
-    return std::make_unique<DecryptionServiceSubscription>(*this, key, client);
 }
 
 void MediaKeySession::onProcessChallenge(const char url[], const uint8_t challenge[], const uint16_t challengeLength)
@@ -548,27 +546,10 @@ bool MediaKeySession::checkForOcdmErrors(const char *operationStr)
 
 void MediaKeySession::unsubscribeFromKeyStatusChange(const std::vector<uint8_t> &key, IDecryptionServiceClient *client)
 {
-    auto task = [&]()
-    {
-        m_keyStatusSubscribers
-            .erase(std::remove_if(m_keyStatusSubscribers.begin(), m_keyStatusSubscribers.end(),
-                                  [&](const std::pair<IDecryptionServiceClient *, std::vector<uint8_t>> &subscriber)
-                                  { return subscriber.first == client && subscriber.second == key; }),
-                   m_keyStatusSubscribers.end());
-    };
-    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
+    m_keyStatusSubscribers
+        .erase(std::remove_if(m_keyStatusSubscribers.begin(), m_keyStatusSubscribers.end(),
+                              [&](const std::pair<IDecryptionServiceClient *, std::vector<uint8_t>> &subscriber)
+                              { return subscriber.first == client && subscriber.second == key; }),
+               m_keyStatusSubscribers.end());
 }
-
-MediaKeySession::DecryptionServiceSubscription::DecryptionServiceSubscription(MediaKeySession &mediaKeySession,
-                                                                              const std::vector<uint8_t> &key,
-                                                                              IDecryptionServiceClient *client)
-    : m_mediaKeySession(mediaKeySession), m_key(key), m_client(client)
-{
-}
-
-MediaKeySession::DecryptionServiceSubscription::~DecryptionServiceSubscription()
-{
-    m_mediaKeySession.unsubscribeFromKeyStatusChange(m_key, m_client);
-}
-
-}; // namespace firebolt::rialto::server
+} // namespace firebolt::rialto::server

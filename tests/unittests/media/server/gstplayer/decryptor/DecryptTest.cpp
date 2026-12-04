@@ -601,11 +601,38 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldWaitForStateChangeToNullWh
     expectWidevineKeySystem();
     expectAddGstProtectionMeta(true);
     expectKeyPending();
+    m_gstRialtoDecryptorPrivate->onStateChangeToPaused();
 
     EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
         .WillOnce(Return(wrappers::DecryptionStatus::OK));
 
     EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+
+    notifyThread.join();
+}
+
+/**
+ * Test GstRialtoDecryptorPrivate waits for the flushing state before the decrypt if key not usable
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldWaitForFlushingWhenKeyNotUsable)
+{
+    std::thread notifyThread{[&]()
+                             {
+                                 std::unique_lock<std::mutex> lock{m_mutex};
+                                 m_cv.wait(lock, [&]() { return m_subscribedForKeyStatusChange; });
+                                 std::this_thread::sleep_for(std::chrono::milliseconds{200});
+                                 m_gstRialtoDecryptorPrivate->onFlushStart();
+                             }};
+
+    EXPECT_CALL(*m_protectionMetadataWrapperMock, getProtectionMetadataData(&m_buffer)).WillOnce(Return(&m_protectionData));
+    expectWidevineKeySystem();
+    expectAddGstProtectionMeta(true);
+    expectKeyPending();
+    m_gstRialtoDecryptorPrivate->onStateChangeToPaused();
+
+    EXPECT_EQ(GST_FLOW_FLUSHING, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+
+    m_gstRialtoDecryptorPrivate->onFlushStop();
 
     notifyThread.join();
 }

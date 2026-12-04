@@ -106,13 +106,19 @@ public:
      * @param[in]  key            : The key for the session.
      * @param[in]  client         : The decryption service client.
      * @param[out] currentState   : The current state of the key.
-     *
-     * @retval a RAII subscription object, unsubscribe will be called when the object is destroyed.
      */
-    virtual std::unique_ptr<IDecryptionServiceSubscription> subscribeForKeyStatusChange(int32_t keySessionId,
-                                                                                        const std::vector<uint8_t> &key,
-                                                                                        IDecryptionServiceClient *client,
-                                                                                        KeyStatus &currentState) = 0;
+    virtual void subscribeForKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key,
+                                             IDecryptionServiceClient *client, KeyStatus &currentState) = 0;
+
+    /**
+     * @brief Unsubscribes from key status change notifications.
+     *
+     * @param[in] keySessionId : The session id for the session.
+     * @param[in] key          : The subscribed key
+     * @param[in] client       : The client to unsubscribe.
+     */
+    virtual void unsubscribeFromKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key,
+                                                IDecryptionServiceClient *client) = 0;
 };
 } // namespace firebolt::rialto::server
 

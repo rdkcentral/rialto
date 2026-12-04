@@ -44,8 +44,10 @@ public:
     MOCK_METHOD(MediaKeyErrorStatus, setDrmHeader, (const std::vector<uint8_t> &requestData), (override));
     MOCK_METHOD(MediaKeyErrorStatus, getLastDrmError, (uint32_t & errorCode), (override));
     MOCK_METHOD(MediaKeyErrorStatus, selectKeyId, (const std::vector<uint8_t> &keyId), (override));
-    MOCK_METHOD(std::unique_ptr<IDecryptionServiceSubscription>, subscribeForKeyStatusChange,
+    MOCK_METHOD(void, subscribeForKeyStatusChange,
                 (const std::vector<uint8_t> &key, IDecryptionServiceClient *client, KeyStatus &currentState), (override));
+    MOCK_METHOD(void, unsubscribeFromKeyStatusChange,
+                (const std::vector<uint8_t> &key, IDecryptionServiceClient *client), (override));
 };
 } // namespace firebolt::rialto::server
 

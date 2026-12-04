@@ -107,8 +107,7 @@ TEST_F(RialtoServerMediaKeySessionCallbacksTest, KeyStatusUpdateWithSubscription
                                               m_keyStatusVec[0].first.size()))
         .WillOnce(Return(kInitialKeyStatus));
 
-    auto subscription{m_mediaKeySession->subscribeForKeyStatusChange(m_keyStatusVec[0].first,
-                                                                     &decryptionServiceClientMock, keyStatus)};
+    m_mediaKeySession->subscribeForKeyStatusChange(m_keyStatusVec[0].first, &decryptionServiceClientMock, keyStatus);
     EXPECT_EQ(kInitialKeyStatus, keyStatus);
 
     EXPECT_CALL(decryptionServiceClientMock, onKeyStatusChanged(m_keyStatusVec[0].first, m_keyStatusVec[0].second));
@@ -120,9 +119,5 @@ TEST_F(RialtoServerMediaKeySessionCallbacksTest, KeyStatusUpdateWithSubscription
             .WillOnce(Return(it->second));
         m_mediaKeySession->onKeyUpdated(&it->first[0], it->first.size());
     }
-
-    EXPECT_CALL(*m_mainThreadMock, enqueueTaskAndWait(m_kMainThreadClientId, _))
-        .WillOnce(Invoke([](uint32_t clientId, firebolt::rialto::server::IMainThread::Task task) { task(); }))
-        .RetiresOnSaturation();
-    subscription.reset();
+    m_mediaKeySession->unsubscribeFromKeyStatusChange(m_keyStatusVec[0].first, &decryptionServiceClientMock);
 }

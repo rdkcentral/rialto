@@ -60,10 +60,12 @@ public:
                 (override));
     MOCK_METHOD(wrappers::DecryptionStatus, decrypt, (int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps),
                 (override));
-    MOCK_METHOD(std::unique_ptr<IDecryptionServiceSubscription>, subscribeForKeyStatusChange,
+    MOCK_METHOD(void, subscribeForKeyStatusChange,
                 (int32_t keySessionId, const std::vector<uint8_t> &key, IDecryptionServiceClient *client,
                  KeyStatus &currentState),
                 (override));
+    MOCK_METHOD(void, unsubscribeFromKeyStatusChange,
+                (int32_t keySessionId, const std::vector<uint8_t> &key, IDecryptionServiceClient *client), (override));
     MOCK_METHOD(void, ping, (std::unique_ptr<IHeartbeatHandler> && heartbeatHandler), (override));
     MOCK_METHOD(MediaKeyErrorStatus, releaseKeySession, (int32_t keySessionId), (override));
     MOCK_METHOD(MediaKeyErrorStatus, getMetricSystemData, (std::vector<uint8_t> & buffer), (override));

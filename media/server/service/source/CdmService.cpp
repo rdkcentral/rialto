@@ -637,8 +637,22 @@ std::unique_ptr<IDecryptionServiceSubscription> CdmService::subscribeForKeyStatu
         RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
         return nullptr;
     }
-    return m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->subscribeForKeyStatusChange(keySessionId, key,
-                                                                                                 client, currentState);
+    m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->subscribeForKeyStatusChange(keySessionId, key, client,
+                                                                                          currentState);
+    return std::make_unique<DecryptionServiceSubscription>(*this, keySessionId, key, client);
+}
+
+void CdmService::unsubscribeFromKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key,
+                                                IDecryptionServiceClient *client)
+{
+    std::lock_guard<std::mutex> lock{m_mediaKeysMutex};
+    auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
+    if (mediaKeysHandleIter == m_sessionInfo.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
+        return;
+    }
+    m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->unsubscribeFromKeyStatusChange(keySessionId, key, client);
 }
 
 std::chrono::milliseconds CdmService::getDecryptionWaitTime() const
@@ -673,5 +687,17 @@ MediaKeyErrorStatus CdmService::getMetricSystemData(int mediaKeysHandle, std::ve
         return MediaKeyErrorStatus::FAIL;
     }
     return mediaKeysIter->second->getMetricSystemData(buffer);
+}
+
+CdmService::DecryptionServiceSubscription::DecryptionServiceSubscription(CdmService &cdmService, int32_t keySessionId,
+                                                                         const std::vector<uint8_t> &key,
+                                                                         IDecryptionServiceClient *client)
+    : m_cdmService{cdmService}, m_keySessionId{keySessionId}, m_key{key}, m_client{client}
+{
+}
+
+CdmService::DecryptionServiceSubscription::~DecryptionServiceSubscription()
+{
+    m_cdmService.unsubscribeFromKeyStatusChange(m_keySessionId, m_key, m_client);
 }
 } // namespace firebolt::rialto::server::service

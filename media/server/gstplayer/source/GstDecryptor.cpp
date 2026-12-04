@@ -69,8 +69,9 @@ static GstCaps *gst_rialto_decryptor_transform_caps(GstBaseTransform *, // NOLIN
                                                     GstPadDirection, GstCaps *, GstCaps *);
 static GstFlowReturn gst_rialto_decryptor_transform_ip(GstBaseTransform *base, // NOLINT(build/function_format)
                                                        GstBuffer *buffer);
-static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *element, // NOLINT(build/function_format)
-                                                              GstStateChange transition);
+static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *element, GstStateChange transition);
+static gboolean gst_rialto_decryptor_sink_event(GstBaseTransform *base, // NOLINT(build/function_format)
+                                                GstEvent *event);
 
 static const char *toString(const firebolt::rialto::CipherMode &cipherMode)
 {
@@ -120,6 +121,7 @@ static void gst_rialto_decryptor_class_init(GstRialtoDecryptorClass *klass) // N
     base_transform_class->transform_caps = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_transform_caps);
     base_transform_class->transform_ip = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_transform_ip);
     base_transform_class->transform_ip_on_passthrough = FALSE;
+    base_transform_class->sink_event = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_sink_event);
 }
 
 static void gst_rialto_decryptor_init(GstRialtoDecryptor *self) // NOLINT(build/function_format)
@@ -186,11 +188,46 @@ static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *elemen
     GstRialtoDecryptor *self = GST_RIALTO_DECRYPTOR(element);
     GstRialtoDecryptorPrivate *priv =
         reinterpret_cast<GstRialtoDecryptorPrivate *>(gst_rialto_decryptor_get_instance_private(self));
-    if (priv && GST_STATE_CHANGE_READY_TO_NULL == transition)
+    if (priv && (GST_STATE_CHANGE_READY_TO_NULL == transition || GST_STATE_CHANGE_PAUSED_TO_READY == transition))
     {
         priv->onStateChangeToNull();
     }
+    else if (priv && GST_STATE_CHANGE_READY_TO_PAUSED == transition)
+    {
+        priv->onStateChangeToPaused();
+    }
     return GST_ELEMENT_CLASS(parent_class)->change_state(element, transition);
+}
+
+static gboolean gst_rialto_decryptor_sink_event(GstBaseTransform *base, // NOLINT(build/function_format)
+                                                GstEvent *event)
+{
+    GstRialtoDecryptor *self = GST_RIALTO_DECRYPTOR(base);
+    GstRialtoDecryptorPrivate *priv =
+        reinterpret_cast<GstRialtoDecryptorPrivate *>(gst_rialto_decryptor_get_instance_private(self));
+
+    if (priv)
+    {
+        switch (GST_EVENT_TYPE(event))
+        {
+        case GST_EVENT_FLUSH_START:
+        {
+            GST_DEBUG_OBJECT(self, "Received flush start event");
+            priv->onFlushStart();
+            break;
+        }
+        case GST_EVENT_FLUSH_STOP:
+        {
+            GST_DEBUG_OBJECT(self, "Received flush stop event");
+            priv->onFlushStop();
+            break;
+        }
+        default:
+            break;
+        }
+    }
+
+    return GST_BASE_TRANSFORM_CLASS(parent_class)->sink_event(base, event);
 }
 
 namespace firebolt::rialto::server
@@ -269,8 +306,16 @@ GstRialtoDecryptorPrivate::~GstRialtoDecryptorPrivate()
         m_stopping = true;
     }
     m_keyStateCv.notify_one();
-    // No lock, unsubscribe is executed on the main thread!
-    m_keyStates.clear();
+    std::vector<std::unique_ptr<IDecryptionServiceSubscription>> subscriptions;
+    {
+        std::lock_guard<std::mutex> lock(m_keyStateMutex);
+        for (auto &entry : m_keyStates)
+        {
+            subscriptions.push_back(std::move(entry.second.second));
+        }
+    }
+    // Unsubscribe outside the lock while callbacks can still safely access the map.
+    subscriptions.clear();
 }
 
 GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *caps)
@@ -342,7 +387,7 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
                     {
                         // Wait for the usable key
                         std::unique_lock<std::mutex> lock(m_keyStateMutex);
-                        const bool kWaitNeeded{!m_stopping &&
+                        const bool kWaitNeeded{!m_flushing && !m_stopping &&
                                                (KeyStatus::EXPIRED == m_keyStates[m_currentKey].first ||
                                                 KeyStatus::OUTPUT_RESTRICTED == m_keyStates[m_currentKey].first ||
                                                 KeyStatus::PENDING == m_keyStates[m_currentKey].first)};
@@ -361,7 +406,7 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
                             m_keyStateCv.wait(lock,
                                               [&]
                                               {
-                                                  return m_stopping ||
+                                                  return m_stopping || m_flushing ||
                                                          (KeyStatus::EXPIRED != m_keyStates[m_currentKey].first &&
                                                           KeyStatus::PENDING != m_keyStates[m_currentKey].first);
                                               });
@@ -370,14 +415,20 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
                         {
                             m_keyStateCv.wait_for(lock, m_decryptionService->getDecryptionWaitTime(),
                                                   [&] {
-                                                      return m_stopping || KeyStatus::OUTPUT_RESTRICTED !=
-                                                                               m_keyStates[m_currentKey].first;
+                                                      return m_stopping || m_flushing ||
+                                                             KeyStatus::OUTPUT_RESTRICTED !=
+                                                                 m_keyStates[m_currentKey].first;
                                                   });
                         }
-                        shouldContinueDecrypt = !m_stopping;
+                        shouldContinueDecrypt = !m_stopping && !m_flushing;
                         if (kWaitNeeded)
                         {
                             RIALTO_SERVER_LOG_MIL("Finished waiting for the usable key");
+                        }
+
+                        if (m_flushing)
+                        {
+                            return GST_FLOW_FLUSHING;
                         }
                     }
                     firebolt::rialto::wrappers::DecryptionStatus status =
@@ -512,6 +563,25 @@ void GstRialtoDecryptorPrivate::onStateChangeToNull()
     m_keyStateCv.notify_one();
 }
 
+void GstRialtoDecryptorPrivate::onStateChangeToPaused()
+{
+    std::lock_guard<std::mutex> lock(m_keyStateMutex);
+    m_stopping = false;
+}
+
+void GstRialtoDecryptorPrivate::onFlushStart()
+{
+    std::lock_guard<std::mutex> lock(m_keyStateMutex);
+    m_flushing = true;
+    m_keyStateCv.notify_one();
+}
+
+void GstRialtoDecryptorPrivate::onFlushStop()
+{
+    std::lock_guard<std::mutex> lock(m_keyStateMutex);
+    m_flushing = false;
+}
+
 bool GstRialtoDecryptorPrivate::subscribeForKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key)
 {
     // Every subscribe/unsubscribe queues new MainThread task, so we shouldn't do it
@@ -526,6 +596,7 @@ bool GstRialtoDecryptorPrivate::subscribeForKeyStatusChange(int32_t keySessionId
     if (keyStatesIt != m_keyStates.end() && keyStatesIt->second.second)
     {
         // Already subscribed
+        m_currentKey = key;
         return true;
     }
     auto &newKeyState = m_keyStates[key];
@@ -537,7 +608,10 @@ bool GstRialtoDecryptorPrivate::subscribeForKeyStatusChange(int32_t keySessionId
     //    (callback is exexuted on the MainThread).
     //  Unsubscribe will be executed on the subscription object destruction
     lock.unlock();
-    newKeyState.second = m_decryptionService->subscribeForKeyStatusChange(keySessionId, key, this, newKeyState.first);
+    if (m_decryptionService)
+    {
+        newKeyState.second = m_decryptionService->subscribeForKeyStatusChange(keySessionId, key, this, newKeyState.first);
+    }
     lock.lock();
     if (newKeyState.second)
     {

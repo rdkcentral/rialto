@@ -44,6 +44,20 @@ class CdmService : public ICdmService, public IDecryptionService
         bool shouldBeReleased{false};
     };
 
+    class DecryptionServiceSubscription : public IDecryptionServiceSubscription
+    {
+    public:
+        DecryptionServiceSubscription(CdmService &cdmService, int32_t keySessionId, const std::vector<uint8_t> &key,
+                                      IDecryptionServiceClient *client);
+        ~DecryptionServiceSubscription() override;
+
+    private:
+        CdmService &m_cdmService;
+        int32_t m_keySessionId;
+        std::vector<uint8_t> m_key;
+        IDecryptionServiceClient *m_client;
+    };
+
 public:
     CdmService(std::shared_ptr<IMediaKeysServerInternalFactory> &&mediaKeysFactory,
                std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory);
@@ -112,6 +126,8 @@ private:
     std::mutex m_mediaKeysMutex;
 
     MediaKeyErrorStatus removeKeySessionInternal(int mediaKeysHandle, int32_t keySessionId);
+    void unsubscribeFromKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key,
+                                        IDecryptionServiceClient *client);
 };
 } // namespace firebolt::rialto::server::service
 

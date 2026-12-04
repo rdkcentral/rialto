@@ -83,6 +83,21 @@ public:
     void onStateChangeToNull();
 
     /**
+     * @brief Informs GstRialtoDecryptorPrivate that state change to paused was requested
+     */
+    void onStateChangeToPaused();
+
+    /**
+     * @brief Informs GstRialtoDecryptorPrivate that the flush has started
+     */
+    void onFlushStart();
+
+    /**
+     * @brief Informs GstRialtoDecryptorPrivate that the flush has stopped
+     */
+    void onFlushStop();
+
+    /**
      * @brief Callback for key status change.
      *
      * @param[in] key      : The key that changed the status.
@@ -157,6 +172,11 @@ private:
      * @brief The flag indicating if the state change to NULL was requested or we are shutting down
      */
     bool m_stopping{false};
+
+    /**
+     * @brief The flag indicating if we are flushing
+     */
+    bool m_flushing{false};
 
     /**
      * @brief Creates the protection meta structure.

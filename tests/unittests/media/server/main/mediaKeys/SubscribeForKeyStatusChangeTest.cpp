@@ -41,10 +41,8 @@ protected:
 TEST_F(RialtoServerMediaKeysSubscribeForKeyStatusChangeTest, Success)
 {
     mainThreadWillEnqueueTaskAndWait();
-    EXPECT_CALL(*m_mediaKeySessionMock, subscribeForKeyStatusChange(m_key, &m_client, m_currentState))
-        .WillOnce(Return(std::make_unique<firebolt::rialto::server::DecryptionServiceSubscriptionMock>()));
-
-    EXPECT_NE(nullptr, m_mediaKeys->subscribeForKeyStatusChange(m_kKeySessionId, m_key, &m_client, m_currentState));
+    EXPECT_CALL(*m_mediaKeySessionMock, subscribeForKeyStatusChange(m_key, &m_client, m_currentState));
+    m_mediaKeys->subscribeForKeyStatusChange(m_kKeySessionId, m_key, &m_client, m_currentState);
 }
 
 /**
@@ -53,17 +51,5 @@ TEST_F(RialtoServerMediaKeysSubscribeForKeyStatusChangeTest, Success)
 TEST_F(RialtoServerMediaKeysSubscribeForKeyStatusChangeTest, SessionDoesNotExistFailure)
 {
     mainThreadWillEnqueueTaskAndWait();
-    EXPECT_EQ(nullptr, m_mediaKeys->subscribeForKeyStatusChange(m_kKeySessionId + 1, m_key, &m_client, m_currentState));
-}
-
-/**
- * Test that subscribeForKeyStatusChange fails if the session api fails.
- */
-TEST_F(RialtoServerMediaKeysSubscribeForKeyStatusChangeTest, getLastDrmErrorFailure)
-{
-    mainThreadWillEnqueueTaskAndWait();
-    EXPECT_CALL(*m_mediaKeySessionMock, subscribeForKeyStatusChange(m_key, &m_client, m_currentState))
-        .WillOnce(Return(nullptr));
-
-    EXPECT_EQ(nullptr, m_mediaKeys->subscribeForKeyStatusChange(m_kKeySessionId, m_key, &m_client, m_currentState));
+    m_mediaKeys->subscribeForKeyStatusChange(m_kKeySessionId + 1, m_key, &m_client, m_currentState);
 }
