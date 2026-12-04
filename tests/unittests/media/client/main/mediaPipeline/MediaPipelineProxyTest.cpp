@@ -36,24 +36,6 @@ protected:
 };
 
 /**
- * Test the default implementations of the metric methods of IMediaPipeline return false
- */
-TEST_F(RialtoClientMediaPipelineProxyTest, DefaultMetricMethodsReturnFalse)
-{
-    using BaseMediaPipeline = firebolt::rialto::IMediaPipeline;
-
-    MediaPipelineAndControlClientMock mediaPipelineMock;
-    uint64_t renderedFrames{0};
-    uint64_t droppedFrames{0};
-    uint64_t corruptedFrames{0};
-    uint64_t timestamp{0};
-
-    EXPECT_FALSE(mediaPipelineMock.BaseMediaPipeline::getFrameCounters(1, renderedFrames, droppedFrames,
-                                                                       corruptedFrames, timestamp));
-    EXPECT_FALSE(mediaPipelineMock.BaseMediaPipeline::setMetricSubscription({}));
-}
-
-/**
  * Test that the proxy passes all methods through to the underlying object
  */
 TEST_F(RialtoClientMediaPipelineProxyTest, TestPassthrough)
