@@ -34,6 +34,7 @@ using namespace firebolt::rialto::wrappers;
 
 using ::testing::_;
 using ::testing::DoAll;
+using ::testing::InSequence;
 using ::testing::Invoke;
 using ::testing::Return;
 using ::testing::SetArgPointee;
@@ -256,6 +257,82 @@ protected:
             .WillOnce(Return(TRUE));
         EXPECT_CALL(*m_glibWrapperMock, gErrorFree(&m_gError));
     }
+
+    void expectPostOutputRestrictedMessage(gboolean postResult = TRUE)
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureNewStringStub(StrEq("HDCPOutputRestricted"), StrEq("message"),
+                                                                 G_TYPE_STRING, StrEq("HDCP Output Restricted")))
+            .WillOnce(Return(&m_restrictedStructure));
+        EXPECT_CALL(*m_gstWrapperMock,
+                    gstMessageNewApplication(GST_OBJECT_CAST(&m_decryptorBase), &m_restrictedStructure))
+            .WillOnce(Return(&m_restrictedMessage));
+        EXPECT_CALL(*m_gstWrapperMock, gstElementPostMessage(GST_ELEMENT_CAST(&m_decryptorBase), &m_restrictedMessage))
+            .WillOnce(Return(postResult));
+    }
+
+    void expectPostOutputRestoredMessage(gboolean postResult = TRUE)
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureNewStringStub(StrEq("HDCPProtectionFailure"), StrEq("message"),
+                                                                 G_TYPE_STRING, StrEq("HDCP Output Protection Error")))
+            .WillOnce(Return(&m_restoredStructure));
+        EXPECT_CALL(*m_gstWrapperMock, gstMessageNewApplication(GST_OBJECT_CAST(&m_decryptorBase), &m_restoredStructure))
+            .WillOnce(Return(&m_restoredMessage));
+        EXPECT_CALL(*m_gstWrapperMock, gstElementPostMessage(GST_ELEMENT_CAST(&m_decryptorBase), &m_restoredMessage))
+            .WillOnce(Return(postResult));
+    }
+
+    void expectKeyCheck()
+    {
+        // The key status subscription is created on the first decrypt only and cached afterwards
+        if (m_keyStatusSubscribed)
+        {
+            expectKeyCheckWithoutSubscription();
+        }
+        else
+        {
+            expectKeyUsable();
+            m_keyStatusSubscribed = true;
+        }
+    }
+
+    void expectDecryptRetryConfig()
+    {
+        EXPECT_CALL(*m_decryptionServiceMock, getDecryptionWaitTime()).WillRepeatedly(Return(m_kDecryptWaitTime));
+        EXPECT_CALL(*m_decryptionServiceMock, getDecryptionMaxRetries()).WillRepeatedly(Return(m_kNumOfRetries));
+    }
+
+    void decryptWithStatus(wrappers::DecryptionStatus status, GstFlowReturn expectedResult)
+    {
+        expectGetInfoFromProtectionMeta();
+        expectWidevineKeySystem();
+        expectAddGstProtectionMeta(true);
+        expectKeyCheck();
+        if (wrappers::DecryptionStatus::OUTPUT_RESTRICTED == status)
+        {
+            // OUTPUT_RESTRICTED is retried getDecryptionMaxRetries() times before the frame is dropped
+            expectDecryptRetryConfig();
+            EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
+                .Times(m_kNumOfRetries)
+                .WillRepeatedly(Return(status));
+        }
+        else
+        {
+            if (wrappers::DecryptionStatus::FAIL == status)
+            {
+                expectDecryptWarning();
+            }
+            EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps)).WillOnce(Return(status));
+        }
+
+        EXPECT_EQ(expectedResult, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+    }
+
+    bool m_keyStatusSubscribed{false};
+
+    GstStructure m_restrictedStructure{};
+    GstMessage m_restrictedMessage{};
+    GstStructure m_restoredStructure{};
+    GstMessage m_restoredMessage{};
 };
 
 /**
@@ -310,6 +387,38 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, DecryptionServiceDecryptFailure)
 }
 
 /**
+ * Test GstRialtoDecryptorPrivate posts one HDCP restricted message per restriction episode, however many protected
+ * frames are dropped, and none while the restriction lasts.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputRestrictedMessageOncePerRestriction)
+{
+    constexpr int kRestrictedFrames{5};
+    expectPostOutputRestrictedMessage();
+    for (int i = 0; i < kRestrictedFrames; ++i)
+    {
+        decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    }
+}
+
+/**
+ * Test no HDCP restricted message is posted when OUTPUT_RESTRICTED clears within the retry budget, as no frame is
+ * dropped.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldNotPostOutputRestrictedMessageWhenRetrySucceeds)
+{
+    expectGetInfoFromProtectionMeta();
+    expectWidevineKeySystem();
+    expectAddGstProtectionMeta(true);
+    expectKeyUsable();
+    expectDecryptRetryConfig();
+    EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
+        .WillOnce(Return(wrappers::DecryptionStatus::OUTPUT_RESTRICTED))
+        .WillOnce(Return(wrappers::DecryptionStatus::OK));
+
+    EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+}
+
+/**
  * Test GstRialtoDecryptorPrivate posts an HDCP protection message after decryption recovers.
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputProtectionMessageAfterRestrictedDecryptRecovers)
@@ -327,6 +436,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputProtectionMessag
     EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
         .Times(m_kNumOfRetries)
         .WillRepeatedly(Return(wrappers::DecryptionStatus::OUTPUT_RESTRICTED));
+    expectPostOutputRestrictedMessage();
 
     EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
 
@@ -345,6 +455,90 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputProtectionMessag
         .WillOnce(Return(TRUE));
 
     EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+}
+
+/**
+ * Test a failed HDCP recovery message post is not retried: posting fails only without a bus (teardown).
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldNotRetryOutputProtectionMessageAfterFailedPost)
+{
+    constexpr int kSuccessfulFrames{3};
+
+    expectPostOutputRestrictedMessage();
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+
+    expectPostOutputRestoredMessage(FALSE);
+    for (int i = 0; i < kSuccessfulFrames; ++i)
+    {
+        decryptWithStatus(wrappers::DecryptionStatus::OK, GST_FLOW_OK);
+    }
+}
+
+/**
+ * Test a failed HDCP restricted message post is not retried on the following restricted frames.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldNotRetryOutputRestrictedMessageAfterFailedPost)
+{
+    constexpr int kRestrictedFrames{3};
+
+    expectPostOutputRestrictedMessage(FALSE);
+    for (int i = 0; i < kRestrictedFrames; ++i)
+    {
+        decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    }
+}
+
+/**
+ * Test the restricted state is kept when the restricted message post fails, so the recovery is still reported.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputProtectionMessageAfterFailedRestrictedPost)
+{
+    expectPostOutputRestrictedMessage(FALSE);
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+
+    expectPostOutputRestoredMessage();
+    decryptWithStatus(wrappers::DecryptionStatus::OK, GST_FLOW_OK);
+}
+
+/**
+ * Test a new restriction after recovery is reported again, once.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputRestrictedMessageAgainAfterRecovery)
+{
+    {
+        InSequence seq;
+        expectPostOutputRestrictedMessage();
+        expectPostOutputRestoredMessage();
+        expectPostOutputRestrictedMessage();
+    }
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(wrappers::DecryptionStatus::OK, GST_FLOW_OK);
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+}
+
+/**
+ * Test a decrypt failure inside a restriction episode does not produce a second restricted message.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldNotRepostOutputRestrictedAfterDecryptFailure)
+{
+    expectPostOutputRestrictedMessage();
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(wrappers::DecryptionStatus::FAIL, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+}
+
+/**
+ * Test a decrypt failure inside a restriction episode does not lose the recovery message.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputProtectionAfterRestrictedFailureAndRecovery)
+{
+    expectPostOutputRestrictedMessage();
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(wrappers::DecryptionStatus::FAIL, GST_BASE_TRANSFORM_FLOW_DROPPED);
+
+    expectPostOutputRestoredMessage();
+    decryptWithStatus(wrappers::DecryptionStatus::OK, GST_FLOW_OK);
 }
 
 /**

@@ -129,6 +129,7 @@ private:
      * @brief The flag indicating if the output restricted error occurred in the previous decryption attempt.
      */
     bool m_hdcpOutputRestricted{false};
+    bool m_hdcpRestrictedNotified{false};
 
     /**
      * @brief The mutex to synchronize the access to the key state
