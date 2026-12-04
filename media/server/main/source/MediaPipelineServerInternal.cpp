@@ -293,7 +293,7 @@ bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<Med
         return false;
     }
 
-    fprintf(stderr, "Return attachSourceInternal sourceType: %s\n", sourceType);
+    fprintf(stderr, "bvanav-dbg: Return attachSourceInternal sourceType: %s\n", sourceType);
     return true;
 }
 
@@ -742,6 +742,8 @@ bool MediaPipelineServerInternal::haveDataInternal(MediaSourceStatus status, uin
                                    common::convertMediaSourceType(mediaSourceType), needDataRequestId);
             counter = 0;
         }
+        
+        fprintf(stderr, "bvanav-dbg: haveDataInternal invokes scheduleNotifyNeedMediaData status: %s, sourceType: %s\n", toString(status), common::convertMediaSourceType(mediaSourceType));
         scheduleNotifyNeedMediaData(mediaSourceType);
         return true;
     }
@@ -1450,6 +1452,7 @@ bool MediaPipelineServerInternal::notifyNeedMediaData(MediaSourceType mediaSourc
         result = notifyNeedMediaDataInternal(mediaSourceType);
         if (result)
         {
+            fprintf(stderr, "bvanav-dbg: notifyNeedMediaData decreaseNeedMediaDataDelay sourceType: %s\n", common::convertMediaSourceType(mediaSourceType));
             m_needDataDelayCalculator.decreaseNeedMediaDataDelay(mediaSourceType);
         }
     };
@@ -1733,6 +1736,7 @@ void MediaPipelineServerInternal::scheduleNotifyNeedMediaData(MediaSourceType me
                                                     }
                                                     else
                                                     {
+                                                        fprintf(stderr, "bvanav-dbg: scheduleNotifyNeedMediaData increaseNeedMediaDataDelay sourceType: %s\n", common::convertMediaSourceType(mediaSourceType));
                                                         m_needDataDelayCalculator.increaseNeedMediaDataDelay(
                                                             mediaSourceType);
                                                     }

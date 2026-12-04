@@ -18,6 +18,7 @@
  */
 
 #include "NeedDataDelayCalculator.h"
+#include <cstdio>
 
 namespace
 {
@@ -40,6 +41,22 @@ std::chrono::milliseconds NeedDataDelayCalculator::getNeedMediaDataDelay(MediaSo
 
 void NeedDataDelayCalculator::increaseNeedMediaDataDelay(MediaSourceType mediaSourceType)
 {
+    const char* sourceType;
+    switch (mediaSourceType)
+    {
+        case MediaSourceType::AUDIO:
+            sourceType = "AUDIO";
+            break;
+        case MediaSourceType::VIDEO:
+            sourceType = "VIDEO";
+            break;
+        case MediaSourceType::SUBTITLE:
+            sourceType = "SUBTITLE";
+            break;
+        default:
+            sourceType = "UNKNOWN";
+    }
+
     auto it = m_delays.find(mediaSourceType);
     if (it == m_delays.end())
     {
@@ -49,15 +66,33 @@ void NeedDataDelayCalculator::increaseNeedMediaDataDelay(MediaSourceType mediaSo
     if (it->second * 2 < kMaxDelayMs)
     {
         it->second *= 2;
+        fprintf(stderr, "bvanav-dbg: increaseNeedMediaDataDelay source: %s interval: %d \n", sourceType, static_cast<int>((it->second).count()));
     }
 }
 
 void NeedDataDelayCalculator::decreaseNeedMediaDataDelay(MediaSourceType mediaSourceType)
 {
+    const char* sourceType;
+    switch (mediaSourceType)
+    {
+        case MediaSourceType::AUDIO:
+            sourceType = "AUDIO";
+            break;
+        case MediaSourceType::VIDEO:
+            sourceType = "VIDEO";
+            break;
+        case MediaSourceType::SUBTITLE:
+            sourceType = "SUBTITLE";
+            break;
+        default:
+            sourceType = "UNKNOWN";
+    }
+
     auto it = m_delays.find(mediaSourceType);
     if (it != m_delays.end() && it->second / 2 >= kDefaultNeedMediaDataResendTimeMs)
     {
         it->second /= 2;
+        fprintf(stderr, "bvanav-dbg: decreaseNeedMediaDataDelay source: %s interval: %d \n", sourceType, static_cast<int>((it->second).count()));
     }
 }
 
