@@ -87,6 +87,9 @@ public:
     virtual void onLicenseRelease(int32_t keySessionId, const std::vector<unsigned char> &licenseReleaseMessage,
                                   const std::string &url)
     {
+        static_cast<void>(keySessionId);
+        static_cast<void>(licenseReleaseMessage);
+        static_cast<void>(url);
     }
 };
 
