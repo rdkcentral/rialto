@@ -134,12 +134,18 @@ public:
     /**
      * @brief Notifies the client that video data is available
      *
+     * Currently sent with hasData = true when output protection (e.g. HDCP) is restored after
+     * notifyPlaybackError(sourceId, PlaybackError::OUTPUT_PROTECTION) for the video source.
+     *
      * @param[in] hasData: true if video data is available.
      */
     virtual void notifyVideoData(bool hasData) = 0;
 
     /**
      * @brief Notifies the client that audio data is available
+     *
+     * Currently sent with hasData = true when output protection (e.g. HDCP) is restored after
+     * notifyPlaybackError(sourceId, PlaybackError::OUTPUT_PROTECTION) for the audio source.
      *
      * @param[in] hasData: true if audio data is available.
      */

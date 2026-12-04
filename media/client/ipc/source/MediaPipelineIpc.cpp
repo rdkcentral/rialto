@@ -187,6 +187,13 @@ bool MediaPipelineIpc::subscribeToEvents(const std::shared_ptr<ipc::IChannel> &i
         return false;
     m_eventTags.push_back(eventTag);
 
+    eventTag = ipcChannel->subscribe<firebolt::rialto::MediaDataEvent>(
+        [this](const std::shared_ptr<firebolt::rialto::MediaDataEvent> &event)
+        { m_eventThread->add(&MediaPipelineIpc::onMediaData, this, event); });
+    if (eventTag < 0)
+        return false;
+    m_eventTags.push_back(eventTag);
+
     eventTag = ipcChannel->subscribe<firebolt::rialto::SourceFlushedEvent>(
         [this](const std::shared_ptr<firebolt::rialto::SourceFlushedEvent> &event)
         { m_eventThread->add(&MediaPipelineIpc::onSourceFlushed, this, event); });
@@ -1766,6 +1773,27 @@ void MediaPipelineIpc::onPlaybackError(const std::shared_ptr<firebolt::rialto::P
         }
 
         m_mediaPipelineIpcClient->notifyPlaybackError(event->source_id(), playbackError);
+    }
+}
+
+void MediaPipelineIpc::onMediaData(const std::shared_ptr<firebolt::rialto::MediaDataEvent> &event)
+{
+    // Ignore event if not for this session
+    if (event->session_id() != m_sessionId)
+    {
+        return;
+    }
+    switch (event->media_type())
+    {
+    case firebolt::rialto::MediaDataEvent_MediaType_VIDEO:
+        m_mediaPipelineIpcClient->notifyVideoData(event->data_available());
+        break;
+    case firebolt::rialto::MediaDataEvent_MediaType_AUDIO:
+        m_mediaPipelineIpcClient->notifyAudioData(event->data_available());
+        break;
+    default:
+        RIALTO_CLIENT_LOG_WARN("Received media data event for unknown media type");
+        break;
     }
 }
 

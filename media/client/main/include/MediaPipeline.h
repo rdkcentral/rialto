@@ -172,6 +172,10 @@ public:
 
     void notifyPlaybackError(int32_t sourceId, PlaybackError error) override;
 
+    void notifyVideoData(bool hasData) override;
+
+    void notifyAudioData(bool hasData) override;
+
     void notifySourceFlushed(int32_t sourceId) override;
 
     void notifyPlaybackInfo(const PlaybackInfo &playbackInfo) override;

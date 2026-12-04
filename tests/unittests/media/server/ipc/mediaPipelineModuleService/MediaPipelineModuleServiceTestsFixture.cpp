@@ -208,6 +208,13 @@ MATCHER_P2(PlaybackErrorEventMatcher, kExpectedSourceId, kExpectedPlaybackError,
     return ((kExpectedSourceId == event->source_id()) && (kExpectedPlaybackError == event->error()));
 }
 
+MATCHER_P2(MediaDataEventMatcher, kExpectedMediaType, kExpectedDataAvailable, "")
+{
+    std::shared_ptr<firebolt::rialto::MediaDataEvent> event =
+        std::dynamic_pointer_cast<firebolt::rialto::MediaDataEvent>(arg);
+    return event && (kExpectedMediaType == event->media_type()) && (kExpectedDataAvailable == event->data_available());
+}
+
 MATCHER_P(FirstFrameReceivedEventMatcher, kSourceId, "")
 {
     std::shared_ptr<firebolt::rialto::FirstFrameReceivedEvent> event =
@@ -1096,6 +1103,12 @@ void MediaPipelineModuleServiceTests::mediaClientWillSendPlaybackErrorEvent()
     EXPECT_CALL(*m_clientMock, sendEvent(PlaybackErrorEventMatcher(kSourceId, convertPlaybackError(kPlaybackError))));
 }
 
+void MediaPipelineModuleServiceTests::mediaClientWillSendMediaDataEvents()
+{
+    EXPECT_CALL(*m_clientMock, sendEvent(MediaDataEventMatcher(firebolt::rialto::MediaDataEvent_MediaType_VIDEO, true)));
+    EXPECT_CALL(*m_clientMock, sendEvent(MediaDataEventMatcher(firebolt::rialto::MediaDataEvent_MediaType_AUDIO, false)));
+}
+
 void MediaPipelineModuleServiceTests::mediaClientWillSendFirstFrameReceivedEvent()
 {
     EXPECT_CALL(*m_clientMock, sendEvent(FirstFrameReceivedEventMatcher(kSourceId)));
@@ -1962,6 +1975,13 @@ void MediaPipelineModuleServiceTests::sendPlaybackErrorEvent()
 {
     ASSERT_TRUE(m_mediaPipelineClient);
     m_mediaPipelineClient->notifyPlaybackError(kSourceId, kPlaybackError);
+}
+
+void MediaPipelineModuleServiceTests::sendMediaDataEvents()
+{
+    ASSERT_TRUE(m_mediaPipelineClient);
+    m_mediaPipelineClient->notifyVideoData(true);
+    m_mediaPipelineClient->notifyAudioData(false);
 }
 
 void MediaPipelineModuleServiceTests::sendFirstFrameReceivedEvent()

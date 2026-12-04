@@ -955,6 +955,28 @@ void MediaPipeline::notifyPlaybackError(int32_t sourceId, PlaybackError error)
     }
 }
 
+void MediaPipeline::notifyVideoData(bool hasData)
+{
+    RIALTO_CLIENT_LOG_DEBUG("entry:");
+
+    std::shared_ptr<IMediaPipelineClient> client = m_mediaPipelineClient.lock();
+    if (client)
+    {
+        client->notifyVideoData(hasData);
+    }
+}
+
+void MediaPipeline::notifyAudioData(bool hasData)
+{
+    RIALTO_CLIENT_LOG_DEBUG("entry:");
+
+    std::shared_ptr<IMediaPipelineClient> client = m_mediaPipelineClient.lock();
+    if (client)
+    {
+        client->notifyAudioData(hasData);
+    }
+}
+
 void MediaPipeline::notifySourceFlushed(int32_t sourceId)
 {
     RIALTO_CLIENT_LOG_DEBUG("entry:");

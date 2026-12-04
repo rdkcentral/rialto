@@ -145,6 +145,7 @@ public:
     void mediaClientWillSendPostionChangeEvent();
     void mediaClientWillSendQosEvent();
     void mediaClientWillSendPlaybackErrorEvent();
+    void mediaClientWillSendMediaDataEvents();
     void mediaClientWillSendFirstFrameReceivedEvent();
     void mediaClientWillSendSourceFlushedEvent();
     void mediaClientWillSendPlaybackInfoEvent();
@@ -226,6 +227,7 @@ public:
     void sendPostionChangeEvent();
     void sendQosEvent();
     void sendPlaybackErrorEvent();
+    void sendMediaDataEvents();
     void sendFirstFrameReceivedEvent();
     void sendSourceFlushedEvent();
     void sendPlaybackInfoEvent();

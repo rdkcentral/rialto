@@ -51,6 +51,7 @@ public:
     void sendMetric(GstElement *src, guint metricType, guint observationKind, gint64 ptsNs,
                     std::optional<guint64> count = std::nullopt, std::optional<guint64> durationNs = std::nullopt);
     void sendWarning(GstElement *src, GError *error, const gchar *debug);
+    void sendApplication(GstElement *src, GstStructure *structure);
 
 private:
     // Runs on GstDispatcherThread's worker thread (as the mocked gMainLoopRun action), dispatching any
