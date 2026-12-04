@@ -395,9 +395,11 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
                                 GstStructure *hdcpRestrictedMsg =
                                     m_gstWrapper->gstStructureNew("HDCPOutputRestricted", "message", G_TYPE_STRING,
                                                                   "HDCP Output Restricted", NULL);
-                                if (!m_gstWrapper->gstElementPostMessage(GST_ELEMENT_CAST(self),
-                                                                         m_gstWrapper->gstMessageNewApplication(
-                                                                             GST_OBJECT_CAST(self), hdcpRestrictedMsg)))
+                                if (!m_gstWrapper
+                                         ->gstElementPostMessage(GST_ELEMENT_CAST(self),
+                                                                 m_gstWrapper
+                                                                     ->gstMessageNewApplication(GST_OBJECT_CAST(self),
+                                                                                                hdcpRestrictedMsg)))
                                 {
                                     GST_WARNING_OBJECT(self, "Failed to post HDCP output restricted message");
                                 }
@@ -432,9 +434,10 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
                             GstStructure *hdcpFailureMsg =
                                 m_gstWrapper->gstStructureNew("HDCPProtectionFailure", "message", G_TYPE_STRING,
                                                               "HDCP Output Protection Error", NULL);
-                            if (!m_gstWrapper->gstElementPostMessage(GST_ELEMENT_CAST(self),
-                                                                     m_gstWrapper->gstMessageNewApplication(
-                                                                         GST_OBJECT_CAST(self), hdcpFailureMsg)))
+                            if (!m_gstWrapper
+                                     ->gstElementPostMessage(GST_ELEMENT_CAST(self),
+                                                             m_gstWrapper->gstMessageNewApplication(GST_OBJECT_CAST(self),
+                                                                                                    hdcpFailureMsg)))
                             {
                                 GST_WARNING_OBJECT(self, "Failed to post HDCP output protection restored message");
                             }
