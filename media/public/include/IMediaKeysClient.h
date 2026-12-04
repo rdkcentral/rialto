@@ -85,9 +85,7 @@ public:
      * @param[in] url                   : URL to which the message should be sent or empty string
      */
     virtual void onLicenseRelease(int32_t keySessionId, const std::vector<unsigned char> &licenseReleaseMessage,
-                                  const std::string &url)
-    {
-    }
+                                  const std::string &url) = 0;
 };
 
 }; // namespace firebolt::rialto
