@@ -310,6 +310,21 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
                     m_decryptionService->decrypt(protectionData->keySessionId, buffer, caps);
                 if (firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED == status)
                 {
+                    if (!m_hdcpRestrictedNotified)
+                    {
+                        GST_WARNING_OBJECT(self, "HDCP output restricted, dropping protected frames");
+                        GstStructure *hdcpRestrictedMsg = m_gstWrapper->gstStructureNew("HDCPOutputRestricted",
+                                                                                        "message", G_TYPE_STRING,
+                                                                                        "HDCP Output Restricted", NULL);
+                        if (!m_gstWrapper
+                                 ->gstElementPostMessage(GST_ELEMENT_CAST(self),
+                                                         m_gstWrapper->gstMessageNewApplication(GST_OBJECT_CAST(self),
+                                                                                                hdcpRestrictedMsg)))
+                        {
+                            GST_WARNING_OBJECT(self, "Failed to post HDCP output restricted message");
+                        }
+                        m_hdcpRestrictedNotified = true;
+                    }
                     m_hdcpOutputRestricted = true;
                     m_metadataWrapper->removeProtectionMetadata(buffer);
                     return GST_BASE_TRANSFORM_FLOW_DROPPED;
@@ -317,7 +332,6 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
                 else if (firebolt::rialto::MediaKeyErrorStatus::OK != status)
                 {
                     GST_ERROR_OBJECT(self, "Failed decrypt the buffer");
-                    m_hdcpOutputRestricted = false;
                 }
                 else
                 {
@@ -326,14 +340,19 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
 
                     if (m_hdcpOutputRestricted)
                     {
-                        GST_WARNING_OBJECT(self, "HDCP output protection failure");
+                        GST_WARNING_OBJECT(self, "HDCP output protection restored");
                         GstStructure *hdcpFailureMsg =
                             m_gstWrapper->gstStructureNew("HDCPProtectionFailure", "message", G_TYPE_STRING,
                                                           "HDCP Output Protection Error", NULL);
-                        m_gstWrapper->gstElementPostMessage(GST_ELEMENT_CAST(self),
-                                                            m_gstWrapper->gstMessageNewApplication(GST_OBJECT_CAST(self),
-                                                                                                   hdcpFailureMsg));
+                        if (!m_gstWrapper->gstElementPostMessage(GST_ELEMENT_CAST(self),
+                                                                 m_gstWrapper->gstMessageNewApplication(GST_OBJECT_CAST(
+                                                                                                            self),
+                                                                                                        hdcpFailureMsg)))
+                        {
+                            GST_WARNING_OBJECT(self, "Failed to post HDCP output protection restored message");
+                        }
                         m_hdcpOutputRestricted = false;
+                        m_hdcpRestrictedNotified = false;
                     }
                 }
             }

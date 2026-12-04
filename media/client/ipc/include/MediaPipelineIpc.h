@@ -26,6 +26,7 @@
 #include <IMediaPipeline.h>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "mediapipelinemodule.pb.h"
 
@@ -94,12 +95,16 @@ public:
     bool setImmediateOutput(int32_t sourceId, bool immediateOutput) override;
 
     bool setReportDecodeErrors(int32_t sourceId, bool reportDecodeErrors) override;
+    bool setMetricSubscription(const std::vector<MetricType> &types) override;
 
     bool getQueuedFrames(int32_t sourceId, uint32_t &queuedFrames) override;
 
     bool getImmediateOutput(int32_t sourceId, bool &immediateOutput) override;
 
     bool getStats(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames) override;
+
+    bool getFrameCounters(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
+                          uint64_t &corruptedFrames, uint64_t &timestamp) override;
 
     bool setPlaybackRate(double rate) override;
 
@@ -212,6 +217,8 @@ private:
      */
     void onQos(const std::shared_ptr<firebolt::rialto::QosEvent> &event);
 
+    void handleMetricEvent(const std::shared_ptr<firebolt::rialto::MediaPipelineMetricEvent> &event);
+
     /**
      * @brief Handler for a buffer underflow notification from the server.
      *
@@ -232,6 +239,13 @@ private:
      * @param[in] event : The playback error event structure.
      */
     void onPlaybackError(const std::shared_ptr<firebolt::rialto::PlaybackErrorEvent> &event);
+
+    /**
+     * @brief Handler for a media data notification from the server.
+     *
+     * @param[in] event : The media data event structure.
+     */
+    void onMediaData(const std::shared_ptr<firebolt::rialto::MediaDataEvent> &event);
 
     /**
      * @brief Handler for a source flushed notification from the server.

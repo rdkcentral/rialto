@@ -21,6 +21,7 @@
 #include "RialtoServerLogging.h"
 #include "mediapipelinemodule.pb.h"
 #include <IIpcServer.h>
+#include <MediaCommon.h>
 
 namespace
 {
@@ -189,12 +190,25 @@ void MediaPipelineClient::notifyPlaybackState(PlaybackState state)
 
 void MediaPipelineClient::notifyVideoData(bool hasData)
 {
-    RIALTO_SERVER_LOG_WARN("Notify Video Data not supported");
+    sendMediaDataEvent(MediaSourceType::VIDEO, hasData);
 }
 
 void MediaPipelineClient::notifyAudioData(bool hasData)
 {
-    RIALTO_SERVER_LOG_WARN("Notify Audio Data not supported");
+    sendMediaDataEvent(MediaSourceType::AUDIO, hasData);
+}
+
+void MediaPipelineClient::sendMediaDataEvent(MediaSourceType mediaSourceType, bool hasData)
+{
+    RIALTO_SERVER_LOG_DEBUG("Sending MediaDataEvent...");
+
+    auto event = std::make_shared<firebolt::rialto::MediaDataEvent>();
+    event->set_session_id(m_sessionId);
+    event->set_media_type(MediaSourceType::VIDEO == mediaSourceType ? firebolt::rialto::MediaDataEvent_MediaType_VIDEO
+                                                                    : firebolt::rialto::MediaDataEvent_MediaType_AUDIO);
+    event->set_data_available(hasData);
+
+    m_ipcClient->sendEvent(event);
 }
 
 void MediaPipelineClient::notifyNeedMediaData(int32_t sourceId, size_t frameCount, uint32_t needDataRequestId,
@@ -229,6 +243,44 @@ void MediaPipelineClient::notifyQos(int32_t sourceId, const QosInfo &qosInfo)
     event->set_source_id(sourceId);
     event->mutable_qos_info()->set_processed(qosInfo.processed);
     event->mutable_qos_info()->set_dropped(qosInfo.dropped);
+
+    m_ipcClient->sendEvent(event);
+}
+
+void MediaPipelineClient::notifyMetric(const MetricEvent &metric)
+{
+    RIALTO_SERVER_LOG_DEBUG(
+        "Sending playback metric IPC event sessionId: %d, sourceId: %d, ptsNs: %llu, metric: %u, observationKind: %u, "
+        "count: %llu, durationNs: %llu, observedAtMonotonicNs: %llu, observedAtUnixNs: %lld",
+        m_sessionId, metric.sourceId,
+        static_cast<unsigned long long>(metric.presentationTimeStampNs.value_or(0)), // NOLINT(runtime/int)
+        static_cast<uint32_t>(metric.type), static_cast<uint32_t>(metric.phase),
+        static_cast<unsigned long long>(metric.count.value_or(0)),      // NOLINT(runtime/int)
+        static_cast<unsigned long long>(metric.durationNs.value_or(0)), // NOLINT(runtime/int)
+        static_cast<unsigned long long>(metric.observedAtMonotonicNs),  // NOLINT(runtime/int)
+        static_cast<long long>(metric.observedAtUnixNs));               // NOLINT(runtime/int)
+
+    auto event = std::make_shared<firebolt::rialto::MediaPipelineMetricEvent>();
+    event->set_type(
+        static_cast<firebolt::rialto::MediaPipelineMetricEvent::MetricType>(static_cast<uint32_t>(metric.type)));
+    event->set_phase(
+        static_cast<firebolt::rialto::MediaPipelineMetricEvent::MetricPhase>(static_cast<uint32_t>(metric.phase)));
+    event->set_session_id(static_cast<uint32_t>(m_sessionId));
+    event->set_source_id(metric.sourceId);
+    if (metric.presentationTimeStampNs)
+    {
+        event->set_pts_ns(*metric.presentationTimeStampNs);
+    }
+    if (metric.count)
+    {
+        event->set_count(*metric.count);
+    }
+    if (metric.durationNs)
+    {
+        event->set_duration_ns(*metric.durationNs);
+    }
+    event->set_observed_at_monotonic_ns(metric.observedAtMonotonicNs);
+    event->set_observed_at_unix_ns(metric.observedAtUnixNs);
 
     m_ipcClient->sendEvent(event);
 }
