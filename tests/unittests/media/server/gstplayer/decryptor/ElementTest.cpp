@@ -18,8 +18,12 @@
  */
 
 #include "DecryptionServiceMock.h"
+#include "GlibWrapperFactoryMock.h"
+#include "GlibWrapperMock.h"
 #include "GstDecryptorElementFactory.h"
-#include "IGstWrapper.h"
+#include "GstWrapperFactoryMock.h"
+#include "GstWrapperMock.h"
+#include "IFactoryAccessor.h"
 #include <gst/base/gstbasetransform.h>
 #include <gst/gst.h>
 #include <gtest/gtest.h>
@@ -27,7 +31,13 @@
 using namespace firebolt::rialto;
 using namespace firebolt::rialto::server;
 
+using ::testing::Return;
 using ::testing::StrictMock;
+using firebolt::rialto::wrappers::GlibWrapperFactoryMock;
+using firebolt::rialto::wrappers::GlibWrapperMock;
+using firebolt::rialto::wrappers::GstWrapperFactoryMock;
+using firebolt::rialto::wrappers::GstWrapperMock;
+using firebolt::rialto::wrappers::IFactoryAccessor;
 
 /**
  * Tests of the real decryptor GStreamer element, which cover the static callbacks (change_state, sink_event)
@@ -37,13 +47,24 @@ class RialtoServerDecryptorElementTest : public ::testing::Test
 {
 protected:
     StrictMock<DecryptionServiceMock> m_decryptionServiceMock;
+    std::shared_ptr<StrictMock<GstWrapperFactoryMock>> m_gstWrapperFactoryMock{
+        std::make_shared<StrictMock<GstWrapperFactoryMock>>()};
+    std::shared_ptr<StrictMock<GlibWrapperFactoryMock>> m_glibWrapperFactoryMock{
+        std::make_shared<StrictMock<GlibWrapperFactoryMock>>()};
+    std::shared_ptr<StrictMock<GstWrapperMock>> m_gstWrapperMock{std::make_shared<StrictMock<GstWrapperMock>>()};
+    std::shared_ptr<StrictMock<GlibWrapperMock>> m_glibWrapperMock{std::make_shared<StrictMock<GlibWrapperMock>>()};
     GstElement *m_element{nullptr};
 
     void SetUp() override
     {
-        auto gstWrapper{wrappers::IGstWrapperFactory::getFactory()->getGstWrapper()};
-        ASSERT_NE(nullptr, gstWrapper);
-        m_element = GstDecryptorElementFactory{}.createDecryptorElement(nullptr, &m_decryptionServiceMock, gstWrapper);
+        // The element obtains its wrappers from the global factories when it is initialised
+        EXPECT_CALL(*m_gstWrapperFactoryMock, getGstWrapper()).WillOnce(Return(m_gstWrapperMock));
+        EXPECT_CALL(*m_glibWrapperFactoryMock, getGlibWrapper()).WillOnce(Return(m_glibWrapperMock));
+        IFactoryAccessor::instance().gstWrapperFactory() = m_gstWrapperFactoryMock;
+        IFactoryAccessor::instance().glibWrapperFactory() = m_glibWrapperFactoryMock;
+
+        m_element = GstDecryptorElementFactory{}.createDecryptorElement(nullptr, &m_decryptionServiceMock,
+                                                                        m_gstWrapperMock);
         ASSERT_NE(nullptr, m_element);
     }
 
@@ -54,6 +75,8 @@ protected:
             gst_element_set_state(m_element, GST_STATE_NULL);
             gst_object_unref(m_element);
         }
+        IFactoryAccessor::instance().gstWrapperFactory() = nullptr;
+        IFactoryAccessor::instance().glibWrapperFactory() = nullptr;
     }
 
     gboolean sendSinkEvent(GstEvent *event)
