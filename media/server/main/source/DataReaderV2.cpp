@@ -191,6 +191,10 @@ createSegment(const firebolt::rialto::MediaSegmentMetadata &metadata, const fire
     {
         segment->setDisplayOffset(metadata.display_offset());
     }
+    if (metadata.has_buffer_flags())
+    {
+        segment->setBufferFlags(metadata.buffer_flags());
+    }
 
     for (const auto &info : metadata.sub_sample_info())
     {

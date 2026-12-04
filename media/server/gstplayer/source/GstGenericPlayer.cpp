@@ -45,6 +45,10 @@
 #include "tasks/generic/FirstFrameReceived.h"
 #include "tasks/generic/GenericPlayerTaskFactory.h"
 
+#ifndef GST_BUFFER_FLAG_NF_KEYFRAME
+#define GST_BUFFER_FLAG_NF_KEYFRAME (GST_BUFFER_FLAG_LAST << 1)
+#endif
+
 namespace
 {
 /**
@@ -1667,6 +1671,9 @@ GstBuffer *GstGenericPlayer::createBuffer(const IMediaPipeline::MediaSegment &me
 
     GST_BUFFER_TIMESTAMP(gstBuffer) = mediaSegment.getTimeStamp();
     GST_BUFFER_DURATION(gstBuffer) = mediaSegment.getDuration();
+    constexpr guint kBufferFlagsMask =
+        ((GST_BUFFER_FLAG_LAST - 1U) | GST_BUFFER_FLAG_NF_KEYFRAME) & ~(GST_MINI_OBJECT_FLAG_LAST - 1U);
+    GST_BUFFER_FLAGS(gstBuffer) |= mediaSegment.getBufferFlags() & kBufferFlagsMask;
     return gstBuffer;
 }
 
