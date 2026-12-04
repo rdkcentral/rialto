@@ -22,6 +22,7 @@
 
 #include "IDecryptionService.h"
 #include <gmock/gmock.h>
+#include <memory>
 #include <vector>
 
 namespace firebolt::rialto::server

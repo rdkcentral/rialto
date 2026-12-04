@@ -69,7 +69,8 @@ static GstCaps *gst_rialto_decryptor_transform_caps(GstBaseTransform *, // NOLIN
                                                     GstPadDirection, GstCaps *, GstCaps *);
 static GstFlowReturn gst_rialto_decryptor_transform_ip(GstBaseTransform *base, // NOLINT(build/function_format)
                                                        GstBuffer *buffer);
-static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *element, GstStateChange transition);
+static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *element, // NOLINT(build/function_format)
+                                                              GstStateChange transition);
 
 static const char *toString(const firebolt::rialto::CipherMode &cipherMode)
 {
@@ -179,7 +180,8 @@ static GstFlowReturn gst_rialto_decryptor_transform_ip(GstBaseTransform *base, /
     return result;
 }
 
-static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *element, GstStateChange transition)
+static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *element, // NOLINT(build/function_format)
+                                                              GstStateChange transition)
 {
     GstRialtoDecryptor *self = GST_RIALTO_DECRYPTOR(element);
     GstRialtoDecryptorPrivate *priv =

@@ -30,6 +30,7 @@
 #include <memory>
 #include <mutex>
 #include <utility>
+#include <vector>
 
 namespace firebolt::rialto::server
 {
