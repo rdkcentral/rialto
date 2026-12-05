@@ -191,6 +191,15 @@ TEST_F(RialtoClientMediaKeysIpcCallbackTest, NoClientLicenseRelease)
 }
 
 /**
+ * Test that the default IMediaKeysClient::onLicenseRelease implementation can be called and does nothing.
+ */
+TEST_F(RialtoClientMediaKeysIpcCallbackTest, DefaultOnLicenseReleaseDoesNothing)
+{
+    m_mediaKeysClientMock->firebolt::rialto::IMediaKeysClient::onLicenseRelease(m_kKeySessionId,
+                                                                                m_licenseReleaseMessage, m_url);
+}
+
+/**
  * Test that a key statuses change over IPC is forwarded to the client.
  */
 TEST_F(RialtoClientMediaKeysIpcCallbackTest, NotifyKeyStatusesChanged)
