@@ -78,7 +78,15 @@ public:
     void ping(const std::shared_ptr<IHeartbeatProcedure> &heartbeatProcedure) const override;
 
 private:
+    /**
+     * @brief Main thread of the media pipelines.
+     */
     std::shared_ptr<IMainThread> m_playbackThread;
+    /**
+     * @brief Main thread of the webaudio players. Kept separate from the media pipelines' thread so that media
+     *        pipeline work (data handling, state changes) cannot delay the real-time webaudio data path.
+     */
+    std::shared_ptr<IMainThread> m_webAudioThread;
     std::unique_ptr<ISharedMemoryBufferFactory> m_shmBufferFactory;
     std::atomic<bool> m_isActive;
     std::atomic<int> m_maxPlaybacks;
