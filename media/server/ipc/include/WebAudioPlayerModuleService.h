@@ -20,12 +20,15 @@
 #ifndef FIREBOLT_RIALTO_SERVER_IPC_WEB_AUDIO_PLAYER_MODULE_SERVICE_H_
 #define FIREBOLT_RIALTO_SERVER_IPC_WEB_AUDIO_PLAYER_MODULE_SERVICE_H_
 
+#include "IMainThread.h"
 #include "IWebAudioPlayerClient.h"
 #include "IWebAudioPlayerModuleService.h"
 #include "IWebAudioPlayerService.h"
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <set>
+#include <utility>
 
 namespace firebolt::rialto::server::ipc
 {
@@ -86,8 +89,90 @@ public:
                    ::firebolt::rialto::WebAudioGetVolumeResponse *response, ::google::protobuf::Closure *done) override;
 
 private:
+    /**
+     * @brief Runs a request handler on the webaudio executor thread.
+     *
+     * The request message is owned by the IPC server and deleted as soon as the IPC handler returns, so it is copied.
+     * The controller, response and done closure stay valid until done->Run() is called by the handler.
+     * If the executor could not be created, the handler runs on the calling (IPC) thread, as before.
+     */
+    template <typename RequestType, typename Handler> void runOnExecutor(const RequestType &request, Handler &&handler)
+    {
+        if (!m_executor)
+        {
+            handler(request);
+            return;
+        }
+        auto requestCopy = std::make_shared<RequestType>(request);
+        m_executor->enqueueTask(m_executorClientId, [requestCopy, handler = std::forward<Handler>(handler)]()
+                                { handler(*requestCopy); });
+    }
+
+    /**
+     * @brief Runs a task on the webaudio executor thread and waits for it, or inline if there is no executor.
+     */
+    void runOnExecutorAndWait(const IMainThread::Task &task);
+
+    void handleCreateWebAudioPlayer(::google::protobuf::RpcController *controller,
+                                    const ::firebolt::rialto::CreateWebAudioPlayerRequest *request,
+                                    ::firebolt::rialto::CreateWebAudioPlayerResponse *response,
+                                    ::google::protobuf::Closure *done);
+    void handleDestroyWebAudioPlayer(::google::protobuf::RpcController *controller,
+                                     const ::firebolt::rialto::DestroyWebAudioPlayerRequest *request,
+                                     ::firebolt::rialto::DestroyWebAudioPlayerResponse *response,
+                                     ::google::protobuf::Closure *done);
+    void handlePlay(::google::protobuf::RpcController *controller,
+                    const ::firebolt::rialto::WebAudioPlayRequest *request,
+                    ::firebolt::rialto::WebAudioPlayResponse *response,
+                    ::google::protobuf::Closure *done);
+    void handlePause(::google::protobuf::RpcController *controller,
+                     const ::firebolt::rialto::WebAudioPauseRequest *request,
+                     ::firebolt::rialto::WebAudioPauseResponse *response,
+                     ::google::protobuf::Closure *done);
+    void handleSetEos(::google::protobuf::RpcController *controller,
+                      const ::firebolt::rialto::WebAudioSetEosRequest *request,
+                      ::firebolt::rialto::WebAudioSetEosResponse *response,
+                      ::google::protobuf::Closure *done);
+    void handleGetBufferAvailable(::google::protobuf::RpcController *controller,
+                                  const ::firebolt::rialto::WebAudioGetBufferAvailableRequest *request,
+                                  ::firebolt::rialto::WebAudioGetBufferAvailableResponse *response,
+                                  ::google::protobuf::Closure *done);
+    void handleGetBufferDelay(::google::protobuf::RpcController *controller,
+                              const ::firebolt::rialto::WebAudioGetBufferDelayRequest *request,
+                              ::firebolt::rialto::WebAudioGetBufferDelayResponse *response,
+                              ::google::protobuf::Closure *done);
+    void handleWriteBuffer(::google::protobuf::RpcController *controller,
+                           const ::firebolt::rialto::WebAudioWriteBufferRequest *request,
+                           ::firebolt::rialto::WebAudioWriteBufferResponse *response,
+                           ::google::protobuf::Closure *done);
+    void handleGetDeviceInfo(::google::protobuf::RpcController *controller,
+                             const ::firebolt::rialto::WebAudioGetDeviceInfoRequest *request,
+                             ::firebolt::rialto::WebAudioGetDeviceInfoResponse *response,
+                             ::google::protobuf::Closure *done);
+    void handleSetVolume(::google::protobuf::RpcController *controller,
+                         const ::firebolt::rialto::WebAudioSetVolumeRequest *request,
+                         ::firebolt::rialto::WebAudioSetVolumeResponse *response,
+                         ::google::protobuf::Closure *done);
+    void handleGetVolume(::google::protobuf::RpcController *controller,
+                         const ::firebolt::rialto::WebAudioGetVolumeRequest *request,
+                         ::firebolt::rialto::WebAudioGetVolumeResponse *response,
+                         ::google::protobuf::Closure *done);
+
+private:
     service::IWebAudioPlayerService &m_webAudioPlayerService;
+
+    /**
+     * @brief Accessed only on the executor thread (or the IPC thread if there is no executor).
+     */
     std::map<std::shared_ptr<::firebolt::rialto::ipc::IClient>, std::set<int>> m_clientWebAudioPlayerHandles;
+
+    /**
+     * @brief Serial executor for all webaudio requests. WebAudio requests are served here instead of the IPC thread,
+     *        so they are not delayed by other modules' requests (media pipeline, media keys) that block the IPC thread.
+     *        Requests are processed in arrival order.
+     */
+    std::shared_ptr<IMainThread> m_executor;
+    uint32_t m_executorClientId{0};
 };
 } // namespace firebolt::rialto::server::ipc
 

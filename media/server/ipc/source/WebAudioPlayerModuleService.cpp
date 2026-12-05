@@ -72,15 +72,56 @@ WebAudioPlayerModuleServiceFactory::create(service::IWebAudioPlayerService &webA
 WebAudioPlayerModuleService::WebAudioPlayerModuleService(service::IWebAudioPlayerService &webAudioPlayerService)
     : m_webAudioPlayerService{webAudioPlayerService}
 {
+    std::shared_ptr<IMainThreadFactory> executorFactory = IMainThreadFactory::createFactory();
+    if (executorFactory)
+    {
+        m_executor = executorFactory->createMainThread();
+    }
+    if (m_executor)
+    {
+        m_executorClientId = m_executor->registerClient();
+        RIALTO_SERVER_LOG_MIL("WebAudio IPC requests are served on a dedicated executor (main thread client '%u')",
+                              m_executorClientId);
+    }
+    else
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to create the webaudio executor, webaudio requests are served on the IPC "
+                                "thread");
+    }
 }
 
-WebAudioPlayerModuleService::~WebAudioPlayerModuleService() {}
+WebAudioPlayerModuleService::~WebAudioPlayerModuleService()
+{
+    // Destroying the executor runs the tasks still queued and joins its thread. This must happen here, while the
+    // members used by the queued tasks are still alive.
+    m_executor.reset();
+}
+
+void WebAudioPlayerModuleService::runOnExecutorAndWait(const IMainThread::Task &task)
+{
+    if (m_executor)
+    {
+        m_executor->enqueueTaskAndWait(m_executorClientId, task);
+    }
+    else
+    {
+        task();
+    }
+}
 
 void WebAudioPlayerModuleService::clientConnected(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &ipcClient)
 {
     RIALTO_SERVER_LOG_INFO("Client Connected!");
+    // Requests from this client can only arrive after exportService(), and the executor is FIFO, so the client is
+    // registered before any of its requests is handled.
+    auto registerClientTask = [this, ipcClient]() { m_clientWebAudioPlayerHandles.emplace(ipcClient, std::set<int>()); };
+    if (m_executor)
     {
-        m_clientWebAudioPlayerHandles.emplace(ipcClient, std::set<int>());
+        m_executor->enqueueTask(m_executorClientId, registerClientTask);
+    }
+    else
+    {
+        registerClientTask();
     }
     ipcClient->exportService(shared_from_this());
 }
@@ -88,24 +129,32 @@ void WebAudioPlayerModuleService::clientConnected(const std::shared_ptr<::firebo
 void WebAudioPlayerModuleService::clientDisconnected(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &ipcClient)
 {
     RIALTO_SERVER_LOG_INFO("Client disconnected!");
-    std::set<int> webAudioPlayerHandles;
+    // Waits on purpose: the executor is FIFO, so when this returns every request of this client queued before the
+    // disconnection has completed and its players are destroyed, as it was when everything ran on the IPC thread.
+    // The IPC server invokes this callback without holding its client lock, so replies sent by the queued requests
+    // cannot deadlock with this wait.
+    auto disconnectClientTask = [this, &ipcClient]()
     {
-        auto handleIter = m_clientWebAudioPlayerHandles.find(ipcClient);
-        if (handleIter == m_clientWebAudioPlayerHandles.end())
+        std::set<int> webAudioPlayerHandles;
         {
-            RIALTO_SERVER_LOG_ERROR("unknown client disconnected");
-            return;
+            auto handleIter = m_clientWebAudioPlayerHandles.find(ipcClient);
+            if (handleIter == m_clientWebAudioPlayerHandles.end())
+            {
+                RIALTO_SERVER_LOG_ERROR("unknown client disconnected");
+                return;
+            }
+            webAudioPlayerHandles = handleIter->second; // copy to avoid deadlock
+            m_clientWebAudioPlayerHandles.erase(handleIter);
         }
-        webAudioPlayerHandles = handleIter->second; // copy to avoid deadlock
-        m_clientWebAudioPlayerHandles.erase(handleIter);
-    }
-    for (const auto &webAudioPlayerHandle : webAudioPlayerHandles)
-    {
-        m_webAudioPlayerService.destroyWebAudioPlayer(webAudioPlayerHandle);
-    }
+        for (const auto &webAudioPlayerHandle : webAudioPlayerHandles)
+        {
+            m_webAudioPlayerService.destroyWebAudioPlayer(webAudioPlayerHandle);
+        }
+    };
+    runOnExecutorAndWait(disconnectClientTask);
 }
 
-void WebAudioPlayerModuleService::createWebAudioPlayer(::google::protobuf::RpcController *controller,
+void WebAudioPlayerModuleService::handleCreateWebAudioPlayer(::google::protobuf::RpcController *controller,
                                                        const ::firebolt::rialto::CreateWebAudioPlayerRequest *request,
                                                        ::firebolt::rialto::CreateWebAudioPlayerResponse *response,
                                                        ::google::protobuf::Closure *done)
@@ -153,7 +202,7 @@ void WebAudioPlayerModuleService::createWebAudioPlayer(::google::protobuf::RpcCo
     done->Run();
 }
 
-void WebAudioPlayerModuleService::destroyWebAudioPlayer(::google::protobuf::RpcController *controller,
+void WebAudioPlayerModuleService::handleDestroyWebAudioPlayer(::google::protobuf::RpcController *controller,
                                                         const ::firebolt::rialto::DestroyWebAudioPlayerRequest *request,
                                                         ::firebolt::rialto::DestroyWebAudioPlayerResponse *response,
                                                         ::google::protobuf::Closure *done)
@@ -182,7 +231,7 @@ void WebAudioPlayerModuleService::destroyWebAudioPlayer(::google::protobuf::RpcC
     done->Run();
 }
 
-void WebAudioPlayerModuleService::play(::google::protobuf::RpcController *controller,
+void WebAudioPlayerModuleService::handlePlay(::google::protobuf::RpcController *controller,
                                        const ::firebolt::rialto::WebAudioPlayRequest *request,
                                        ::firebolt::rialto::WebAudioPlayResponse *response,
                                        ::google::protobuf::Closure *done)
@@ -196,7 +245,7 @@ void WebAudioPlayerModuleService::play(::google::protobuf::RpcController *contro
     done->Run();
 }
 
-void WebAudioPlayerModuleService::pause(::google::protobuf::RpcController *controller,
+void WebAudioPlayerModuleService::handlePause(::google::protobuf::RpcController *controller,
                                         const ::firebolt::rialto::WebAudioPauseRequest *request,
                                         ::firebolt::rialto::WebAudioPauseResponse *response,
                                         ::google::protobuf::Closure *done)
@@ -210,7 +259,7 @@ void WebAudioPlayerModuleService::pause(::google::protobuf::RpcController *contr
     done->Run();
 }
 
-void WebAudioPlayerModuleService::setEos(::google::protobuf::RpcController *controller,
+void WebAudioPlayerModuleService::handleSetEos(::google::protobuf::RpcController *controller,
                                          const ::firebolt::rialto::WebAudioSetEosRequest *request,
                                          ::firebolt::rialto::WebAudioSetEosResponse *response,
                                          ::google::protobuf::Closure *done)
@@ -224,7 +273,7 @@ void WebAudioPlayerModuleService::setEos(::google::protobuf::RpcController *cont
     done->Run();
 }
 
-void WebAudioPlayerModuleService::getBufferAvailable(::google::protobuf::RpcController *controller,
+void WebAudioPlayerModuleService::handleGetBufferAvailable(::google::protobuf::RpcController *controller,
                                                      const ::firebolt::rialto::WebAudioGetBufferAvailableRequest *request,
                                                      ::firebolt::rialto::WebAudioGetBufferAvailableResponse *response,
                                                      ::google::protobuf::Closure *done)
@@ -250,7 +299,7 @@ void WebAudioPlayerModuleService::getBufferAvailable(::google::protobuf::RpcCont
     done->Run();
 }
 
-void WebAudioPlayerModuleService::getBufferDelay(::google::protobuf::RpcController *controller,
+void WebAudioPlayerModuleService::handleGetBufferDelay(::google::protobuf::RpcController *controller,
                                                  const ::firebolt::rialto::WebAudioGetBufferDelayRequest *request,
                                                  ::firebolt::rialto::WebAudioGetBufferDelayResponse *response,
                                                  ::google::protobuf::Closure *done)
@@ -270,7 +319,7 @@ void WebAudioPlayerModuleService::getBufferDelay(::google::protobuf::RpcControll
     done->Run();
 }
 
-void WebAudioPlayerModuleService::writeBuffer(::google::protobuf::RpcController *controller,
+void WebAudioPlayerModuleService::handleWriteBuffer(::google::protobuf::RpcController *controller,
                                               const ::firebolt::rialto::WebAudioWriteBufferRequest *request,
                                               ::firebolt::rialto::WebAudioWriteBufferResponse *response,
                                               ::google::protobuf::Closure *done)
@@ -284,7 +333,7 @@ void WebAudioPlayerModuleService::writeBuffer(::google::protobuf::RpcController 
     done->Run();
 }
 
-void WebAudioPlayerModuleService::getDeviceInfo(::google::protobuf::RpcController *controller,
+void WebAudioPlayerModuleService::handleGetDeviceInfo(::google::protobuf::RpcController *controller,
                                                 const ::firebolt::rialto::WebAudioGetDeviceInfoRequest *request,
                                                 ::firebolt::rialto::WebAudioGetDeviceInfoResponse *response,
                                                 ::google::protobuf::Closure *done)
@@ -309,7 +358,7 @@ void WebAudioPlayerModuleService::getDeviceInfo(::google::protobuf::RpcControlle
     done->Run();
 }
 
-void WebAudioPlayerModuleService::setVolume(::google::protobuf::RpcController *controller,
+void WebAudioPlayerModuleService::handleSetVolume(::google::protobuf::RpcController *controller,
                                             const ::firebolt::rialto::WebAudioSetVolumeRequest *request,
                                             ::firebolt::rialto::WebAudioSetVolumeResponse *response,
                                             ::google::protobuf::Closure *done)
@@ -323,7 +372,7 @@ void WebAudioPlayerModuleService::setVolume(::google::protobuf::RpcController *c
     done->Run();
 }
 
-void WebAudioPlayerModuleService::getVolume(::google::protobuf::RpcController *controller,
+void WebAudioPlayerModuleService::handleGetVolume(::google::protobuf::RpcController *controller,
                                             const ::firebolt::rialto::WebAudioGetVolumeRequest *request,
                                             ::firebolt::rialto::WebAudioGetVolumeResponse *response,
                                             ::google::protobuf::Closure *done)
@@ -341,6 +390,117 @@ void WebAudioPlayerModuleService::getVolume(::google::protobuf::RpcController *c
         response->set_volume(volume);
     }
     done->Run();
+}
+
+// IPC entry points: called on the IPC thread, the work is done on the webaudio executor.
+void WebAudioPlayerModuleService::createWebAudioPlayer(::google::protobuf::RpcController *controller,
+                                                       const ::firebolt::rialto::CreateWebAudioPlayerRequest *request,
+                                                       ::firebolt::rialto::CreateWebAudioPlayerResponse *response,
+                                                       ::google::protobuf::Closure *done)
+{
+    runOnExecutor(*request,
+                  [this, controller, response, done](const ::firebolt::rialto::CreateWebAudioPlayerRequest &executorRequest)
+                  { handleCreateWebAudioPlayer(controller, &executorRequest, response, done); });
+}
+
+void WebAudioPlayerModuleService::destroyWebAudioPlayer(::google::protobuf::RpcController *controller,
+                                                        const ::firebolt::rialto::DestroyWebAudioPlayerRequest *request,
+                                                        ::firebolt::rialto::DestroyWebAudioPlayerResponse *response,
+                                                        ::google::protobuf::Closure *done)
+{
+    runOnExecutor(*request,
+                  [this, controller, response, done](const ::firebolt::rialto::DestroyWebAudioPlayerRequest &executorRequest)
+                  { handleDestroyWebAudioPlayer(controller, &executorRequest, response, done); });
+}
+
+void WebAudioPlayerModuleService::play(::google::protobuf::RpcController *controller,
+                                       const ::firebolt::rialto::WebAudioPlayRequest *request,
+                                       ::firebolt::rialto::WebAudioPlayResponse *response,
+                                       ::google::protobuf::Closure *done)
+{
+    runOnExecutor(*request,
+                  [this, controller, response, done](const ::firebolt::rialto::WebAudioPlayRequest &executorRequest)
+                  { handlePlay(controller, &executorRequest, response, done); });
+}
+
+void WebAudioPlayerModuleService::pause(::google::protobuf::RpcController *controller,
+                                        const ::firebolt::rialto::WebAudioPauseRequest *request,
+                                        ::firebolt::rialto::WebAudioPauseResponse *response,
+                                        ::google::protobuf::Closure *done)
+{
+    runOnExecutor(*request,
+                  [this, controller, response, done](const ::firebolt::rialto::WebAudioPauseRequest &executorRequest)
+                  { handlePause(controller, &executorRequest, response, done); });
+}
+
+void WebAudioPlayerModuleService::setEos(::google::protobuf::RpcController *controller,
+                                         const ::firebolt::rialto::WebAudioSetEosRequest *request,
+                                         ::firebolt::rialto::WebAudioSetEosResponse *response,
+                                         ::google::protobuf::Closure *done)
+{
+    runOnExecutor(*request,
+                  [this, controller, response, done](const ::firebolt::rialto::WebAudioSetEosRequest &executorRequest)
+                  { handleSetEos(controller, &executorRequest, response, done); });
+}
+
+void WebAudioPlayerModuleService::getBufferAvailable(::google::protobuf::RpcController *controller,
+                                                     const ::firebolt::rialto::WebAudioGetBufferAvailableRequest *request,
+                                                     ::firebolt::rialto::WebAudioGetBufferAvailableResponse *response,
+                                                     ::google::protobuf::Closure *done)
+{
+    runOnExecutor(*request,
+                  [this, controller, response, done](const ::firebolt::rialto::WebAudioGetBufferAvailableRequest &executorRequest)
+                  { handleGetBufferAvailable(controller, &executorRequest, response, done); });
+}
+
+void WebAudioPlayerModuleService::getBufferDelay(::google::protobuf::RpcController *controller,
+                                                 const ::firebolt::rialto::WebAudioGetBufferDelayRequest *request,
+                                                 ::firebolt::rialto::WebAudioGetBufferDelayResponse *response,
+                                                 ::google::protobuf::Closure *done)
+{
+    runOnExecutor(*request,
+                  [this, controller, response, done](const ::firebolt::rialto::WebAudioGetBufferDelayRequest &executorRequest)
+                  { handleGetBufferDelay(controller, &executorRequest, response, done); });
+}
+
+void WebAudioPlayerModuleService::writeBuffer(::google::protobuf::RpcController *controller,
+                                              const ::firebolt::rialto::WebAudioWriteBufferRequest *request,
+                                              ::firebolt::rialto::WebAudioWriteBufferResponse *response,
+                                              ::google::protobuf::Closure *done)
+{
+    runOnExecutor(*request,
+                  [this, controller, response, done](const ::firebolt::rialto::WebAudioWriteBufferRequest &executorRequest)
+                  { handleWriteBuffer(controller, &executorRequest, response, done); });
+}
+
+void WebAudioPlayerModuleService::getDeviceInfo(::google::protobuf::RpcController *controller,
+                                                const ::firebolt::rialto::WebAudioGetDeviceInfoRequest *request,
+                                                ::firebolt::rialto::WebAudioGetDeviceInfoResponse *response,
+                                                ::google::protobuf::Closure *done)
+{
+    runOnExecutor(*request,
+                  [this, controller, response, done](const ::firebolt::rialto::WebAudioGetDeviceInfoRequest &executorRequest)
+                  { handleGetDeviceInfo(controller, &executorRequest, response, done); });
+}
+
+void WebAudioPlayerModuleService::setVolume(::google::protobuf::RpcController *controller,
+                                            const ::firebolt::rialto::WebAudioSetVolumeRequest *request,
+                                            ::firebolt::rialto::WebAudioSetVolumeResponse *response,
+                                            ::google::protobuf::Closure *done)
+{
+    runOnExecutor(*request,
+                  [this, controller, response, done](const ::firebolt::rialto::WebAudioSetVolumeRequest &executorRequest)
+                  { handleSetVolume(controller, &executorRequest, response, done); });
+}
+
+void WebAudioPlayerModuleService::getVolume(::google::protobuf::RpcController *controller,
+                                            const ::firebolt::rialto::WebAudioGetVolumeRequest *request,
+                                            ::firebolt::rialto::WebAudioGetVolumeResponse *response,
+                                            ::google::protobuf::Closure *done)
+{
+    runOnExecutor(*request,
+                  [this, controller, response, done](const ::firebolt::rialto::WebAudioGetVolumeRequest &executorRequest)
+                  { handleGetVolume(controller, &executorRequest, response, done); });
 }
 
 } // namespace firebolt::rialto::server::ipc
