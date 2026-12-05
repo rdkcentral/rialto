@@ -26,6 +26,7 @@
 #include "IWebAudioPlayer.h"
 #include "IWebAudioPlayerServerInternal.h"
 
+#include <chrono>
 #include <memory>
 #include <stdint.h>
 #include <string>
@@ -190,6 +191,16 @@ protected:
     bool m_isEosRequested;
 
     /**
+     * @brief Diagnostics: the sample rate of this audio playback.
+     */
+    uint32_t m_sampleRate{0};
+
+    /**
+     * @brief Diagnostics: when the previous writeBuffer request reached the server (main thread access only).
+     */
+    std::chrono::steady_clock::time_point m_lastWriteBufferTime{};
+
+    /**
      * @brief Initalises the WebAudioPlayer.
      *
      * @param[in] audioMimeType     : The audio encoding format.
@@ -250,6 +261,15 @@ protected:
      * @retval The number of frames queued.
      */
     uint32_t getQueuedFramesInShm();
+
+    /**
+     * @brief Diagnostics: logs the webaudio feed state after a delayed writeBuffer. Must be called on the main thread.
+     *
+     * @param[in] feedGapMs         : Time since the previous writeBuffer request.
+     * @param[in] mainThreadWaitMs  : Time the request waited for the main thread.
+     * @param[in] numberOfFrames    : Number of frames written by the request.
+     */
+    void logFeedDiagnostics(long long feedGapMs, long long mainThreadWaitMs, uint32_t numberOfFrames);
 };
 
 }; // namespace firebolt::rialto::server

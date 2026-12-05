@@ -17,6 +17,8 @@
  * limitations under the License.
  */
 
+#include <chrono>
+#include <cinttypes>
 #include <limits.h>
 #include <stdexcept>
 
@@ -27,6 +29,14 @@ namespace
 {
 constexpr uint32_t kPreferredFrames{640};
 constexpr std::chrono::milliseconds kWriteDataTimeMs{100};
+
+/**
+ * @brief Diagnostics thresholds (ms) for the webaudio feed.
+ *        kWebAudioFeedGapThresholdMs: time between two consecutive writeBuffer requests (normal cadence ~12 ms).
+ *        kWebAudioMainThreadWaitThresholdMs: time a writeBuffer request waited for the main thread.
+ */
+constexpr long long kWebAudioFeedGapThresholdMs{30};
+constexpr long long kWebAudioMainThreadWaitThresholdMs{20};
 } // namespace
 
 namespace firebolt::rialto
@@ -105,6 +115,7 @@ WebAudioPlayerServerInternal::WebAudioPlayerServerInternal(
             throw std::runtime_error("Config is null for 'audio/x-raw'");
         }
         m_bytesPerFrame = kConfig->pcm.channels * (kConfig->pcm.sampleSize / CHAR_BIT);
+        m_sampleRate = kConfig->pcm.rate;
         if (m_bytesPerFrame == 0)
         {
             throw std::runtime_error("Bytes per frame cannot be 0, channels " + std::to_string(kConfig->pcm.channels) +
@@ -120,6 +131,7 @@ WebAudioPlayerServerInternal::WebAudioPlayerServerInternal(
         throw std::runtime_error("Failed to get the main thread");
     }
     m_mainThreadClientId = m_mainThread->registerClient();
+    RIALTO_SERVER_LOG_MIL("WebAudio player (handle %d) uses main thread client '%u'", m_shmId, m_mainThreadClientId);
 
     bool result = false;
     auto task = [&]() { result = initWebAudioPlayerInternal(audioMimeType, webAudioConfig, gstPlayerFactory); };
@@ -298,10 +310,27 @@ bool WebAudioPlayerServerInternal::writeBuffer(const uint32_t numberOfFrames, vo
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result = false;
+    const auto kRequestTime = std::chrono::steady_clock::now();
     auto task = [&]()
     {
+        // Diagnostics: measure the feed cadence and the main thread wait before doing the work
+        const auto kTaskStartTime = std::chrono::steady_clock::now();
+        const auto kMainThreadWaitMs =
+            std::chrono::duration_cast<std::chrono::milliseconds>(kTaskStartTime - kRequestTime).count();
+        const bool kHasPreviousWrite{m_lastWriteBufferTime != std::chrono::steady_clock::time_point{}};
+        const auto kFeedGapMs =
+            kHasPreviousWrite
+                ? std::chrono::duration_cast<std::chrono::milliseconds>(kRequestTime - m_lastWriteBufferTime).count()
+                : 0;
+        m_lastWriteBufferTime = kRequestTime;
+
         // data can be ignored, the frames should be written to the shared memory
         result = writeBufferInternal(numberOfFrames);
+
+        if (kFeedGapMs >= kWebAudioFeedGapThresholdMs || kMainThreadWaitMs >= kWebAudioMainThreadWaitThresholdMs)
+        {
+            logFeedDiagnostics(kFeedGapMs, kMainThreadWaitMs, numberOfFrames);
+        }
     };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
@@ -557,6 +586,22 @@ void WebAudioPlayerServerInternal::handleWriteDataTimer()
     };
 
     m_mainThread->enqueueTask(m_mainThreadClientId, task);
+}
+
+void WebAudioPlayerServerInternal::logFeedDiagnostics(long long feedGapMs, long long mainThreadWaitMs,
+                                                      uint32_t numberOfFrames)
+{
+    // Must be called on the main thread. Reports how much audio Rialto still holds once the delayed write is done:
+    // a small amount means the downstream (sink) buffer was the only thing covering the gap.
+    const uint64_t kAppSrcFrames{m_gstPlayer ? (m_gstPlayer->getQueuedBytes() / m_bytesPerFrame) : 0};
+    const uint32_t kShmFrames{getQueuedFramesInShm()};
+    const uint64_t kAppSrcMs{m_sampleRate ? (kAppSrcFrames * 1000 / m_sampleRate) : 0};
+    const uint64_t kShmMs{m_sampleRate ? (static_cast<uint64_t>(kShmFrames) * 1000 / m_sampleRate) : 0};
+    RIALTO_SERVER_LOG_MIL("WebAudio feed (handle %d): %lld ms since previous writeBuffer, waited %lld ms for main "
+                          "thread, wrote %u frames, queued after write: appsrc %" PRIu64 " frames (~%" PRIu64
+                          " ms), shm %u frames (~%" PRIu64 " ms)",
+                          m_shmId, feedGapMs, mainThreadWaitMs, numberOfFrames, kAppSrcFrames, kAppSrcMs, kShmFrames,
+                          kShmMs);
 }
 
 uint32_t WebAudioPlayerServerInternal::getQueuedFramesInShm()

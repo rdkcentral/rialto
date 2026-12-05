@@ -22,8 +22,10 @@
 
 #include "IIpcController.h"
 #include "IpcClientImpl.h"
+#include <chrono>
 #include <memory>
 #include <string>
+#include <thread>
 
 namespace firebolt::rialto::ipc
 {
@@ -77,6 +79,11 @@ protected:
 
     bool m_failed = false;
     std::string m_failureReason;
+
+    // Diagnostics: used to report slow requests (see ServerImpl::processMethodCall / handleResponse)
+    std::chrono::steady_clock::time_point m_requestTime{};
+    std::thread::id m_dispatchThreadId{};
+    const std::string *m_methodFullName{nullptr}; // Owned by the generated descriptor pool (process lifetime)
 };
 
 } // namespace firebolt::rialto::ipc

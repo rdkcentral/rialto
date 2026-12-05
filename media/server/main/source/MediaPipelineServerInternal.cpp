@@ -149,6 +149,7 @@ MediaPipelineServerInternal::MediaPipelineServerInternal(
         throw std::runtime_error("Failed to get the main thread");
     }
     m_mainThreadClientId = m_mainThread->registerClient();
+    RIALTO_SERVER_LOG_MIL("Media pipeline (session %d) uses main thread client '%u'", m_sessionId, m_mainThreadClientId);
 
     bool result = false;
     auto task = [&]()

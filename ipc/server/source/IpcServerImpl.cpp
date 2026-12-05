@@ -28,9 +28,11 @@
 #include <google/protobuf/service.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cinttypes>
 #include <cstdarg>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -47,6 +49,15 @@
 #define WAKE_EVENT_ID uint64_t(0)
 #define FIRST_LISTENING_SOCKET_ID uint64_t(1)
 #define FIRST_CLIENT_ID uint64_t(10000)
+
+namespace
+{
+/**
+ * @brief Diagnostics threshold (ms): an IPC request is reported when its handler keeps the IPC thread busy, or its
+ *        deferred reply arrives, at least this long after the request was picked up.
+ */
+constexpr long long kSlowIpcHandlerThresholdMs{20};
+} // namespace
 
 namespace firebolt::rialto::ipc
 {
@@ -978,6 +989,10 @@ void ServerImpl::processMethodCall(const std::shared_ptr<ClientImpl> &client, co
                              kMethodName.c_str(), requestMessage->ShortDebugString().c_str());
 
         auto *controller = new ServerControllerImpl(client, call.serial_id());
+        const auto kRequestTime = std::chrono::steady_clock::now();
+        controller->m_requestTime = kRequestTime;
+        controller->m_dispatchThreadId = std::this_thread::get_id();
+        controller->m_methodFullName = &kMethod->full_name();
 
         if (kNoReply)
         {
@@ -994,9 +1009,23 @@ void ServerImpl::processMethodCall(const std::shared_ptr<ClientImpl> &client, co
             google::protobuf::Message *responseMessage = service->GetResponsePrototype(kMethod).New();
 
             // this is finally where we call the service implementation to process the request
+            // Note: the controller may already be deleted when CallMethod returns (reply sent synchronously
+            // or from another thread), so it must not be used after this call.
             service->CallMethod(kMethod, controller, requestMessage, responseMessage,
                                 google::protobuf::NewCallback(this, &ServerImpl::handleResponse, controller,
                                                               responseMessage));
+        }
+
+        // Diagnostics: report requests that kept the IPC thread busy. While the handler runs, no other request
+        // from any client of this server (e.g. webaudio data) can be processed.
+        const auto kHandlerMs =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - kRequestTime)
+                .count();
+        if (kHandlerMs >= kSlowIpcHandlerThresholdMs)
+        {
+            RIALTO_IPC_LOG_MIL("Slow IPC handler: %s.%s (serial %" PRIu64 ") occupied the IPC thread for %lld ms",
+                               kServiceName.c_str(), kMethodName.c_str(), call.serial_id(),
+                               static_cast<long long>(kHandlerMs));
         }
     }
 
@@ -1079,6 +1108,22 @@ void ServerImpl::handleResponse(ServerControllerImpl *controller, google::protob
 
     const std::shared_ptr<const ClientImpl> kClient = controller->m_kClient;
     const uint64_t kClientId = kClient->id();
+
+    // Diagnostics: report deferred replies (sent from another thread after the handler returned) that took long.
+    // Replies sent on the dispatch thread are already covered by the "Slow IPC handler" report.
+    if (std::this_thread::get_id() != controller->m_dispatchThreadId)
+    {
+        const auto kReplyMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+                                                                                    controller->m_requestTime)
+                                  .count();
+        if (kReplyMs >= kSlowIpcHandlerThresholdMs)
+        {
+            RIALTO_IPC_LOG_MIL("Slow deferred IPC reply: %s (serial %" PRIu64 ") replied %lld ms after the request",
+                               controller->m_methodFullName ? controller->m_methodFullName->c_str() : "unknown",
+                               controller->m_kSerialId,
+                               static_cast<long long>(kReplyMs));
+        }
+    }
 
     std::shared_ptr<msghdr> message;
     if (!controller->m_failed)

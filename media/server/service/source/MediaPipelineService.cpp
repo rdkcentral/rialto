@@ -24,6 +24,7 @@
 #include "IMediaPipelineServerInternal.h"
 #include "MediaPipelineMetricsClient.h"
 #include "RialtoServerLogging.h"
+#include <chrono>
 #include <exception>
 #include <future>
 #include <string>
@@ -161,8 +162,13 @@ bool MediaPipelineService::destroySessionAsync(int sessionId, std::function<void
     scheduleTeardownTask(
         [sessionId, pipelineToDestroy = std::move(pipelineToDestroy), onDestroyed = std::move(onDestroyed)]() mutable
         {
+            const auto kStartTime = std::chrono::steady_clock::now();
             pipelineToDestroy.reset();
-            RIALTO_SERVER_LOG_INFO("Session with id: %d destroyed", sessionId);
+            const auto kTeardownMs =
+                std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - kStartTime)
+                    .count();
+            RIALTO_SERVER_LOG_MIL("Session with id: %d destroyed on teardown thread in %lld ms", sessionId,
+                                  static_cast<long long>(kTeardownMs));
             if (onDestroyed)
             {
                 onDestroyed();
@@ -844,8 +850,14 @@ void MediaPipelineService::waitForPendingTeardowns()
     std::unique_lock<std::mutex> lock{m_teardownMutex};
     if (m_pendingTeardownTasks > 0)
     {
-        RIALTO_SERVER_LOG_INFO("Waiting for %zu pending media pipeline teardown task(s)", m_pendingTeardownTasks);
+        const size_t kPendingTasks{m_pendingTeardownTasks};
+        const auto kStartTime = std::chrono::steady_clock::now();
         m_teardownCv.wait(lock, [this]() { return 0 == m_pendingTeardownTasks; });
+        RIALTO_SERVER_LOG_MIL("Waited %lld ms for %zu pending media pipeline teardown task(s)",
+                              static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                         std::chrono::steady_clock::now() - kStartTime)
+                                                         .count()),
+                              kPendingTasks);
     }
 }
 

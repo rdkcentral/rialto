@@ -19,9 +19,19 @@
 
 #include "MainThread.h"
 #include "RialtoServerLogging.h"
+#include <chrono>
 #include <string>
 #include <utility>
 #include <vector>
+
+namespace
+{
+/**
+ * @brief Diagnostics threshold (ms): a task is reported when it waited in the queue, or ran, at least this long.
+ *        Waiting tasks delay every client of this main thread (e.g. webaudio and media pipeline share one).
+ */
+constexpr long long kSlowTaskThresholdMs{20};
+} // namespace
 
 namespace firebolt::rialto::server
 {
@@ -67,6 +77,7 @@ void MainThread::mainThreadLoop()
     while (m_isMainThreadRunning)
     {
         const std::shared_ptr<TaskInfo> kTaskInfo = waitForTask();
+        const auto kStartTime = std::chrono::steady_clock::now();
         if (m_registeredClients.find(kTaskInfo->clientId) != m_registeredClients.end())
         {
             kTaskInfo->task();
@@ -74,6 +85,24 @@ void MainThread::mainThreadLoop()
         else
         {
             RIALTO_SERVER_LOG_WARN("Task ignored, client '%d' not registered", kTaskInfo->clientId);
+        }
+
+        // Diagnostics: report tasks that waited in the queue or ran for long.
+        const auto kEndTime = std::chrono::steady_clock::now();
+        const auto kWaitMs =
+            std::chrono::duration_cast<std::chrono::milliseconds>(kStartTime - kTaskInfo->enqueueTime).count();
+        const auto kRunMs = std::chrono::duration_cast<std::chrono::milliseconds>(kEndTime - kStartTime).count();
+        if (kWaitMs >= kSlowTaskThresholdMs || kRunMs >= kSlowTaskThresholdMs)
+        {
+            size_t queueDepth{0};
+            {
+                std::unique_lock<std::mutex> lock(m_taskQueueMutex);
+                queueDepth = m_taskQueue.size();
+            }
+            RIALTO_SERVER_LOG_MIL("Slow main thread task: client '%u', %s, waited %lld ms in queue, ran %lld ms, "
+                                  "%zu task(s) still queued",
+                                  kTaskInfo->clientId, kTaskInfo->state ? "caller waiting" : "async",
+                                  static_cast<long long>(kWaitMs), static_cast<long long>(kRunMs), queueDepth);
         }
 
         if (kTaskInfo->state)

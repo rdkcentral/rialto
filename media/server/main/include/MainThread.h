@@ -22,6 +22,7 @@
 
 #include "IMainThread.h"
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <deque>
 #include <map>
@@ -88,6 +89,7 @@ private:
         uint32_t clientId; /**< The id of the client creating the task. */
         Task task;         /**< The task to execute. */
         TaskState *state;  /**< The states maintained for task completion. */
+        std::chrono::steady_clock::time_point enqueueTime{std::chrono::steady_clock::now()}; /**< Diagnostics. */
 
         TaskInfo() : clientId(0), state(nullptr) {}
     };
