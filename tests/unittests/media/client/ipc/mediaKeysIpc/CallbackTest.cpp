@@ -191,12 +191,22 @@ TEST_F(RialtoClientMediaKeysIpcCallbackTest, NoClientLicenseRelease)
 }
 
 /**
- * Test that the default IMediaKeysClient::onLicenseRelease implementation can be called and does nothing.
+ * Test that a client which does not override onLicenseRelease can be instantiated and
+ * that calling onLicenseRelease through the interface uses the default implementation.
  */
 TEST_F(RialtoClientMediaKeysIpcCallbackTest, DefaultOnLicenseReleaseDoesNothing)
 {
-    m_mediaKeysClientMock->firebolt::rialto::IMediaKeysClient::onLicenseRelease(m_kKeySessionId,
-                                                                                m_licenseReleaseMessage, m_url);
+    class ClientWithoutLicenseRelease : public firebolt::rialto::IMediaKeysClient
+    {
+    public:
+        void onLicenseRequest(int32_t, const std::vector<unsigned char> &, const std::string &) override {}
+        void onLicenseRenewal(int32_t, const std::vector<unsigned char> &) override {}
+        void onKeyStatusesChanged(int32_t, const firebolt::rialto::KeyStatusVector &) override {}
+    };
+
+    ClientWithoutLicenseRelease client;
+    firebolt::rialto::IMediaKeysClient &clientInterface = client;
+    clientInterface.onLicenseRelease(m_kKeySessionId, m_licenseReleaseMessage, m_url);
 }
 
 /**
