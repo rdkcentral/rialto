@@ -98,11 +98,15 @@ Capability, web audio and logging checks do not involve the player's pipeline an
 ```bash
 rialto_reference_player --url file:///media/clip.mp4 --set-volume 0.5 --seek 2000000000
 rialto_reference_player --negative-runs            # contract checks only, no player
+rialto_reference_player --play file:///media/clip.mp4   # plain playback, no contract validation
+rialto_reference_player --play <stream-url> --live      # plays until Ctrl-C
 ```
 
 | Option | Default | Meaning |
 |--------|---------|---------|
 | `--url <url>` | none | Media URL. A local `file://` `.mp4` (H.264, H.265, VP9 or AV1, with optional AAC, MP3, Opus, E-AC-3, FLAC or PCM audio) is demuxed and fed over MSE. Without it, only the checks that do not need a player run; the pipeline checks are skipped |
+| `--play <url>` | unset | Plain playback of `<url>` with no contract, pipeline or negative checks. Same as `--play-only --url <url>` |
+| `--play-only` | off | Plain playback of `--url`: load, play, wait for end of stream (no ceiling; Ctrl-C stops early, and `--live` plays until Ctrl-C), then stop. `--seek`, `--set-volume` (through the player's own `setVolume`) and `--timeout-ms` still apply. Cannot be combined with `--no-playback`, `--negative-runs` or `--web-audio`. Exit status is 0 unless playback fails |
 | `--mime <mime>` | `video/mp4` | MIME type for the capability probes. Phase 1 plays only `video/mp4`, so playback ignores this value |
 | `--live` | off | CLI only: do not wait for end of stream after PLAYING. The library loads as non-live in phase 1 |
 | `--web-audio` | off | Create an `IWebAudioPlayer` and validate the PCM API |
