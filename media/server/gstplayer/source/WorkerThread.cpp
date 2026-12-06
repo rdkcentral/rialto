@@ -20,6 +20,7 @@
 #include "WorkerThread.h"
 #include <pthread.h>
 #include "RialtoServerLogging.h"
+#include "ThreadPriority.h"
 
 namespace
 {
@@ -60,6 +61,11 @@ WorkerThread::WorkerThread()
     RIALTO_SERVER_LOG_INFO("Worker thread is starting");
     m_taskThread = std::thread(&WorkerThread::taskHandler, this);
     setName("rlt-worker");
+}
+
+void WorkerThread::setNiceValue(int niceValue)
+{
+    m_pendingNiceValue = niceValue;
 }
 
 void WorkerThread::setName(const std::string &name)
@@ -105,9 +111,15 @@ void WorkerThread::enqueueTask(std::unique_ptr<IPlayerTask> &&task)
 
 void WorkerThread::taskHandler()
 {
+    resetCurrentThreadNiceValueToProcessDefault();
     while (m_isTaskThreadActive)
     {
         std::unique_ptr<IPlayerTask> task = waitForTask();
+        const int kNiceValue{m_pendingNiceValue.exchange(kNoNiceValueChange)};
+        if (kNiceValue != kNoNiceValueChange)
+        {
+            setCurrentThreadNiceValue(kNiceValue);
+        }
         task->execute();
     }
 }

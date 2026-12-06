@@ -22,6 +22,8 @@
 
 #include "IWorkerThread.h"
 #include "tasks/IPlayerTask.h"
+#include <atomic>
+#include <climits>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -46,6 +48,7 @@ public:
     void join() override;
     void enqueueTask(std::unique_ptr<IPlayerTask> &&task) override;
     void setName(const std::string &name) override;
+    void setNiceValue(int niceValue) override;
 
 private:
     /**
@@ -65,6 +68,12 @@ private:
      * @brief Flag used to check, if task thread is active
      */
     bool m_isTaskThreadActive{true};
+
+    /**
+     * @brief Nice value to apply on the worker thread before its next task, or kNoNiceValueChange.
+     */
+    static constexpr int kNoNiceValueChange{INT_MIN};
+    std::atomic<int> m_pendingNiceValue{kNoNiceValueChange};
 
     /**
      * @brief Thread for handling player tasks.

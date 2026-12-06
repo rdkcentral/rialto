@@ -23,6 +23,7 @@
 #include "IWebAudioPlayerServerInternal.h"
 #include "PrivateMetricsService.h"
 #include "RialtoServerLogging.h"
+#include "ThreadPriority.h"
 #include <exception>
 #include <future>
 #include <malloc.h>
@@ -59,6 +60,7 @@ PlaybackService::PlaybackService(
     if (m_webAudioThread)
     {
         m_webAudioThread->setName("rlt-wa-main");
+        m_webAudioThread->setNiceValue(kWebAudioThreadNiceValue);
     }
 }
 

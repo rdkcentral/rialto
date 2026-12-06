@@ -19,6 +19,7 @@
 
 #include "MainThread.h"
 #include "RialtoServerLogging.h"
+#include "ThreadPriority.h"
 #include <chrono>
 #include <pthread.h>
 #include <string>
@@ -76,6 +77,7 @@ MainThread::~MainThread()
 
 void MainThread::mainThreadLoop()
 {
+    resetCurrentThreadNiceValueToProcessDefault();
     while (m_isMainThreadRunning)
     {
         const std::shared_ptr<TaskInfo> kTaskInfo = waitForTask();
@@ -135,6 +137,11 @@ void MainThread::setName(const std::string &name)
     {
         pthread_setname_np(m_thread.native_handle(), name.substr(0, kMaxThreadNameLength).c_str());
     }
+}
+
+void MainThread::setNiceValue(int niceValue)
+{
+    enqueueTask(m_mainThreadClientId, [niceValue]() { setCurrentThreadNiceValue(niceValue); });
 }
 
 int32_t MainThread::registerClient()

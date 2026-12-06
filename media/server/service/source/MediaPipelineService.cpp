@@ -24,6 +24,7 @@
 #include "IMediaPipelineServerInternal.h"
 #include "MediaPipelineMetricsClient.h"
 #include "RialtoServerLogging.h"
+#include "ThreadPriority.h"
 #include <chrono>
 #include <exception>
 #include <future>
@@ -821,6 +822,7 @@ void MediaPipelineService::scheduleTeardownTask(std::function<void()> &&task)
 void MediaPipelineService::teardownThreadLoop()
 {
     pthread_setname_np(pthread_self(), "rlt-teardown");
+    resetCurrentThreadNiceValueToProcessDefault();
     std::unique_lock<std::mutex> lock{m_teardownMutex};
     while (true)
     {

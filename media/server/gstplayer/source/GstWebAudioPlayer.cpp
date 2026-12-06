@@ -20,6 +20,7 @@
 #include "GstWebAudioPlayer.h"
 #include "GstDispatcherThread.h"
 #include "RialtoServerLogging.h"
+#include "ThreadPriority.h"
 #include "WorkerThread.h"
 #include "tasks/webAudio/WebAudioPlayerTaskFactory.h"
 #include <stdexcept>
@@ -117,6 +118,7 @@ GstWebAudioPlayer::GstWebAudioPlayer(IGstWebAudioPlayerClient *client, const uin
         throw std::runtime_error("Failed to create the worker thread");
     }
     m_workerThread->setName("rlt-wa-work");
+    m_workerThread->setNiceValue(kWebAudioThreadNiceValue);
 
     if (!initWebAudioPipeline(priority))
     {

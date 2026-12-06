@@ -26,6 +26,7 @@
 #include "IWebAudioPlayerModuleService.h"
 #include "LinuxUtils.h"
 #include "RialtoServerLogging.h"
+#include "ThreadPriority.h"
 #include <IIpcServerFactory.h>
 #include <grp.h>
 #include <pwd.h>
@@ -162,6 +163,8 @@ void SessionManagementServer::start()
         [this]()
         {
             pthread_setname_np(pthread_self(), "rlt-ipc");
+            // Every webaudio request is read and dispatched by this thread, so it shares the webaudio priority
+            setCurrentThreadNiceValue(kWebAudioThreadNiceValue);
             constexpr int kPollInterval{100};
             while (m_ipcServer->process() && m_isRunning.load())
             {

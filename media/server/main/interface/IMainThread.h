@@ -80,6 +80,13 @@ public:
     virtual void setName(const std::string & /*name*/) {}
 
     /**
+     * @brief Sets the nice value (scheduling priority) of the main thread. Applied asynchronously on the thread.
+     *
+     * @param[in] niceValue : The nice value (-20 = highest priority, 19 = lowest).
+     */
+    virtual void setNiceValue(int /*niceValue*/) {}
+
+    /**
      * @brief Register a client on the main thread.
      *
      * Required by clients who want to enqueue tasks on the main thread.

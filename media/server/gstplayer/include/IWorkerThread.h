@@ -67,6 +67,14 @@ public:
      * @param[in] name : The thread name.
      */
     virtual void setName(const std::string & /*name*/) {}
+
+    /**
+     * @brief Sets the nice value (scheduling priority) of the worker thread. Applied on the thread before it runs
+     *        its next task.
+     *
+     * @param[in] niceValue : The nice value (-20 = highest priority, 19 = lowest).
+     */
+    virtual void setNiceValue(int /*niceValue*/) {}
 };
 } // namespace firebolt::rialto::server
 
