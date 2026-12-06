@@ -52,6 +52,14 @@ PlaybackService::PlaybackService(
                                                                       *m_privateMetricsService, m_webAudioThread)}
 {
     RIALTO_SERVER_LOG_DEBUG("PlaybackService is constructed");
+    if (m_playbackThread)
+    {
+        m_playbackThread->setName("rlt-pipe-main");
+    }
+    if (m_webAudioThread)
+    {
+        m_webAudioThread->setName("rlt-wa-main");
+    }
 }
 
 PlaybackService::~PlaybackService()

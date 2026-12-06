@@ -21,6 +21,7 @@
 #include "IServerManagerModuleServiceFactory.h"
 #include "RialtoServerLogging.h"
 #include <IIpcServerFactory.h>
+#include <pthread.h>
 
 namespace
 {
@@ -102,6 +103,7 @@ void ApplicationManagementServer::start()
     m_ipcServerThread = std::thread(
         [this]()
         {
+            pthread_setname_np(pthread_self(), "rlt-appmgr-ipc");
             while (m_ipcServer->process() && m_ipcClient && m_ipcClient->isConnected())
             {
                 m_ipcServer->wait(-1);

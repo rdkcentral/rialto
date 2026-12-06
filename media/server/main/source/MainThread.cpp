@@ -20,6 +20,7 @@
 #include "MainThread.h"
 #include "RialtoServerLogging.h"
 #include <chrono>
+#include <pthread.h>
 #include <string>
 #include <utility>
 #include <vector>
@@ -59,6 +60,7 @@ MainThread::MainThread() : m_isMainThreadRunning{true}, m_mainThreadClientId{0},
 {
     RIALTO_SERVER_LOG_DEBUG("MainThread is constructed");
     m_thread = std::thread(std::bind(&MainThread::mainThreadLoop, this));
+    setName("rlt-main");
 
     // Register itself
     m_registeredClients.insert(m_mainThreadClientId);
@@ -124,6 +126,15 @@ const std::shared_ptr<MainThread::TaskInfo> MainThread::waitForTask()
     auto taskInfo = std::move(m_taskQueue.front());
     m_taskQueue.pop_front();
     return taskInfo;
+}
+
+void MainThread::setName(const std::string &name)
+{
+    constexpr size_t kMaxThreadNameLength{15};
+    if (m_thread.joinable())
+    {
+        pthread_setname_np(m_thread.native_handle(), name.substr(0, kMaxThreadNameLength).c_str());
+    }
 }
 
 int32_t MainThread::registerClient()

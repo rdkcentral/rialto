@@ -35,9 +35,13 @@ ControlService::ControlService(const std::shared_ptr<IControlServerInternalFacto
 void ControlService::addControl(int controlId, const std::shared_ptr<IControlClientServerInternal> &client)
 {
     RIALTO_SERVER_LOG_INFO("Creating new Control with id: %d", controlId);
+    std::shared_ptr<IMainThread> controlThread{m_mainThreadFactory->createMainThread()};
+    if (controlThread)
+    {
+        controlThread->setName("rlt-ctrl-main");
+    }
     auto controlServerInternal{
-        m_controlServerInternalFactory->createControlServerInternal(m_mainThreadFactory->createMainThread(), controlId,
-                                                                    client)};
+        m_controlServerInternalFactory->createControlServerInternal(controlThread, controlId, client)};
     std::unique_lock<std::mutex> lock{m_mutex};
     controlServerInternal->setApplicationState(m_currentState);
     m_controls.emplace(controlId, controlServerInternal);

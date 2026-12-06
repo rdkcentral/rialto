@@ -314,6 +314,7 @@ GstGenericPlayer::GstGenericPlayer(
     {
         throw std::runtime_error("Failed to create the worker thread");
     }
+    m_workerThread->setName("rlt-pipe-work");
 
     // Initialise pipeline
     switch (type)

@@ -30,6 +30,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <pthread.h>
 
 namespace firebolt::rialto::server::service
 {
@@ -819,6 +820,7 @@ void MediaPipelineService::scheduleTeardownTask(std::function<void()> &&task)
 
 void MediaPipelineService::teardownThreadLoop()
 {
+    pthread_setname_np(pthread_self(), "rlt-teardown");
     std::unique_lock<std::mutex> lock{m_teardownMutex};
     while (true)
     {

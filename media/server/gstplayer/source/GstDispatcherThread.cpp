@@ -19,6 +19,7 @@
 
 #include "GstDispatcherThread.h"
 #include "RialtoServerLogging.h"
+#include <pthread.h>
 
 namespace
 {
@@ -110,6 +111,7 @@ gboolean GstDispatcherThread::onQuitRequested(gpointer userData)
 
 void GstDispatcherThread::gstBusEventHandler()
 {
+    pthread_setname_np(pthread_self(), "rlt-gst-bus");
     m_glibWrapper->gMainContextPushThreadDefault(m_mainContext);
     m_glibWrapper->gMainLoopRun(m_mainLoop);
     m_glibWrapper->gMainContextPopThreadDefault(m_mainContext);

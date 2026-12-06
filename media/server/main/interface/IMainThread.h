@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <string>
 #include <utility>
 
 namespace firebolt::rialto::server
@@ -68,6 +69,15 @@ public:
     IMainThread(IMainThread &&) = delete;
     IMainThread &operator=(const IMainThread &) = delete;
     IMainThread &operator=(IMainThread &&) = delete;
+
+    /**
+     * @brief Sets the OS name of the main thread (shown by top -H, /proc/<pid>/task/<tid>/comm).
+     *
+     * Diagnostics only. Linux limits the name to 15 characters, longer names are truncated.
+     *
+     * @param[in] name : The thread name.
+     */
+    virtual void setName(const std::string & /*name*/) {}
 
     /**
      * @brief Register a client on the main thread.

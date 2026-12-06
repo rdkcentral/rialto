@@ -22,6 +22,7 @@
 
 #include "IPlayerTask.h"
 #include <memory>
+#include <string>
 
 namespace firebolt::rialto::server
 {
@@ -59,6 +60,13 @@ public:
      * @brief Queues a task in the task queue.
      */
     virtual void enqueueTask(std::unique_ptr<IPlayerTask> &&task) = 0;
+
+    /**
+     * @brief Sets the OS name of the worker thread (shown by top -H). Diagnostics only, truncated to 15 characters.
+     *
+     * @param[in] name : The thread name.
+     */
+    virtual void setName(const std::string & /*name*/) {}
 };
 } // namespace firebolt::rialto::server
 

@@ -27,6 +27,7 @@
 #include <queue>
 #include <thread>
 #include <unordered_map>
+#include <pthread.h>
 
 namespace
 {
@@ -77,7 +78,12 @@ private:
     CommonTimerLoop()
     {
         RIALTO_COMMON_LOG_DEBUG("Starting CommonTimerLoop");
-        m_worker = std::thread([this]() { run(); });
+        m_worker = std::thread(
+            [this]()
+            {
+                pthread_setname_np(pthread_self(), "rlt-timer");
+                run();
+            });
     }
 
     ~CommonTimerLoop()

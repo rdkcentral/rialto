@@ -116,6 +116,7 @@ GstWebAudioPlayer::GstWebAudioPlayer(IGstWebAudioPlayerClient *client, const uin
     {
         throw std::runtime_error("Failed to create the worker thread");
     }
+    m_workerThread->setName("rlt-wa-work");
 
     if (!initWebAudioPipeline(priority))
     {

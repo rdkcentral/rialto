@@ -32,6 +32,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
+#include <pthread.h>
 
 namespace
 {
@@ -160,6 +161,7 @@ void SessionManagementServer::start()
     m_ipcServerThread = std::thread(
         [this]()
         {
+            pthread_setname_np(pthread_self(), "rlt-ipc");
             constexpr int kPollInterval{100};
             while (m_ipcServer->process() && m_isRunning.load())
             {

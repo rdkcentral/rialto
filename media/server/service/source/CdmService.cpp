@@ -91,10 +91,13 @@ bool CdmService::createMediaKeys(int mediaKeysHandle, std::string keySystem)
             RIALTO_SERVER_LOG_ERROR("Media keys handle: %d already exists", mediaKeysHandle);
             return false;
         }
+        std::shared_ptr<IMainThread> mediaKeysThread{m_mainThreadFactory->createMainThread()};
+        if (mediaKeysThread)
+        {
+            mediaKeysThread->setName("rlt-cdm-main");
+        }
         m_mediaKeys.emplace(
-            std::make_pair(mediaKeysHandle,
-                           m_mediaKeysFactory->createMediaKeysServerInternal(keySystem,
-                                                                             m_mainThreadFactory->createMainThread())));
+            std::make_pair(mediaKeysHandle, m_mediaKeysFactory->createMediaKeysServerInternal(keySystem, mediaKeysThread)));
         if (!m_mediaKeys.at(mediaKeysHandle))
         {
             RIALTO_SERVER_LOG_ERROR("Could not create MediaKeys for media keys handle: %d", mediaKeysHandle);

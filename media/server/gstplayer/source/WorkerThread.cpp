@@ -18,6 +18,7 @@
  */
 
 #include "WorkerThread.h"
+#include <pthread.h>
 #include "RialtoServerLogging.h"
 
 namespace
@@ -58,6 +59,16 @@ WorkerThread::WorkerThread()
 {
     RIALTO_SERVER_LOG_INFO("Worker thread is starting");
     m_taskThread = std::thread(&WorkerThread::taskHandler, this);
+    setName("rlt-worker");
+}
+
+void WorkerThread::setName(const std::string &name)
+{
+    constexpr size_t kMaxThreadNameLength{15};
+    if (m_taskThread.joinable())
+    {
+        pthread_setname_np(m_taskThread.native_handle(), name.substr(0, kMaxThreadNameLength).c_str());
+    }
 }
 
 WorkerThread::~WorkerThread()
