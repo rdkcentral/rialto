@@ -107,8 +107,10 @@ if(REFERENCE_PLAYER_BUILD_JS_BINDING)
         POSITION_INDEPENDENT_CODE ON
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN ON)
+    # --no-undefined: a symbol libWPEWebKit does not export must fail here, not at dlopen in the WebProcess.
     target_link_options(RialtoPlayerJSBindings PRIVATE
-        "LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/jsbinding/RialtoPlayerJSBindings.map")
+        "LINKER:--version-script=${CMAKE_CURRENT_SOURCE_DIR}/src/frontend/jsbinding/RialtoPlayerJSBindings.map"
+        "LINKER:--no-undefined")
     target_link_libraries(RialtoPlayerJSBindings PRIVATE
         RialtoRefPlayer PkgConfig::JSC PkgConfig::GLIB Threads::Threads)
     install(TARGETS RialtoPlayerJSBindings LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
@@ -136,6 +138,7 @@ if(REFERENCE_PLAYER_BUILD_WEB_EXTENSION)
         RIALTO_JSBINDING_LIB="${CMAKE_INSTALL_FULL_LIBDIR}/libRialtoPlayerJSBindings.so")
     # The binding is loaded at run time, so the extension does not link to it or to the player library.
     target_link_libraries(RialtoPlayerWebExtension PRIVATE PkgConfig::WEBEXT PkgConfig::JSC ${CMAKE_DL_LIBS})
+    target_link_options(RialtoPlayerWebExtension PRIVATE "LINKER:--no-undefined")
     install(TARGETS RialtoPlayerWebExtension LIBRARY DESTINATION ${REFERENCE_PLAYER_WEB_EXTENSION_DIR})
 endif()
 

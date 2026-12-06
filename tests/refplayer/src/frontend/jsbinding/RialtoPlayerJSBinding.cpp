@@ -700,7 +700,9 @@ void loadContext(void *context)
         }
     }
 
-    JSClassDefinition definition = kJSClassDefinitionEmpty;
+    // Zero-initialised, the same as kJSClassDefinitionEmpty. That constant is not exported by every
+    // libWPEWebKit build (2.46 here), so referencing it fails dlopen with an undefined symbol.
+    JSClassDefinition definition{};
     definition.className = kClassName;
     definition.staticFunctions = kMethods;
     definition.finalize = jsFinalize;

@@ -7,6 +7,7 @@
 #include <array>
 #include <chrono>
 #include <condition_variable>
+#include <csignal>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -44,6 +45,7 @@ struct CliOptions
     bool useWebAudio{false};
     bool enablePlayback{true};
     bool negativeRuns{false};
+    bool playOnly{false};
     std::optional<double> desiredVolume;
     std::optional<int64_t> seekNs;
     uint32_t priority{1};
@@ -68,6 +70,9 @@ void printUsage(std::ostream &out)
 {
     out << "Usage: rialto_reference_player [options]\n"
            "  --url <url>                 Media URL; a local file:// .mp4 (H.264, H.265, VP9 or AV1) is demuxed and fed over MSE\n"
+           "  --play <url>                Plain playback of <url> with no contract validation (same as --play-only --url <url>)\n"
+           "  --play-only                 Plain playback of --url with no contract, pipeline or negative checks; plays\n"
+           "                              until end of stream (or until Ctrl-C with --live)\n"
            "  --mime <mime>               MIME type for the capability probes (default: video/mp4); phase 1 plays\n"
            "                              only video/mp4 MP4 files, so playback ignores this value\n"
            "  --live                      CLI only: do not wait for end of stream after PLAYING\n"
@@ -146,7 +151,11 @@ ParseStatus parseArguments(int argc, char **argv, CliOptions &options)
         {
             options.negativeRuns = true;
         }
-        else if (arg == "--url" || arg == "--mime" || arg == "--set-volume" || arg == "--seek" ||
+        else if (arg == "--play-only")
+        {
+            options.playOnly = true;
+        }
+        else if (arg == "--url" || arg == "--play" || arg == "--mime" || arg == "--set-volume" || arg == "--seek" ||
                  arg == "--priority" || arg == "--timeout-ms")
         {
             if (i + 1 >= argc)
@@ -157,6 +166,11 @@ ParseStatus parseArguments(int argc, char **argv, CliOptions &options)
             if (arg == "--url")
             {
                 options.url = value;
+            }
+            else if (arg == "--play")
+            {
+                options.url = value;
+                options.playOnly = true;
             }
             else if (arg == "--mime")
             {
@@ -206,6 +220,18 @@ ParseStatus parseArguments(int argc, char **argv, CliOptions &options)
         }
     }
 
+    if (options.playOnly)
+    {
+        if (options.url.empty())
+        {
+            return argumentError("--play-only needs --url (or use --play <url>)");
+        }
+        if (!options.enablePlayback || options.negativeRuns || options.useWebAudio)
+        {
+            return argumentError("--play/--play-only cannot be combined with --no-playback, --negative-runs or "
+                                 "--web-audio");
+        }
+    }
     if (options.seekNs && options.url.empty())
     {
         return argumentError("--seek needs --url");
@@ -507,6 +533,138 @@ RunSummary runPlayback(const CliOptions &options)
     return summary;
 }
 
+volatile std::sig_atomic_t gStopRequested = 0;
+
+void onStopSignal(int)
+{
+    gStopRequested = 1;
+}
+
+enum class PlainWait
+{
+    Reached,
+    Failed,
+    Interrupted
+};
+
+// Waits with no ceiling, so a stream of any length can play out. Ctrl-C ends the wait.
+PlainWait awaitStateOrInterrupt(RecordingClient &client, PlayerState target)
+{
+    constexpr std::chrono::milliseconds kSlice{200};
+    while (gStopRequested == 0)
+    {
+        switch (client.waitForState(target, kSlice))
+        {
+        case RecordingClient::Wait::Reached:
+            return PlainWait::Reached;
+        case RecordingClient::Wait::Failed:
+            return PlainWait::Failed;
+        case RecordingClient::Wait::TimedOut:
+            break;
+        }
+    }
+    return PlainWait::Interrupted;
+}
+
+// Plays one URL through the public API with no contract, pipeline or negative checks. Plays until
+// end of stream, or until Ctrl-C (always the case with --live), then stops and tears down.
+RunSummary runPlainPlayback(const CliOptions &options)
+{
+    RunSummary summary;
+    const auto timeout = std::chrono::milliseconds(options.timeoutMs);
+    cliLog("Plain playback of " + options.url + " (no contract validation)");
+
+    const std::shared_ptr<rialto_refplayer::IRefPlayer> player = rialto_refplayer::createRefPlayer();
+    if (!player)
+    {
+        cliLog("createRefPlayer() returned null");
+        return summary;
+    }
+    const auto client = std::make_shared<RecordingClient>();
+    player->setClient(client);
+
+    std::signal(SIGINT, onStopSignal);
+    std::signal(SIGTERM, onStopSignal);
+
+    const rialto_refplayer::Options libraryOptions{};
+    const Result initResult = runWithCeiling(
+        "initialize()", timeout, [player, libraryOptions] { return player->initialize(libraryOptions); });
+    logResult("initialize()", initResult);
+    bool ok = initResult == Result::Ok;
+
+    bool loaded = false;
+    if (ok)
+    {
+        const Result loadResult = player->load(options.url, false);
+        logResult("load()", loadResult);
+        loaded = loadResult == Result::Ok;
+        ok = loaded && awaitState(*client, PlayerState::Prepared, timeout);
+    }
+    if (ok)
+    {
+        const Result playResult = player->play();
+        logResult("play()", playResult);
+        ok = playResult == Result::Ok && awaitState(*client, PlayerState::Playing, timeout);
+    }
+    if (ok && options.seekNs)
+    {
+        const int64_t positionMs = *options.seekNs / 1000000;
+        const Result seekResult = player->seek(positionMs);
+        logResult("seek(" + std::to_string(positionMs) + " ms)", seekResult);
+        ok = seekResult == Result::Ok;
+    }
+    if (ok && options.desiredVolume)
+    {
+        // Volume is a convenience here, so an unsupported setter does not end playback.
+        logResult("setVolume()", player->setVolume(*options.desiredVolume));
+    }
+    if (ok)
+    {
+        cliLog(options.isLive ? "Playing; press Ctrl-C to stop"
+                              : "Playing until end of stream; press Ctrl-C to stop early");
+        // A live stream has no end, so it plays until Ctrl-C; reaching ERROR there is a failure.
+        PlainWait waited =
+            awaitStateOrInterrupt(*client, options.isLive ? PlayerState::Error : PlayerState::Complete);
+        if (options.isLive && waited == PlainWait::Reached)
+        {
+            waited = PlainWait::Failed;
+        }
+        if (waited == PlainWait::Reached)
+        {
+            cliLog("Reached COMPLETE");
+        }
+        else if (waited == PlainWait::Interrupted)
+        {
+            cliLog("Stop requested");
+        }
+        else
+        {
+            cliLog("Playback failed");
+            ok = false;
+        }
+    }
+
+    summary.finalState = rialto_refplayer::toString(player->state());
+    if (loaded)
+    {
+        const Result stopResult = player->stop();
+        logResult("stop()", stopResult);
+        if (ok)
+        {
+            ok = stopResult == Result::Ok && awaitState(*client, PlayerState::Stopped, timeout);
+        }
+    }
+    runWithCeiling("destroy()", timeout, [player] { player->destroy(); });
+
+    std::signal(SIGINT, SIG_DFL);
+    std::signal(SIGTERM, SIG_DFL);
+
+    summary.events = client->eventCount();
+    summary.passed = ok;
+    cliLog(ok ? "Playback finished" : "Playback failed");
+    return summary;
+}
+
 } // namespace
 
 int runCli(int argc, char **argv)
@@ -523,7 +681,11 @@ int runCli(int argc, char **argv)
     }
 
     RunSummary summary;
-    if (options.url.empty())
+    if (options.playOnly)
+    {
+        summary = runPlainPlayback(options);
+    }
+    else if (options.url.empty())
     {
         cliLog("No URL provided; running the contract checks that do not need a player.");
         cliLog("Pipeline checks need --url: they run on the pipeline that is playing the media. Skipped.");
