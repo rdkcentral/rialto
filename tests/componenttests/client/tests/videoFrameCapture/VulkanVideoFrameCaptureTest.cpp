@@ -68,9 +68,9 @@ public:
 
     static constexpr std::uint32_t kQueueFamily{1};
     void *m_fakeVulkan{nullptr};
-    int (*m_liveObjects)(){nullptr};
-    int (*m_submits)(){nullptr};
-    int (*m_barriers)(){nullptr};
+    int (*m_liveObjects)() = nullptr;
+    int (*m_submits)() = nullptr;
+    int (*m_barriers)() = nullptr;
 };
 
 /*

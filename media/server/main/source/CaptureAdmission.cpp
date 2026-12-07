@@ -24,6 +24,7 @@
 #include "RialtoServerLogging.h"
 
 #include <atomic>
+#include <cinttypes>
 #include <utility>
 
 namespace firebolt::rialto::server
@@ -63,8 +64,8 @@ capture::CaptureStatus queryCapabilities(const capture::CaptureSessionGuard &gua
         if (clock() - kStart >= kTimeout)
         {
             RIALTO_SERVER_LOG_ERROR("Video frame capture %u of session %d: the capture HAL never became ready at "
-                                    "configured PAUSED within %lld ms",
-                                    handle.captureId, handle.sessionId, static_cast<long long>(kTimeout.count()));
+                                    "configured PAUSED within %jd ms",
+                                    handle.captureId, handle.sessionId, static_cast<std::intmax_t>(kTimeout.count()));
             return kStatus;
         }
         sleep(CaptureAdmission::kRetryInterval);

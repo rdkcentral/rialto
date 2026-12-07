@@ -23,6 +23,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cinttypes>
 #include <iterator>
 #include <map>
 #include <utility>
@@ -270,7 +271,7 @@ std::shared_ptr<IImportedImage> VulkanFrameImporter::importFrame(const CaptureFr
         auto it = received.find(objectId);
         if (it == received.end())
         {
-            RIALTO_CLIENT_LOG_ERROR("No descriptor for object %llu", static_cast<unsigned long long>(objectId));
+            RIALTO_CLIENT_LOG_ERROR("No descriptor for object %ju", static_cast<std::uintmax_t>(objectId));
             ok = false;
             break;
         }
@@ -282,8 +283,8 @@ std::shared_ptr<IImportedImage> VulkanFrameImporter::importFrame(const CaptureFr
         const int kDuplicate{dup(it->second)};
         if (kDuplicate < 0)
         {
-            RIALTO_CLIENT_LOG_ERROR("Cannot duplicate the descriptor of object %llu",
-                                    static_cast<unsigned long long>(objectId));
+            RIALTO_CLIENT_LOG_ERROR("Cannot duplicate the descriptor of object %ju",
+                                    static_cast<std::uintmax_t>(objectId));
             ok = false;
             break;
         }
@@ -331,8 +332,8 @@ bool VulkanFrameImporter::createImport(const CaptureFrameDescription &descriptio
         modifierProperties(api, kPhysicalDevice, *kFormat, description.drmModifier)};
     if (!kModifier || kModifier->drmFormatModifierPlaneCount != description.planes.size())
     {
-        RIALTO_CLIENT_LOG_ERROR("The Vulkan device cannot sample format 0x%08x with modifier 0x%llx and %zu planes",
-                                description.drmFormat, static_cast<unsigned long long>(description.drmModifier),
+        RIALTO_CLIENT_LOG_ERROR("The Vulkan device cannot sample format 0x%08x with modifier 0x%jx and %zu planes",
+                                description.drmFormat, static_cast<std::uintmax_t>(description.drmModifier),
                                 description.planes.size());
         return false;
     }
@@ -341,8 +342,8 @@ bool VulkanFrameImporter::createImport(const CaptureFrameDescription &descriptio
     const VkImageCreateFlags kFlags{disjoint ? static_cast<VkImageCreateFlags>(VK_IMAGE_CREATE_DISJOINT_BIT) : 0U};
     if (!imageFormatSupported(api, kPhysicalDevice, *kFormat, description.drmModifier, kFlags))
     {
-        RIALTO_CLIENT_LOG_ERROR("The Vulkan device cannot import format 0x%08x with modifier 0x%llx from DMA-BUF",
-                                description.drmFormat, static_cast<unsigned long long>(description.drmModifier));
+        RIALTO_CLIENT_LOG_ERROR("The Vulkan device cannot import format 0x%08x with modifier 0x%jx from DMA-BUF",
+                                description.drmFormat, static_cast<std::uintmax_t>(description.drmModifier));
         return false;
     }
 

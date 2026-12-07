@@ -56,7 +56,8 @@ enum class CaptureStatus : uint32_t
 
 // SoC spec v0.94 renamed CAPABILITIES_NOT_AVAILABLE_YET to SESSION_NOT_READY at the same position: the vendor ABI
 // depends on the value, so it must not move.
-static_assert(static_cast<uint32_t>(CaptureStatus::SESSION_NOT_READY) == 7, "SESSION_NOT_READY is value 7");
+static_assert(static_cast<uint32_t>(CaptureStatus::SESSION_NOT_READY) == 7, // NOLINT(build/function_format)
+              "SESSION_NOT_READY is value 7");
 
 /** Slot index of a record that holds no frame lock. */
 constexpr uint32_t kInvalidCaptureSlotIndex = std::numeric_limits<uint32_t>::max();

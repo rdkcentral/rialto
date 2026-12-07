@@ -21,6 +21,7 @@
 #include "RialtoClientLogging.h"
 
 #include <algorithm>
+#include <cinttypes>
 #include <cstring>
 #include <iterator>
 #include <limits>
@@ -30,7 +31,7 @@
 
 namespace firebolt::rialto::client
 {
-using namespace egl;
+using namespace egl; // NOLINT(build/namespaces)
 
 namespace
 {
@@ -228,8 +229,8 @@ bool GlFrameImporter::isSupported(std::uint32_t drmFormat, std::uint64_t drmModi
     }
     if (!supported)
     {
-        RIALTO_CLIENT_LOG_ERROR("The display cannot import format 0x%08x with modifier 0x%016llx", drmFormat,
-                                static_cast<unsigned long long>(drmModifier));
+        RIALTO_CLIENT_LOG_ERROR("The display cannot import format 0x%08x with modifier 0x%016jx", drmFormat,
+                                static_cast<std::uintmax_t>(drmModifier));
     }
     m_supportedPairs.emplace(kPair, supported);
     return supported;

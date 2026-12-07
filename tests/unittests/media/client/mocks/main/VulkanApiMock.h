@@ -23,6 +23,8 @@
 #include "VulkanLibrary.h"
 #include <gmock/gmock.h>
 
+#include <memory>
+
 namespace firebolt::rialto::client
 {
 class VulkanApiMock : public IVulkanApi

@@ -693,8 +693,8 @@ bool GstGenericPlayer::configureCaptureSinkInternal(void *captureSession, std::c
     if (m_gstWrapper->gstElementGetState(sink, &state, &pending, kTimeout) != GST_STATE_CHANGE_SUCCESS ||
         state != GST_STATE_READY)
     {
-        RIALTO_SERVER_LOG_ERROR("The capture sink did not reach READY within %lld ms",
-                                static_cast<long long>(readyTimeout.count()));
+        RIALTO_SERVER_LOG_ERROR("The capture sink did not reach READY within %jd ms",
+                                static_cast<std::intmax_t>(readyTimeout.count()));
         releaseCaptureSinkInternal();
         return false;
     }

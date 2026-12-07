@@ -22,6 +22,7 @@
 
 #include <unistd.h>
 
+#include <cinttypes>
 #include <utility>
 
 namespace firebolt::rialto::server
@@ -215,8 +216,8 @@ capture::CaptureStatus CaptureSessionRuntime::releaseLocked(std::uint32_t slotIn
 {
     if (slotIndex >= m_slots.size() || !m_slots[slotIndex] || m_slots[slotIndex]->acquisitionToken != acquisitionToken)
     {
-        RIALTO_SERVER_LOG_WARN("Release of slot %u with token %llu of pool %u matches no frame lock", slotIndex,
-                               static_cast<unsigned long long>(acquisitionToken), m_poolId);
+        RIALTO_SERVER_LOG_WARN("Release of slot %u with token %ju of pool %u matches no frame lock", slotIndex,
+                               static_cast<std::uintmax_t>(acquisitionToken), m_poolId);
         return capture::CaptureStatus::INVALID_ARGUMENT;
     }
     const capture::CaptureStatus kStatus{m_guard.releaseFrame(*m_slots[slotIndex])};

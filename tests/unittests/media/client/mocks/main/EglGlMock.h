@@ -17,8 +17,8 @@
  * limitations under the License.
  */
 
-#ifndef FIREBOLT_RIALTO_CLIENT_EGL_GL_MOCK_H_
-#define FIREBOLT_RIALTO_CLIENT_EGL_GL_MOCK_H_
+#ifndef FIREBOLT_RIALTO_CLIENT_EGL_GLMOCK_H_
+#define FIREBOLT_RIALTO_CLIENT_EGL_GLMOCK_H_
 
 #include "IEglGl.h"
 #include <gmock/gmock.h>
@@ -66,4 +66,4 @@ public:
 };
 } // namespace firebolt::rialto::client
 
-#endif // FIREBOLT_RIALTO_CLIENT_EGL_GL_MOCK_H_
+#endif // FIREBOLT_RIALTO_CLIENT_EGL_GLMOCK_H_

@@ -32,6 +32,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <thread>
 
@@ -243,12 +244,12 @@ public:
     EGLDisplay m_display{reinterpret_cast<EGLDisplay>(0xD1)};
     EGLContext m_context{reinterpret_cast<EGLContext>(0xC1)};
     void *m_fakeEgl{nullptr};
-    int (*m_liveTextures)(){nullptr};
-    int (*m_liveImages)(){nullptr};
-    int (*m_liveContexts)(){nullptr};
-    int (*m_threadCalls)(){nullptr};
-    void (*m_resetThreadCalls)(){nullptr};
-    unsigned (*m_makeCurrent)(void *, void *, void *, void *){nullptr};
+    int (*m_liveTextures)() = nullptr;
+    int (*m_liveImages)() = nullptr;
+    int (*m_liveContexts)() = nullptr;
+    int (*m_threadCalls)() = nullptr;
+    void (*m_resetThreadCalls)() = nullptr;
+    unsigned (*m_makeCurrent)(void *, void *, void *, void *) = nullptr;
 };
 } // namespace firebolt::rialto::client::ct
 

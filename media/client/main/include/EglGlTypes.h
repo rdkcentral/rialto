@@ -17,8 +17,8 @@
  * limitations under the License.
  */
 
-#ifndef FIREBOLT_RIALTO_CLIENT_EGL_GL_TYPES_H_
-#define FIREBOLT_RIALTO_CLIENT_EGL_GL_TYPES_H_
+#ifndef FIREBOLT_RIALTO_CLIENT_EGL_EGL_GLTYPES_H_
+#define FIREBOLT_RIALTO_CLIENT_EGL_EGL_GLTYPES_H_
 
 /**
  * @file EglGlTypes.h
@@ -108,4 +108,4 @@ constexpr GLenum GL_EXTENSIONS{0x1F03};
 constexpr GLenum GL_NO_ERROR{0};
 } // namespace firebolt::rialto::client::egl
 
-#endif // FIREBOLT_RIALTO_CLIENT_EGL_GL_TYPES_H_
+#endif // FIREBOLT_RIALTO_CLIENT_EGL_EGL_GLTYPES_H_

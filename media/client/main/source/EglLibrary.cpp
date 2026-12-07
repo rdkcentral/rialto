@@ -29,7 +29,7 @@ namespace firebolt::rialto::client
 {
 namespace
 {
-using namespace egl;
+using namespace egl; // NOLINT(build/namespaces)
 
 /**
  * @brief Entry points resolved with eglGetProcAddress, falling back to the loaded EGL library for core EGL calls.
@@ -149,29 +149,29 @@ public:
     void glDeleteTextures(GLsizei count, const GLuint *textures) override { m_glDeleteTextures(count, textures); }
 
 private:
-    EGLint (*m_eglGetError)(){nullptr};
-    const char *(*m_eglQueryString)(EGLDisplay, EGLint){nullptr};
-    EGLImage (*m_eglCreateImageKHR)(EGLDisplay, EGLContext, EGLenum, EGLClientBuffer, const EGLint *){nullptr};
-    EGLBoolean (*m_eglDestroyImageKHR)(EGLDisplay, EGLImage){nullptr};
+    EGLint (*m_eglGetError)() = nullptr;
+    const char *(*m_eglQueryString)(EGLDisplay, EGLint) = nullptr;
+    EGLImage (*m_eglCreateImageKHR)(EGLDisplay, EGLContext, EGLenum, EGLClientBuffer, const EGLint *) = nullptr;
+    EGLBoolean (*m_eglDestroyImageKHR)(EGLDisplay, EGLImage) = nullptr;
     EGLBoolean (*m_eglQueryDmaBufModifiersEXT)(EGLDisplay, EGLint, EGLint, EGLuint64KHR *, EGLBoolean *,
-                                               EGLint *){nullptr};
-    EGLContext (*m_eglGetCurrentContext)(){nullptr};
-    EGLBoolean (*m_eglQueryContext)(EGLDisplay, EGLContext, EGLint, EGLint *){nullptr};
-    EGLBoolean (*m_eglChooseConfig)(EGLDisplay, const EGLint *, EGLConfig *, EGLint, EGLint *){nullptr};
-    EGLBoolean (*m_eglBindAPI)(EGLenum){nullptr};
-    EGLContext (*m_eglCreateContext)(EGLDisplay, EGLConfig, EGLContext, const EGLint *){nullptr};
-    EGLBoolean (*m_eglDestroyContext)(EGLDisplay, EGLContext){nullptr};
-    EGLSurface (*m_eglCreatePbufferSurface)(EGLDisplay, EGLConfig, const EGLint *){nullptr};
-    EGLBoolean (*m_eglDestroySurface)(EGLDisplay, EGLSurface){nullptr};
-    EGLBoolean (*m_eglMakeCurrent)(EGLDisplay, EGLSurface, EGLSurface, EGLContext){nullptr};
-    EGLBoolean (*m_eglReleaseThread)(){nullptr};
-    const GLubyte *(*m_glGetString)(GLenum){nullptr};
-    GLenum (*m_glGetError)(){nullptr};
-    void (*m_glGenTextures)(GLsizei, GLuint *){nullptr};
-    void (*m_glBindTexture)(GLenum, GLuint){nullptr};
-    void (*m_glTexParameteri)(GLenum, GLenum, GLint){nullptr};
-    void (*m_glEGLImageTargetTexture2DOES)(GLenum, GLeglImageOES){nullptr};
-    void (*m_glDeleteTextures)(GLsizei, const GLuint *){nullptr};
+                                               EGLint *) = nullptr;
+    EGLContext (*m_eglGetCurrentContext)() = nullptr;
+    EGLBoolean (*m_eglQueryContext)(EGLDisplay, EGLContext, EGLint, EGLint *) = nullptr;
+    EGLBoolean (*m_eglChooseConfig)(EGLDisplay, const EGLint *, EGLConfig *, EGLint, EGLint *) = nullptr;
+    EGLBoolean (*m_eglBindAPI)(EGLenum) = nullptr;
+    EGLContext (*m_eglCreateContext)(EGLDisplay, EGLConfig, EGLContext, const EGLint *) = nullptr;
+    EGLBoolean (*m_eglDestroyContext)(EGLDisplay, EGLContext) = nullptr;
+    EGLSurface (*m_eglCreatePbufferSurface)(EGLDisplay, EGLConfig, const EGLint *) = nullptr;
+    EGLBoolean (*m_eglDestroySurface)(EGLDisplay, EGLSurface) = nullptr;
+    EGLBoolean (*m_eglMakeCurrent)(EGLDisplay, EGLSurface, EGLSurface, EGLContext) = nullptr;
+    EGLBoolean (*m_eglReleaseThread)() = nullptr;
+    const GLubyte *(*m_glGetString)(GLenum) = nullptr;
+    GLenum (*m_glGetError)() = nullptr;
+    void (*m_glGenTextures)(GLsizei, GLuint *) = nullptr;
+    void (*m_glBindTexture)(GLenum, GLuint) = nullptr;
+    void (*m_glTexParameteri)(GLenum, GLenum, GLint) = nullptr;
+    void (*m_glEGLImageTargetTexture2DOES)(GLenum, GLeglImageOES) = nullptr;
+    void (*m_glDeleteTextures)(GLsizei, const GLuint *) = nullptr;
 };
 } // namespace
 

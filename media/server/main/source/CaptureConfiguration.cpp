@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <cinttypes>
 #include <cstdlib>
 #include <limits>
 
@@ -40,13 +41,13 @@ std::chrono::milliseconds captureTimeoutFromEnvironment(const char *name)
     if (kValue && *kValue)
     {
         char *end{nullptr};
-        const long long kMs = std::strtoll(kValue, &end, 10);
+        const std::intmax_t kMs = std::strtoimax(kValue, &end, 10);
         if (end && *end == '\0' && kMs > 0)
         {
             return std::chrono::milliseconds{kMs};
         }
-        RIALTO_SERVER_LOG_WARN("Ignoring %s='%s'; using %lld ms", name, kValue,
-                               static_cast<long long>(kDefaultCaptureTimeout.count()));
+        RIALTO_SERVER_LOG_WARN("Ignoring %s='%s'; using %jd ms", name, kValue,
+                               static_cast<std::intmax_t>(kDefaultCaptureTimeout.count()));
     }
     return kDefaultCaptureTimeout;
 }
@@ -71,11 +72,11 @@ std::uint32_t captureTargetSlots()
     }
     char *end{nullptr};
     errno = 0;
-    const unsigned long long kSlots = std::strtoull(kValue, &end, 10);
+    const std::uintmax_t kSlots = std::strtoumax(kValue, &end, 10);
     if (kValue[0] != '-' && errno == 0 && end && *end == '\0' && kSlots >= kMinimumAdmittedSlots)
     {
         // no upper cap: the clamp to maximumSlots bounds it
-        return static_cast<std::uint32_t>(std::min<unsigned long long>(kSlots, std::numeric_limits<std::uint32_t>::max()));
+        return static_cast<std::uint32_t>(std::min<std::uintmax_t>(kSlots, std::numeric_limits<std::uint32_t>::max()));
     }
     RIALTO_SERVER_LOG_WARN("Ignoring RIALTO_VIDEO_FRAME_CAPTURE_TARGET_SLOTS='%s'; using %u", kValue,
                            kDefaultTargetSlots);

@@ -20,8 +20,10 @@
 #include "VideoFrameCaptureService.h"
 #include "RialtoServerLogging.h"
 
+#include <cinttypes>
 #include <map>
 #include <optional>
+#include <vector>
 
 namespace firebolt::rialto::server::service
 {
@@ -57,8 +59,8 @@ VideoFrameCaptureServiceStatus VideoFrameCaptureService::createCapture(VideoFram
         return VideoFrameCaptureServiceStatus::UNSUPPORTED;
     }
     captureId = m_registries[clientId].add(*api);
-    RIALTO_SERVER_LOG_INFO("Registered video frame capture %u for client %llu", captureId,
-                           static_cast<unsigned long long>(clientId));
+    RIALTO_SERVER_LOG_INFO("Registered video frame capture %u for client %ju", captureId,
+                           static_cast<std::uintmax_t>(clientId));
     return VideoFrameCaptureServiceStatus::OK;
 }
 
@@ -72,8 +74,8 @@ bool VideoFrameCaptureService::destroyCapture(VideoFrameCaptureClientId clientId
         const VideoFrameCaptureEntry *kEntry{it == m_registries.end() ? nullptr : it->second.find(captureId)};
         if (!kEntry)
         {
-            RIALTO_SERVER_LOG_WARN("Client %llu has no video frame capture %u",
-                                   static_cast<unsigned long long>(clientId), captureId);
+            RIALTO_SERVER_LOG_WARN("Client %ju has no video frame capture %u",
+                                   static_cast<std::uintmax_t>(clientId), captureId);
             return false;
         }
         boundSession = kEntry->attachedSessionId;
@@ -140,8 +142,8 @@ bool VideoFrameCaptureService::bindCapture(VideoFrameCaptureClientId clientId, s
     auto it = m_registries.find(clientId);
     if (it == m_registries.end() || !it->second.bind(captureId, sessionId))
     {
-        RIALTO_SERVER_LOG_WARN("Cannot bind video frame capture %u of client %llu to session %d", captureId,
-                               static_cast<unsigned long long>(clientId), sessionId);
+        RIALTO_SERVER_LOG_WARN("Cannot bind video frame capture %u of client %ju to session %d", captureId,
+                               static_cast<std::uintmax_t>(clientId), sessionId);
         return false;
     }
     return true;
@@ -170,8 +172,8 @@ void VideoFrameCaptureService::setCaptureRuntime(VideoFrameCaptureClientId clien
     auto it = m_registries.find(clientId);
     if (it == m_registries.end() || !it->second.setRuntime(captureId, runtime))
     {
-        RIALTO_SERVER_LOG_WARN("Cannot give video frame capture %u of client %llu its session runtime", captureId,
-                               static_cast<unsigned long long>(clientId));
+        RIALTO_SERVER_LOG_WARN("Cannot give video frame capture %u of client %ju its session runtime", captureId,
+                               static_cast<std::uintmax_t>(clientId));
     }
 }
 

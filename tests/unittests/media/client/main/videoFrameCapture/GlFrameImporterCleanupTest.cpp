@@ -101,11 +101,11 @@ protected:
     EglLibrary m_library;
     std::shared_ptr<IEglGl> m_gl;
     void *m_fake{nullptr};
-    void (*m_reset)(){nullptr};
-    int (*m_liveTextures)(){nullptr};
-    int (*m_liveImages)(){nullptr};
-    int (*m_threadCalls)(){nullptr};
-    void (*m_resetThreadCalls)(){nullptr};
+    void (*m_reset)() = nullptr;
+    int (*m_liveTextures)() = nullptr;
+    int (*m_liveImages)() = nullptr;
+    int (*m_threadCalls)() = nullptr;
+    void (*m_resetThreadCalls)() = nullptr;
     egl::EGLDisplay m_display{reinterpret_cast<egl::EGLDisplay>(0xD1)};
     egl::EGLContext m_context{reinterpret_cast<egl::EGLContext>(0xC1)};
     std::shared_ptr<NiceMock<VideoFrameCaptureIpcMock>> m_ipc{std::make_shared<NiceMock<VideoFrameCaptureIpcMock>>()};

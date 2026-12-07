@@ -24,6 +24,7 @@
 #include "VulkanVideoFrame.h"
 
 #include <algorithm>
+#include <cinttypes>
 
 namespace firebolt::rialto::client
 {
@@ -70,8 +71,8 @@ VideoFrameCaptureStatus VulkanVideoFrameCapture::getCapabilities(VulkanVideoFram
         if (!kFormat || !m_context ||
             !vulkanFormatSupported(m_context->api(), m_context->physicalDevice(), *kFormat, kModifier))
         {
-            RIALTO_CLIENT_LOG_INFO("Video frame capture %u: format 0x%08x with modifier 0x%llx is not supported",
-                                   m_captureId, reply.drmFourccs[i], static_cast<unsigned long long>(kModifier));
+            RIALTO_CLIENT_LOG_INFO("Video frame capture %u: format 0x%08x with modifier 0x%jx is not supported",
+                                   m_captureId, reply.drmFourccs[i], static_cast<std::uintmax_t>(kModifier));
             continue;
         }
         const auto kValue{static_cast<int32_t>(*kFormat)};

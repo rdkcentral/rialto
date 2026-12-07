@@ -102,7 +102,7 @@ void logEvent(const char *event)
     }
 }
 
-__attribute__((destructor)) void logUnload()
+__attribute__((destructor)) void logUnload() // NOLINT(build/function_format)
 {
     logEvent("unloaded");
 }

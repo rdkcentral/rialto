@@ -31,6 +31,8 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
+#include <string>
 
 using testing::_;
 using testing::DoAll;

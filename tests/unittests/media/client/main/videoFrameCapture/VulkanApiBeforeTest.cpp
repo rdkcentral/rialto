@@ -28,7 +28,7 @@
 
 using namespace firebolt::rialto;
 
-static_assert(std::is_same_v<decltype(VulkanImageResource::image), VkImage>);
+static_assert(std::is_same_v<decltype(VulkanImageResource::image), VkImage>); // NOLINT(build/function_format)
 
 TEST(VulkanApiBeforeTest, ShouldCompileWithVulkanHeadersBefore)
 {

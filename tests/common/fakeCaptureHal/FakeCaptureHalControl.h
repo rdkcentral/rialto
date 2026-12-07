@@ -17,8 +17,8 @@
  * limitations under the License.
  */
 
-#ifndef FIREBOLT_RIALTO_CAPTURE_FAKE_CAPTURE_HAL_CONTROL_H_
-#define FIREBOLT_RIALTO_CAPTURE_FAKE_CAPTURE_HAL_CONTROL_H_
+#ifndef FAKE_CAPTURE_HAL_CONTROL_H_
+#define FAKE_CAPTURE_HAL_CONTROL_H_
 
 /**
  * @file FakeCaptureHalControl.h
@@ -100,4 +100,4 @@ extern "C"
     typedef bool (*FakeCaptureHalOverlapDetectedFunction)();
 }
 
-#endif // FIREBOLT_RIALTO_CAPTURE_FAKE_CAPTURE_HAL_CONTROL_H_
+#endif // FAKE_CAPTURE_HAL_CONTROL_H_

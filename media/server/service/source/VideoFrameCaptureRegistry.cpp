@@ -19,6 +19,8 @@
 
 #include "VideoFrameCaptureRegistry.h"
 
+#include <memory>
+
 namespace firebolt::rialto::server::service
 {
 std::uint32_t VideoFrameCaptureRegistry::add(GraphicsAPIType api)
