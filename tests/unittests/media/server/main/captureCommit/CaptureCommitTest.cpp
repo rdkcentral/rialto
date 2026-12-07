@@ -72,6 +72,9 @@ protected:
 
     bool run() { return m_sut.run(m_player, kSessionId, kCaptureId, m_videoSource, m_videoRequirements, m_committed); }
 
+    // Declared first so it is destroyed last: the session deleter (run when m_committed/m_sut are
+    // destroyed) appends to it.
+    std::vector<std::string> m_events;
     std::shared_ptr<StrictMock<CaptureHalLibraryFactoryMock>> m_halFactory{
         std::make_shared<StrictMock<CaptureHalLibraryFactoryMock>>()};
     std::shared_ptr<StrictMock<CaptureHalLibraryMock>> m_hal{std::make_shared<StrictMock<CaptureHalLibraryMock>>()};
@@ -83,7 +86,6 @@ protected:
     VideoRequirements m_videoRequirements{1920, 1080};
     CaptureSessionHandle m_committed;
     capture::ICaptureSession *m_session{nullptr};
-    std::vector<std::string> m_events;
 };
 
 TEST_F(CaptureCommitTest, EncryptedVideoFailsBeforeAnySession)
