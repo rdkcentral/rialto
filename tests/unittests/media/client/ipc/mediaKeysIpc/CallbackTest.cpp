@@ -24,7 +24,6 @@ class RialtoClientMediaKeysIpcCallbackTest : public MediaKeysIpcTestBase
 {
 protected:
     std::vector<unsigned char> m_licenseRequestMessage{'u', 'v', 'w'};
-    std::string m_url{"http://"};
     KeyStatusVector m_keyStatuses;
 
     RialtoClientMediaKeysIpcCallbackTest() { createMediaKeysIpc(); }
@@ -126,7 +125,7 @@ TEST_F(RialtoClientMediaKeysIpcCallbackTest, NotifyLicenseRenewal)
     createKeySession();
 
     EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
-    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(m_kKeySessionId, m_licenseRenewalMessage));
+    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(m_kKeySessionId, m_licenseRenewalMessage, m_url));
 
     m_licenseRenewalCb(createLicenseRenewalEvent());
 }
@@ -207,6 +206,41 @@ TEST_F(RialtoClientMediaKeysIpcCallbackTest, DefaultOnLicenseReleaseDoesNothing)
     ClientWithoutLicenseRelease client;
     firebolt::rialto::IMediaKeysClient &clientInterface = client;
     clientInterface.onLicenseRelease(m_kKeySessionId, m_licenseReleaseMessage, m_url);
+}
+
+/**
+
+ * Test that a client which only implements the two-argument onLicenseRenewal still receives
+ * license renewals, without the URL, through the default three-argument implementation.
+ */
+TEST_F(RialtoClientMediaKeysIpcCallbackTest, DefaultOnLicenseRenewalWithUrlCallsTwoArgumentVersion)
+{
+    class ClientWithoutRenewalUrl : public firebolt::rialto::IMediaKeysClient
+    {
+    public:
+        using IMediaKeysClient::onLicenseRenewal;
+        void onLicenseRequest(int32_t, const std::vector<unsigned char> &, const std::string &) override {}
+        void onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage) override
+        {
+            ++calls;
+            receivedSessionId = keySessionId;
+            receivedMessage = licenseRenewalMessage;
+        }
+        void onKeyStatusesChanged(int32_t, const firebolt::rialto::KeyStatusVector &) override {}
+        void onLicenseRelease(int32_t, const std::vector<unsigned char> &, const std::string &) override {}
+
+        int calls{0};
+        int32_t receivedSessionId{-1};
+        std::vector<unsigned char> receivedMessage;
+    };
+
+    ClientWithoutRenewalUrl client;
+    firebolt::rialto::IMediaKeysClient &clientInterface = client;
+    clientInterface.onLicenseRenewal(m_kKeySessionId, m_licenseRenewalMessage, m_url);
+
+    EXPECT_EQ(client.calls, 1);
+    EXPECT_EQ(client.receivedSessionId, m_kKeySessionId);
+    EXPECT_EQ(client.receivedMessage, m_licenseRenewalMessage);
 }
 
 /**

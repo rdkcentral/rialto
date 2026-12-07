@@ -64,14 +64,14 @@ MATCHER_P4(LicenseRequestEventMatcher, kKeySessionId, mediaKeysHandle, requestMe
             (requestMessage == messageVector) && (kUrl == event->url()));
 }
 
-MATCHER_P3(LicenseRenewalEventMatcher, kKeySessionId, mediaKeysHandle, renewalMessage, "")
+MATCHER_P4(LicenseRenewalEventMatcher, kKeySessionId, mediaKeysHandle, renewalMessage, url, "")
 {
     std::shared_ptr<firebolt::rialto::LicenseRenewalEvent> event =
         std::dynamic_pointer_cast<firebolt::rialto::LicenseRenewalEvent>(arg);
     std::vector<unsigned char> messageVector =
         std::vector<unsigned char>{event->license_renewal_message().begin(), event->license_renewal_message().end()};
     return ((kKeySessionId == event->key_session_id()) && (mediaKeysHandle == event->media_keys_handle()) &&
-            (renewalMessage == messageVector));
+            (renewalMessage == messageVector) && (url == event->url()));
 }
 
 MATCHER_P4(LicenseReleaseEventMatcher, kKeySessionId, mediaKeysHandle, releaseMessage, url, "")
@@ -402,8 +402,14 @@ void MediaKeysModuleServiceTests::mediaClientWillSendLicenseRequestEvent()
 
 void MediaKeysModuleServiceTests::mediaClientWillSendLicenseRenewalEvent()
 {
-    EXPECT_CALL(*m_clientMock,
-                sendEvent(LicenseRenewalEventMatcher(kKeySessionId, kHardcodedMediaKeysHandle, kLicenseRenewalMessage)));
+    EXPECT_CALL(*m_clientMock, sendEvent(LicenseRenewalEventMatcher(kKeySessionId, kHardcodedMediaKeysHandle,
+                                                                    kLicenseRenewalMessage, kUrl)));
+}
+
+void MediaKeysModuleServiceTests::mediaClientWillSendLicenseRenewalEventWithEmptyUrl()
+{
+    EXPECT_CALL(*m_clientMock, sendEvent(LicenseRenewalEventMatcher(kKeySessionId, kHardcodedMediaKeysHandle,
+                                                                    kLicenseRenewalMessage, std::string{})));
 }
 
 void MediaKeysModuleServiceTests::mediaClientWillSendLicenseReleaseEvent()
@@ -954,6 +960,11 @@ void MediaKeysModuleServiceTests::sendLicenseRequestEvent()
 }
 
 void MediaKeysModuleServiceTests::sendLicenseRenewalEvent()
+{
+    m_client->onLicenseRenewal(kKeySessionId, kLicenseRenewalMessage, kUrl);
+}
+
+void MediaKeysModuleServiceTests::sendLicenseRenewalEventWithoutUrl()
 {
     m_client->onLicenseRenewal(kKeySessionId, kLicenseRenewalMessage);
 }
