@@ -1671,9 +1671,11 @@ GstBuffer *GstGenericPlayer::createBuffer(const IMediaPipeline::MediaSegment &me
 
     GST_BUFFER_TIMESTAMP(gstBuffer) = mediaSegment.getTimeStamp();
     GST_BUFFER_DURATION(gstBuffer) = mediaSegment.getDuration();
-    constexpr guint kBufferFlagsMask =
-        ((GST_BUFFER_FLAG_LAST - 1U) | GST_BUFFER_FLAG_NF_KEYFRAME) & ~(GST_MINI_OBJECT_FLAG_LAST - 1U);
-    GST_BUFFER_FLAGS(gstBuffer) |= mediaSegment.getBufferFlags() & kBufferFlagsMask;
+
+    // Copy only the platform-specific NF_KEYFRAME flag for now. Standard buffer flags are skipped
+    // and can be added here later if the transport requirements change.
+    GST_BUFFER_FLAGS(gstBuffer) |= mediaSegment.getBufferFlags() & GST_BUFFER_FLAG_NF_KEYFRAME;
+
     return gstBuffer;
 }
 
