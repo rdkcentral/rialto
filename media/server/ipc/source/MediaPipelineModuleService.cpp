@@ -380,25 +380,21 @@ void MediaPipelineModuleService::destroySession(::google::protobuf::RpcControlle
         return;
     }
 
-    const int kSessionId{request->session_id()};
-    const auto kClient{ipcController->getClient()};
-
-    auto onDestroyed = [done]() { done->Run(); };
-    if (!m_mediaPipelineService.destroySessionAsync(kSessionId, std::move(onDestroyed)))
+    if (!m_mediaPipelineService.destroySession(request->session_id()))
     {
         RIALTO_SERVER_LOG_ERROR("Destroy session failed");
         controller->SetFailed("Operation failed");
         done->Run();
         return;
     }
-
-    auto sessionIter = m_clientSessions.find(kClient);
+    auto sessionIter = m_clientSessions.find(ipcController->getClient());
     if (sessionIter != m_clientSessions.end())
     {
-        sessionIter->second.erase(kSessionId);
+        sessionIter->second.erase(request->session_id());
     }
-    m_sessionSources.erase(kSessionId);
-    m_sessionImmediateOutput.erase(kSessionId);
+    m_sessionSources.erase(request->session_id());
+    m_sessionImmediateOutput.erase(request->session_id());
+    done->Run();
 }
 
 void MediaPipelineModuleService::load(::google::protobuf::RpcController *controller,
