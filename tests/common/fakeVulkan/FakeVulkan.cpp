@@ -262,7 +262,10 @@ extern "C"
             const char *name;
             PFN_vkVoidFunction function;
         };
-#define FAKE_VULKAN_ENTRY(function) {#function, reinterpret_cast<PFN_vkVoidFunction>(&function)}
+#define FAKE_VULKAN_ENTRY(function)                                                                                    \
+    {                                                                                                                  \
+        #function, reinterpret_cast<PFN_vkVoidFunction>(&function)                                                     \
+    }
         static const Entry kEntries[]{
             FAKE_VULKAN_ENTRY(vkGetMemoryFdPropertiesKHR),
             FAKE_VULKAN_ENTRY(vkCreateImage),
