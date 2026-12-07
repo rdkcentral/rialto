@@ -30,6 +30,7 @@ include( CheckCXXCompilerFlag )
 
 add_subdirectory(capture)
 add_subdirectory(common)
+add_subdirectory(metrics)
 add_subdirectory(gstplayer)
 add_subdirectory(main)
 add_subdirectory(ipc)

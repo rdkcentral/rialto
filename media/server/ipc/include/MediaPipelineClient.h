@@ -44,6 +44,7 @@ public:
                              const std::shared_ptr<MediaPlayerShmInfo> &shmInfo) override;
     void notifyCancelNeedMediaData(int32_t sourceId) override;
     void notifyQos(int32_t sourceId, const QosInfo &qosInfo) override;
+    void notifyMetric(const MetricEvent &metric) override;
     void notifyBufferUnderflow(int32_t sourceId) override;
     void notifyFirstFrameReceived(int32_t sourceId) override;
     void notifyPlaybackError(int32_t sourceId, PlaybackError error) override;
@@ -51,6 +52,8 @@ public:
     void notifyPlaybackInfo(const PlaybackInfo &playbackInfo) override;
 
 private:
+    void sendMediaDataEvent(MediaSourceType mediaSourceType, bool hasData);
+
     int m_sessionId;
     std::shared_ptr<::firebolt::rialto::ipc::IClient> m_ipcClient;
 

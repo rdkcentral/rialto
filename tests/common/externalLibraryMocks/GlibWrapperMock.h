@@ -76,6 +76,11 @@ public:
                 gint val = va_arg(args, gint);
                 gObjectSetIntStub(object, kProperty, val);
             }
+            else if (g_strcmp0(kProperty, "metrics-session-id") == 0 || g_strcmp0(kProperty, "metrics-source-id") == 0)
+            {
+                guint val = va_arg(args, guint);
+                gObjectSetUintStub(object, kProperty, val);
+            }
             else if (g_strcmp0(kProperty, "audio-fade") == 0)
             {
                 const gchar *val = va_arg(args, const gchar *);
@@ -103,6 +108,7 @@ public:
     MOCK_METHOD(void, gObjectSetBoolStub, (gpointer object, const gchar *first_property_name, gboolean val));
     MOCK_METHOD(void, gObjectSetIntStub, (gpointer object, const gchar *first_property_name, gint val));
     MOCK_METHOD(void, gObjectSetPointerStub, (gpointer object, const gchar *first_property_name, gpointer val));
+    MOCK_METHOD(void, gObjectSetUintStub, (gpointer object, const gchar *first_property_name, guint val));
     void gObjectGet(gpointer object, const gchar *first_property_name, ...) override
     {
         va_list args;
@@ -158,6 +164,10 @@ public:
     MOCK_METHOD(void, gValueUnset, (GValue * value), (const, override));
     MOCK_METHOD(GError *, gErrorNewLiteral, (GQuark domain, gint code, const gchar *message), (const, override));
     MOCK_METHOD(GValue *, gValueInit, (GValue * value, GType type), (const, override));
+    MOCK_METHOD(gboolean, gValueHolds, (const GValue *value, GType type), (const, override));
+    MOCK_METHOD(guint, gValueGetUint, (const GValue *value), (const, override));
+    MOCK_METHOD(gint64, gValueGetInt64, (const GValue *value), (const, override));
+    MOCK_METHOD(guint64, gValueGetUint64, (const GValue *value), (const, override));
     MOCK_METHOD(void, gThreadPoolStopUnusedThreads, (), (const, override));
     MOCK_METHOD(void, gThreadPoolSetMaxUnusedThreads, (gint maxThreads), (const, override));
     MOCK_METHOD(void, gThreadPoolSetMaxIdleTime, (guint interval), (const, override));

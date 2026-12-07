@@ -215,6 +215,10 @@ public:
     MOCK_METHOD(GstFlowReturn, gstAppSrcPushSample, (GstAppSrc * appsrc, GstSample *sample), (const, override));
     MOCK_METHOD(bool, gstStructureHasName, (const GstStructure *structure, const gchar *name), (const, override));
     MOCK_METHOD(bool, gstStructureHasField, (const GstStructure *structure, const gchar *fieldname), (const, override));
+    MOCK_METHOD(const GstStructure *, gstMessageGetStructure, (GstMessage * message), (const, override));
+    MOCK_METHOD(const gchar *, gstStructureGetName, (const GstStructure *structure), (const, override));
+    MOCK_METHOD(const GValue *, gstStructureGetValue, (const GstStructure *structure, const gchar *fieldname),
+                (const, override));
     MOCK_METHOD(GstAudioClippingMeta *, gstBufferAddAudioClippingMeta,
                 (GstBuffer * buffer, GstFormat format, guint64 start, guint64 end), (const, override));
     MOCK_METHOD(GstPad *, gstElementGetStaticPad, (GstElement * element, const gchar *name), (const, override));
@@ -224,6 +228,7 @@ public:
     MOCK_METHOD(void, gstStructureSetValue, (GstStructure * structure, const gchar *fieldname, const GValue *value),
                 (const, override));
     MOCK_METHOD(gboolean, gstIsBaseParse, (GstElement * element), (const, override));
+    MOCK_METHOD(gboolean, gstIsElement, (GstObject * object), (const, override));
     MOCK_METHOD(void, gstBaseParseSetPtsInterpolation, (GstBaseParse * parse, gboolean ptsInterpolate),
                 (const, override));
     MOCK_METHOD(GstStateChangeReturn, gstElementGetState,
