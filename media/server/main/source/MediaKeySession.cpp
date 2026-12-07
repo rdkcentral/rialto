@@ -251,29 +251,29 @@ MediaKeyErrorStatus MediaKeySession::updateSession(const std::vector<uint8_t> &r
     return status;
 }
 
-MediaKeyErrorStatus MediaKeySession::decrypt(GstBuffer *encrypted, GstCaps *caps)
+wrappers::DecryptionStatus MediaKeySession::decrypt(GstBuffer *encrypted, GstCaps *caps)
 {
     constexpr uint32_t kHdcpOutputProtectionFailure{4427};
 
     initOcdmErrorChecking();
 
-    MediaKeyErrorStatus status = m_ocdmSession->decryptBuffer(encrypted, caps);
-    if (MediaKeyErrorStatus::OUTPUT_RESTRICTED == status)
+    wrappers::DecryptionStatus status = m_ocdmSession->decryptBuffer(encrypted, caps);
+    if (wrappers::DecryptionStatus::OUTPUT_RESTRICTED == status)
     {
         RIALTO_SERVER_LOG_WARN("Decrypt failed due to HDCP output protection");
     }
-    else if (MediaKeyErrorStatus::OK != status)
+    else if (wrappers::DecryptionStatus::OK != status)
     {
         uint32_t lastDrmError{0};
         m_ocdmSession->getLastDrmError(lastDrmError);
         if (lastDrmError == kHdcpOutputProtectionFailure)
         {
             RIALTO_SERVER_LOG_WARN("Decrypt failed due to HDCP output protection (DRM error %u)", lastDrmError);
-            status = MediaKeyErrorStatus::OUTPUT_RESTRICTED;
+            status = wrappers::DecryptionStatus::OUTPUT_RESTRICTED;
         }
 
         // Log decrypt failures once and re-enable logging only after a successful decrypt.
-        if ((MediaKeyErrorStatus::OUTPUT_RESTRICTED != status) && !m_decryptErrorLogged)
+        if ((wrappers::DecryptionStatus::OUTPUT_RESTRICTED != status) && !m_decryptErrorLogged)
         {
             RIALTO_SERVER_LOG_ERROR("Failed to decrypt buffer");
             m_decryptErrorLogged = true;
@@ -284,9 +284,9 @@ MediaKeyErrorStatus MediaKeySession::decrypt(GstBuffer *encrypted, GstCaps *caps
         m_decryptErrorLogged = false;
     }
 
-    if ((checkForOcdmErrors("decrypt")) && (MediaKeyErrorStatus::OK == status))
+    if ((checkForOcdmErrors("decrypt")) && (wrappers::DecryptionStatus::OK == status))
     {
-        status = MediaKeyErrorStatus::FAIL;
+        status = wrappers::DecryptionStatus::FAIL;
     }
 
     return status;
@@ -446,6 +446,13 @@ MediaKeyErrorStatus MediaKeySession::selectKeyId(const std::vector<uint8_t> &key
     return status;
 }
 
+void MediaKeySession::subscribeForKeyStatusChange(const std::vector<uint8_t> &key, IDecryptionServiceClient *client,
+                                                  KeyStatus &currentState)
+{
+    currentState = m_ocdmSession->getStatus(key.data(), key.size());
+    m_keyStatusSubscribers.push_back(std::make_pair(client, key));
+}
+
 void MediaKeySession::onProcessChallenge(const char url[], const uint8_t challenge[], const uint16_t challengeLength)
 {
     std::string urlStr = url;
@@ -467,7 +474,7 @@ void MediaKeySession::onProcessChallenge(const char url[], const uint8_t challen
             }
             else
             {
-                client->onLicenseRenewal(m_kKeySessionId, challengeVec);
+                client->onLicenseRenewal(m_kKeySessionId, challengeVec, urlStr);
             }
         }
     };
@@ -480,10 +487,17 @@ void MediaKeySession::onKeyUpdated(const uint8_t keyId[], const uint8_t keyIdLen
     auto task = [&, keyIdVec = std::move(keyIdVec)]()
     {
         std::shared_ptr<IMediaKeysClient> client = m_mediaKeysClient.lock();
+        KeyStatus status = m_ocdmSession->getStatus(&keyIdVec[0], keyIdVec.size());
         if (client)
         {
-            KeyStatus status = m_ocdmSession->getStatus(&keyIdVec[0], keyIdVec.size());
             m_updatedKeyStatuses.push_back(std::make_pair(keyIdVec, status));
+        }
+        for (const auto &[subscriber, key] : m_keyStatusSubscribers)
+        {
+            if (key == keyIdVec)
+            {
+                subscriber->onKeyStatusChanged(key, status);
+            }
         }
     };
     m_mainThread->enqueueTask(m_mainThreadClientId, task);
@@ -540,4 +554,12 @@ bool MediaKeySession::checkForOcdmErrors(const char *operationStr)
     return error;
 }
 
-}; // namespace firebolt::rialto::server
+void MediaKeySession::unsubscribeFromKeyStatusChange(const std::vector<uint8_t> &key, IDecryptionServiceClient *client)
+{
+    m_keyStatusSubscribers
+        .erase(std::remove_if(m_keyStatusSubscribers.begin(), m_keyStatusSubscribers.end(),
+                              [&](const std::pair<IDecryptionServiceClient *, std::vector<uint8_t>> &subscriber)
+                              { return subscriber.first == client && subscriber.second == key; }),
+               m_keyStatusSubscribers.end());
+}
+} // namespace firebolt::rialto::server
