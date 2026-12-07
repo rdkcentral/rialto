@@ -83,9 +83,17 @@ public:
      * @param[in] keySessionId  : The idea of the session triggering the callback
      * @param[in] licenseReleaseMessage : The license release message blob
      * @param[in] url                   : URL to which the message should be sent or empty string
+     *
+     * The default implementation discards the release message. Clients that need to send it
+     * to the license server must override this method.
      */
     virtual void onLicenseRelease(int32_t keySessionId, const std::vector<unsigned char> &licenseReleaseMessage,
-                                  const std::string &url) = 0;
+                                  const std::string &url)
+    {
+        static_cast<void>(keySessionId);
+        static_cast<void>(licenseReleaseMessage);
+        static_cast<void>(url);
+    }
 };
 
 }; // namespace firebolt::rialto
