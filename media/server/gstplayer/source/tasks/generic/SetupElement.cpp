@@ -447,6 +447,12 @@ void SetupElement::execute() const
             RIALTO_SERVER_LOG_INFO("Enabling rate correction for broadcom decoder.");
             m_glibWrapper->gObjectSet(m_element, "enable-rate-correction", TRUE, nullptr);
         }
+
+        if (m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(m_element), "disable-delta"))
+        {
+            RIALTO_SERVER_LOG_MIL("Setting disable-delta=true on %s", GST_ELEMENT_NAME(m_element));
+            m_glibWrapper->gObjectSet(m_element, "disable-delta", TRUE, nullptr);
+        }
     }
     else if (isAudioSink(*m_gstWrapper, m_element))
     {
