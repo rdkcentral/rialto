@@ -41,6 +41,8 @@ public:
     MOCK_METHOD(std::optional<unsigned int>, getNumOfPreloadedServers, (), (override));
     MOCK_METHOD(std::optional<rialto::servermanager::service::LoggingLevels>, getLoggingLevels, (), (override));
     MOCK_METHOD(std::optional<unsigned int>, getNumOfPingsBeforeRecovery, (), (override));
+    MOCK_METHOD(std::optional<std::chrono::milliseconds>, getDecryptionWaitTime, (), (override));
+    MOCK_METHOD(std::optional<unsigned int>, getDecryptionMaxRetries, (), (override));
 };
 } // namespace rialto::servermanager::service
 

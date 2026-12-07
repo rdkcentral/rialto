@@ -28,6 +28,8 @@
  * This interface defines the server internal API of Rialto for EME decryption of AV content.
  */
 
+#include "DecryptionStatus.h"
+#include "IDecryptionService.h"
 #include "IHeartbeatHandler.h"
 #include "IMediaKeys.h"
 #include "MediaCommon.h"
@@ -87,7 +89,7 @@ public:
      *
      * @retval an error status.
      */
-    virtual MediaKeyErrorStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) = 0;
+    virtual wrappers::DecryptionStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) = 0;
 
     /**
      * @brief Checks, if MediaKeys main thread is not deadlocked
@@ -96,6 +98,27 @@ public:
      *
      */
     virtual void ping(std::unique_ptr<IHeartbeatHandler> &&heartbeatHandler) = 0;
+
+    /**
+     * @brief Subscribes for key status change notifications.
+     *
+     * @param[in]  keySessionId   : The session id for the session.
+     * @param[in]  key            : The key for the session.
+     * @param[in]  client         : The decryption service client.
+     * @param[out] currentState   : The current state of the key.
+     */
+    virtual void subscribeForKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key,
+                                             IDecryptionServiceClient *client, KeyStatus &currentState) = 0;
+
+    /**
+     * @brief Unsubscribes from key status change notifications.
+     *
+     * @param[in] keySessionId : The session id for the session.
+     * @param[in] key          : The subscribed key
+     * @param[in] client       : The client to unsubscribe.
+     */
+    virtual void unsubscribeFromKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key,
+                                                IDecryptionServiceClient *client) = 0;
 };
 } // namespace firebolt::rialto::server
 
