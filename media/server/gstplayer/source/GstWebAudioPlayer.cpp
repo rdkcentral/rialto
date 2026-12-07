@@ -20,7 +20,6 @@
 #include "GstWebAudioPlayer.h"
 #include "GstDispatcherThread.h"
 #include "RialtoServerLogging.h"
-#include "ThreadPriority.h"
 #include "WorkerThread.h"
 #include "tasks/webAudio/WebAudioPlayerTaskFactory.h"
 #include <stdexcept>
@@ -118,7 +117,9 @@ GstWebAudioPlayer::GstWebAudioPlayer(IGstWebAudioPlayerClient *client, const uin
         throw std::runtime_error("Failed to create the worker thread");
     }
     m_workerThread->setName("rlt-wa-work");
-    m_workerThread->setNiceValue(kWebAudioThreadNiceValue);
+    // Not boosted on purpose: this thread starts the webaudio pipeline's GStreamer tasks, and GLib's shared thread
+    // pool (used for all GStreamer streaming threads, including the media pipeline's) inherits the priority of the
+    // thread that first needs it.
 
     if (!initWebAudioPipeline(priority))
     {

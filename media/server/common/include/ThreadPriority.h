@@ -30,8 +30,12 @@
 namespace firebolt::rialto::server
 {
 /**
- * @brief Nice value for the threads on the webaudio data path (webaudio IPC executor, webaudio main thread,
- *        webaudio GStreamer worker, and the session IPC thread that reads every webaudio request).
+ * @brief Nice value for the threads on the webaudio data path (webaudio IPC executor, webaudio main thread, and the
+ *        session IPC thread that reads every webaudio request).
+ *
+ * Threads that start GStreamer tasks (e.g. the webaudio GStreamer worker) must not be boosted: GStreamer streaming
+ * threads come from GLib's shared thread pool, which inherits the priority of the thread that first needs it, so
+ * the boost would leak into every pipeline's streaming threads.
  *
  * Webaudio is fed in small real-time chunks with little buffering, so these threads must be scheduled promptly
  * when the CPU is busy (for example during media pipeline pre-roll). They use very little CPU themselves, so a
