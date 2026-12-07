@@ -467,7 +467,7 @@ void MediaKeySession::onProcessChallenge(const char url[], const uint8_t challen
             }
             else
             {
-                client->onLicenseRenewal(m_kKeySessionId, challengeVec);
+                client->onLicenseRenewal(m_kKeySessionId, challengeVec, urlStr);
             }
         }
     };
