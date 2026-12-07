@@ -244,6 +244,13 @@ private:
     void onPlaybackError(const std::shared_ptr<firebolt::rialto::PlaybackErrorEvent> &event);
 
     /**
+     * @brief Handler for a media data notification from the server.
+     *
+     * @param[in] event : The media data event structure.
+     */
+    void onMediaData(const std::shared_ptr<firebolt::rialto::MediaDataEvent> &event);
+
+    /**
      * @brief Handler for a source flushed notification from the server.
      *
      * @param[in] event : The source flushed event structure.

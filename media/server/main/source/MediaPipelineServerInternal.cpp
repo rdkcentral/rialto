@@ -1889,6 +1889,35 @@ void MediaPipelineServerInternal::notifyPlaybackError(MediaSourceType mediaSourc
     m_mainThread->enqueueTask(m_mainThreadClientId, task);
 }
 
+void MediaPipelineServerInternal::notifyOutputRestrictionCleared(MediaSourceType mediaSourceType)
+{
+    RIALTO_SERVER_LOG_DEBUG("entry:");
+
+    auto task = [&, mediaSourceType]()
+    {
+        if (!m_mediaPipelineClient)
+        {
+            return;
+        }
+        // Temporary transport until a dedicated IMediaPipelineClient notification is agreed
+        if (MediaSourceType::VIDEO == mediaSourceType)
+        {
+            m_mediaPipelineClient->notifyVideoData(true);
+        }
+        else if (MediaSourceType::AUDIO == mediaSourceType)
+        {
+            m_mediaPipelineClient->notifyAudioData(true);
+        }
+        else
+        {
+            RIALTO_SERVER_LOG_WARN("Output restriction cleared for unsupported source %s",
+                                   common::convertMediaSourceType(mediaSourceType));
+        }
+    };
+
+    m_mainThread->enqueueTask(m_mainThreadClientId, task);
+}
+
 void MediaPipelineServerInternal::notifySourceFlushed(MediaSourceType mediaSourceType)
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");

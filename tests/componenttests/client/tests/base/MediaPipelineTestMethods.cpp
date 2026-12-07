@@ -1438,6 +1438,42 @@ void MediaPipelineTestMethods::sendNotifyPlaybackErrorVideo()
     waitEvent();
 }
 
+void MediaPipelineTestMethods::shouldNotifyOutputProtectionVideo()
+{
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyPlaybackError(kVideoSourceId, PlaybackError::OUTPUT_PROTECTION))
+        .WillOnce(Invoke(this, &MediaPipelineTestMethods::notifyEvent));
+}
+
+void MediaPipelineTestMethods::sendNotifyOutputProtectionVideo()
+{
+    getServerStub()->notifyPlaybackErrorEvent(kSessionId, kVideoSourceId, PlaybackError::OUTPUT_PROTECTION);
+    waitEvent();
+}
+
+void MediaPipelineTestMethods::shouldNotifyVideoData()
+{
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyVideoData(true))
+        .WillOnce(InvokeWithoutArgs(this, &MediaPipelineTestMethods::notifyEvent));
+}
+
+void MediaPipelineTestMethods::sendNotifyVideoData()
+{
+    getServerStub()->notifyMediaDataEvent(kSessionId, MediaSourceType::VIDEO, true);
+    waitEvent();
+}
+
+void MediaPipelineTestMethods::shouldNotifyAudioData()
+{
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyAudioData(true))
+        .WillOnce(InvokeWithoutArgs(this, &MediaPipelineTestMethods::notifyEvent));
+}
+
+void MediaPipelineTestMethods::sendNotifyAudioData()
+{
+    getServerStub()->notifyMediaDataEvent(kSessionId, MediaSourceType::AUDIO, true);
+    waitEvent();
+}
+
 void MediaPipelineTestMethods::shouldNotifySourceFlushed()
 {
     EXPECT_CALL(*m_mediaPipelineClientMock, notifySourceFlushed(kAudioSourceId))

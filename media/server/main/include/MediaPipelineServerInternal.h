@@ -219,6 +219,8 @@ public:
 
     void notifyPlaybackError(MediaSourceType mediaSourceType, PlaybackError error) override;
 
+    void notifyOutputRestrictionCleared(MediaSourceType mediaSourceType) override;
+
     void notifySourceFlushed(MediaSourceType mediaSourceType) override;
 
     void notifyPlaybackInfo(const PlaybackInfo &playbackInfo) override;

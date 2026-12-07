@@ -197,6 +197,13 @@ public:
     virtual void notifyPlaybackError(MediaSourceType mediaSourceType, PlaybackError error) = 0;
 
     /**
+     * @brief Notifies the client that output protection (e.g. HDCP) has been restored after a restriction.
+     *
+     * @param[in] mediaSourceType : The media source type whose protected frames are decrypted again.
+     */
+    virtual void notifyOutputRestrictionCleared(MediaSourceType mediaSourceType) = 0;
+
+    /**
      * @brief Notifies the client that the source has been flushed.
      *
      * Notification shall be sent whenever a flush procedure is finished.

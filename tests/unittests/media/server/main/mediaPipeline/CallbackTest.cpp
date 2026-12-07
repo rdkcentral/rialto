@@ -407,6 +407,40 @@ TEST_F(RialtoServerMediaPipelineCallbackTest, notifyPlaybackErrorFailureSourceId
 }
 
 /**
+ * Test that output restriction cleared for video is forwarded as notifyVideoData(true).
+ */
+TEST_F(RialtoServerMediaPipelineCallbackTest, notifyOutputRestrictionClearedVideo)
+{
+    mainThreadWillEnqueueTask();
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyVideoData(true));
+
+    m_gstPlayerCallback->notifyOutputRestrictionCleared(firebolt::rialto::MediaSourceType::VIDEO);
+}
+
+/**
+ * Test that output restriction cleared for audio is forwarded as notifyAudioData(true).
+ */
+TEST_F(RialtoServerMediaPipelineCallbackTest, notifyOutputRestrictionClearedAudio)
+{
+    mainThreadWillEnqueueTask();
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyAudioData(true));
+
+    m_gstPlayerCallback->notifyOutputRestrictionCleared(firebolt::rialto::MediaSourceType::AUDIO);
+}
+
+/**
+ * Test that output restriction cleared for an unsupported source is not forwarded.
+ */
+TEST_F(RialtoServerMediaPipelineCallbackTest, notifyOutputRestrictionClearedUnsupportedSource)
+{
+    mainThreadWillEnqueueTask();
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyVideoData(_)).Times(0);
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyAudioData(_)).Times(0);
+
+    m_gstPlayerCallback->notifyOutputRestrictionCleared(firebolt::rialto::MediaSourceType::SUBTITLE);
+}
+
+/**
  * Tests if active request cache is cleared.
  */
 TEST_F(RialtoServerMediaPipelineCallbackTest, clearActiveRequestsCache)

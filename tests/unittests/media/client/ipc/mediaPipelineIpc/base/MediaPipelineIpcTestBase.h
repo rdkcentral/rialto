@@ -68,6 +68,7 @@ protected:
         BufferUnderflowEvent,
         FirstFrameReceivedEvent,
         PlaybackErrorEvent,
+        MediaDataEvent,
         SourceFlushedEvent,
         PlaybackInfoEvent
     };
@@ -82,6 +83,7 @@ protected:
     std::function<void(const std::shared_ptr<google::protobuf::Message> &msg)> m_bufferUnderflowCb;
     std::function<void(const std::shared_ptr<google::protobuf::Message> &msg)> m_firstFrameReceivedCb;
     std::function<void(const std::shared_ptr<google::protobuf::Message> &msg)> m_playbackErrorCb;
+    std::function<void(const std::shared_ptr<google::protobuf::Message> &msg)> m_mediaDataCb;
     std::function<void(const std::shared_ptr<google::protobuf::Message> &msg)> m_sourceFlushedCb;
     std::function<void(const std::shared_ptr<google::protobuf::Message> &msg)> m_playbackInfoCb;
 

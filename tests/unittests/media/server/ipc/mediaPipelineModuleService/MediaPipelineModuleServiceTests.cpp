@@ -495,6 +495,14 @@ TEST_F(MediaPipelineModuleServiceTests, shouldSendPlaybackErrorEvent)
     sendPlaybackErrorEvent();
 }
 
+TEST_F(MediaPipelineModuleServiceTests, shouldSendMediaDataEvents)
+{
+    mediaPipelineServiceWillCreateSession();
+    sendCreateSessionRequestAndReceiveResponse();
+    mediaClientWillSendMediaDataEvents();
+    sendMediaDataEvents();
+}
+
 TEST_F(MediaPipelineModuleServiceTests, shouldSendFirstFrameReceivedEvent)
 {
     mediaPipelineServiceWillCreateSession();

@@ -181,6 +181,9 @@ protected:
     void shouldNotifyFirstFrameReceivedVideo();
     void shouldNotifyPlaybackErrorAudio();
     void shouldNotifyPlaybackErrorVideo();
+    void shouldNotifyOutputProtectionVideo();
+    void shouldNotifyVideoData();
+    void shouldNotifyAudioData();
     void shouldNotifySourceFlushed();
 
     // MediaPipelineCapabilities Expect methods
@@ -322,6 +325,9 @@ protected:
     void sendNotifyFirstFrameReceivedVideo();
     void sendNotifyPlaybackErrorAudio();
     void sendNotifyPlaybackErrorVideo();
+    void sendNotifyOutputProtectionVideo();
+    void sendNotifyVideoData();
+    void sendNotifyAudioData();
     void sendNotifySourceFlushed();
 
     // Check methods

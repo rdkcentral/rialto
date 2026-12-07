@@ -190,12 +190,25 @@ void MediaPipelineClient::notifyPlaybackState(PlaybackState state)
 
 void MediaPipelineClient::notifyVideoData(bool hasData)
 {
-    RIALTO_SERVER_LOG_WARN("Notify Video Data not supported");
+    sendMediaDataEvent(MediaSourceType::VIDEO, hasData);
 }
 
 void MediaPipelineClient::notifyAudioData(bool hasData)
 {
-    RIALTO_SERVER_LOG_WARN("Notify Audio Data not supported");
+    sendMediaDataEvent(MediaSourceType::AUDIO, hasData);
+}
+
+void MediaPipelineClient::sendMediaDataEvent(MediaSourceType mediaSourceType, bool hasData)
+{
+    RIALTO_SERVER_LOG_DEBUG("Sending MediaDataEvent...");
+
+    auto event = std::make_shared<firebolt::rialto::MediaDataEvent>();
+    event->set_session_id(m_sessionId);
+    event->set_media_type(MediaSourceType::VIDEO == mediaSourceType ? firebolt::rialto::MediaDataEvent_MediaType_VIDEO
+                                                                    : firebolt::rialto::MediaDataEvent_MediaType_AUDIO);
+    event->set_data_available(hasData);
+
+    m_ipcClient->sendEvent(event);
 }
 
 void MediaPipelineClient::notifyNeedMediaData(int32_t sourceId, size_t frameCount, uint32_t needDataRequestId,

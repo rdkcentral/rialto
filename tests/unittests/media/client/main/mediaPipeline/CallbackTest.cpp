@@ -108,6 +108,15 @@ TEST_F(RialtoClientMediaPipelineCallbackTest, NotifyMetric)
 }
 
 /**
+ * Test the default implementation of IMediaPipelineClient::notifyMetric is a no-op.
+ */
+TEST_F(RialtoClientMediaPipelineCallbackTest, DefaultNotifyMetricIsNoOp)
+{
+    MetricEvent metric;
+    m_mediaPipelineClientMock->IMediaPipelineClient::notifyMetric(metric);
+}
+
+/**
  * Test a notification of playback error is forwarded to the registered client.
  */
 TEST_F(RialtoClientMediaPipelineCallbackTest, NotifyPlaybackError)
@@ -118,6 +127,26 @@ TEST_F(RialtoClientMediaPipelineCallbackTest, NotifyPlaybackError)
     EXPECT_CALL(*m_mediaPipelineClientMock, notifyPlaybackError(sourceId, error));
 
     m_mediaPipelineCallback->notifyPlaybackError(sourceId, error);
+}
+
+/**
+ * Test a notification of video data is forwarded to the registered client.
+ */
+TEST_F(RialtoClientMediaPipelineCallbackTest, NotifyVideoData)
+{
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyVideoData(true));
+
+    m_mediaPipelineCallback->notifyVideoData(true);
+}
+
+/**
+ * Test a notification of audio data is forwarded to the registered client.
+ */
+TEST_F(RialtoClientMediaPipelineCallbackTest, NotifyAudioData)
+{
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyAudioData(true));
+
+    m_mediaPipelineCallback->notifyAudioData(true);
 }
 
 /**

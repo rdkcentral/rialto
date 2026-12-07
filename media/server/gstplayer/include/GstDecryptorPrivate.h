@@ -97,6 +97,11 @@ protected:
     void postHdcpFailure();
 
     /**
+     * @brief Posts an application message, that HDCP output is restricted and protected frames are dropped.
+     */
+    void postHdcpOutputRestricted();
+
+    /**
      * @brief The parent decryptor element.
      */
     GstElement *m_decryptorElement;
@@ -125,6 +130,11 @@ protected:
      * @brief The flag indicating if the output restricted error occurred in the previous decryption attempt.
      */
     bool m_hdcpOutputRestricted{false};
+
+    /**
+     * @brief The flag indicating if the output restricted message was already posted for the current restriction.
+     */
+    bool m_hdcpRestrictedNotified{false};
 };
 }; // namespace firebolt::rialto::server
 

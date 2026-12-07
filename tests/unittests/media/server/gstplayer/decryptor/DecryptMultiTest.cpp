@@ -40,6 +40,8 @@ protected:
     std::vector<GstBuffer *> m_bufferVec{&m_buffer, &m_buffer2};
     GstStructure m_hdcpFailureStructure{};
     GstMessage m_hdcpFailureMessage{};
+    GstStructure m_hdcpRestrictedStructure{};
+    GstMessage m_hdcpRestrictedMessage{};
 
     /**
      * Passes the buffers to the decryptor and decrypts them. The buffers are not marked as batch end and there are
@@ -209,6 +211,19 @@ protected:
             .WillOnce(Return(TRUE));
     }
 
+    void expectHdcpOutputRestricted()
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureNewStringStub(StrEq("HDCPOutputRestricted"), StrEq("message"),
+                                                                 G_TYPE_STRING, StrEq("HDCP Output Restricted")))
+            .WillOnce(Return(&m_hdcpRestrictedStructure));
+        EXPECT_CALL(*m_gstWrapperMock,
+                    gstMessageNewApplication(GST_OBJECT_CAST(&m_decryptorElement), &m_hdcpRestrictedStructure))
+            .WillOnce(Return(&m_hdcpRestrictedMessage));
+        EXPECT_CALL(*m_gstWrapperMock,
+                    gstElementPostMessage(GST_ELEMENT_CAST(&m_decryptorElement), &m_hdcpRestrictedMessage))
+            .WillOnce(Return(TRUE));
+    }
+
     void expectDecryptBySessions(firebolt::rialto::MediaKeyErrorStatus firstStatus,
                                  firebolt::rialto::MediaKeyErrorStatus secondStatus)
     {
@@ -307,52 +322,72 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, KeepClearSampleWhenDecrypti
 }
 
 /**
- * Test GstRialtoBatchDecryptorPrivate decryptMulti drops samples without posting any message when output is restricted.
- * The HDCP failure is reported with the next successfully decrypted samples, as GstRialtoDecryptor does.
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti drops samples and posts HDCP restricted message when output is
+ * restricted. The recovery is reported with the next successfully decrypted samples, as GstRialtoDecryptor does.
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestricted)
 {
     expectBothBuffersEncrypted();
     expectDecryptMulti(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED);
     expectRemoveProtectionMetadata();
+    expectHdcpOutputRestricted();
 
     EXPECT_EQ(kBothDropped, decryptMulti());
 }
 
 /**
- * Test GstRialtoBatchDecryptorPrivate decryptMulti posts HDCP message when samples are successfully decrypted after
- * output was restricted.
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti posts HDCP restricted message only once, when output of several
+ * groups is restricted.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedReportedOncePerRestriction)
+{
+    expectDecryptBySessions(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED,
+                            firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED);
+    expectHdcpOutputRestricted();
+
+    EXPECT_EQ(kBothDropped, decryptMulti());
+}
+
+/**
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti posts HDCP protection message when samples are successfully
+ * decrypted after output was restricted.
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedReportedOnNextSuccessfulDecryption)
 {
     expectDecryptBySessions(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED,
                             firebolt::rialto::MediaKeyErrorStatus::OK);
-    expectHdcpFailure();
+    {
+        ::testing::InSequence s;
+        expectHdcpOutputRestricted();
+        expectHdcpFailure();
+    }
 
     EXPECT_EQ(kFirstDropped, decryptMulti());
 }
 
 /**
- * Test GstRialtoBatchDecryptorPrivate decryptMulti does not post HDCP message when restricted output is followed by
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti keeps the restricted state when restricted output is followed by
  * another decryption failure.
  */
-TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedClearedByDecryptionFailure)
+TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedFollowedByDecryptionFailure)
 {
     expectDecryptBySessions(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED,
                             firebolt::rialto::MediaKeyErrorStatus::FAIL);
+    expectHdcpOutputRestricted();
     expectDecryptWarning();
 
     EXPECT_EQ(kBothDropped, decryptMulti());
 }
 
 /**
- * Test GstRialtoBatchDecryptorPrivate decryptMulti does not post HDCP message when samples are successfully decrypted
- * before output is restricted.
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti posts only HDCP restricted message when samples are successfully
+ * decrypted before output is restricted.
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedAfterSuccessfulDecryption)
 {
     expectDecryptBySessions(firebolt::rialto::MediaKeyErrorStatus::OK,
                             firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED);
+    expectHdcpOutputRestricted();
 
     EXPECT_EQ(kSecondDropped, decryptMulti());
 }
