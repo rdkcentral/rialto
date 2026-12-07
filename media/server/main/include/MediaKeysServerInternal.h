@@ -111,7 +111,13 @@ public:
 
     MediaKeyErrorStatus releaseKeySession(int32_t keySessionId) override;
 
-    MediaKeyErrorStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) override;
+    wrappers::DecryptionStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) override;
+
+    void subscribeForKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key,
+                                     IDecryptionServiceClient *client, KeyStatus &currentState) override;
+
+    void unsubscribeFromKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key,
+                                        IDecryptionServiceClient *client) override;
 
     MediaKeyErrorStatus getMetricSystemData(std::vector<uint8_t> &buffer) override;
 
@@ -232,7 +238,7 @@ private:
      *
      * @retval an error status.
      */
-    MediaKeyErrorStatus decryptInternal(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps);
+    wrappers::DecryptionStatus decryptInternal(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps);
 
     /**
      * @brief Selects the specified keyId for the key session internally, only to be called on the main thread.
@@ -283,6 +289,27 @@ private:
      * @retval an error status.
      */
     MediaKeyErrorStatus releaseKeySessionInternal(int32_t keySessionId);
+
+    /**
+     * @brief Subscribes for key status change notifications internally, only to be called on the main thread.
+     *
+     * @param[in]  keySessionId   : The session id for the session.
+     * @param[in]  key            : The key for the session.
+     * @param[in]  client         : The decryption service client.
+     * @param[out] currentState   : The current state of the key.
+     */
+    void subscribeForKeyStatusChangeInternal(int32_t keySessionId, const std::vector<uint8_t> &key,
+                                             IDecryptionServiceClient *client, KeyStatus &currentState);
+
+    /**
+     * @brief Unsubscribes from key status change notifications internally, only to be called on the main thread..
+     *
+     * @param[in] keySessionId : The session id for the session.
+     * @param[in] key          : The subscribed key
+     * @param[in] client       : The client to unsubscribe.
+     */
+    void unsubscribeFromKeyStatusChangeInternal(int32_t keySessionId, const std::vector<uint8_t> &key,
+                                                IDecryptionServiceClient *client);
 };
 
 }; // namespace firebolt::rialto::server
