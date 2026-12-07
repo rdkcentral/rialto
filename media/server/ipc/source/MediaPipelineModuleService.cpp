@@ -38,6 +38,12 @@ int generateSessionId()
     return sessionId++;
 }
 
+/**
+ * @brief True on the media pipeline executor thread. Set by every task the executor runs; the executor thread runs
+ *        nothing else.
+ */
+thread_local bool tlIsMediaPipelineExecutorThread{false};
+
 firebolt::rialto::MediaType convertMediaType(const firebolt::rialto::LoadRequest_MediaType &mediaType)
 {
     switch (mediaType)
@@ -295,15 +301,69 @@ MediaPipelineModuleServiceFactory::create(service::IMediaPipelineService &mediaP
 MediaPipelineModuleService::MediaPipelineModuleService(service::IMediaPipelineService &mediaPipelineService)
     : m_mediaPipelineService{mediaPipelineService}
 {
+    std::shared_ptr<IMainThreadFactory> executorFactory = IMainThreadFactory::createFactory();
+    if (executorFactory)
+    {
+        m_executor = executorFactory->createMainThread();
+    }
+    if (m_executor)
+    {
+        m_executor->setName("rlt-pipe-ipc");
+        m_executorClientId = m_executor->registerClient();
+        RIALTO_SERVER_LOG_MIL("Media pipeline IPC requests are served on a dedicated executor (main thread client "
+                              "'%u')",
+                              m_executorClientId);
+    }
+    else
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to create the media pipeline executor, media pipeline requests are served on "
+                                "the IPC thread");
+    }
 }
 
-MediaPipelineModuleService::~MediaPipelineModuleService() {}
+MediaPipelineModuleService::~MediaPipelineModuleService()
+{
+    // Destroying the executor runs the tasks still queued and joins its thread. This must happen here, while the
+    // members used by the queued tasks are still alive.
+    m_executor.reset();
+}
+
+template <typename RequestType, typename ResponseType>
+bool MediaPipelineModuleService::dispatchToExecutor(
+    void (MediaPipelineModuleService::*handler)(::google::protobuf::RpcController *, const RequestType *,
+                                                ResponseType *, ::google::protobuf::Closure *),
+    ::google::protobuf::RpcController *controller, const RequestType *request, ResponseType *response,
+    ::google::protobuf::Closure *done)
+{
+    if (!m_executor || tlIsMediaPipelineExecutorThread)
+    {
+        return false;
+    }
+    // The request is owned by the IPC server and deleted when the IPC handler returns, so it is copied. The
+    // controller, response and done closure stay valid until done->Run() is called.
+    auto requestCopy = std::make_shared<RequestType>(*request);
+    m_executor->enqueueTask(m_executorClientId,
+                            [this, handler, controller, requestCopy, response, done]()
+                            {
+                                tlIsMediaPipelineExecutorThread = true;
+                                (this->*handler)(controller, requestCopy.get(), response, done);
+                            });
+    return true;
+}
 
 void MediaPipelineModuleService::clientConnected(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &ipcClient)
 {
     RIALTO_SERVER_LOG_INFO("Client Connected!");
+    // Requests from this client can only arrive after exportService(), and the executor is FIFO, so the client is
+    // registered before any of its requests is handled.
+    auto registerClientTask = [this, ipcClient]() { m_clientSessions.emplace(ipcClient, std::set<int>()); };
+    if (m_executor)
     {
-        m_clientSessions.emplace(ipcClient, std::set<int>());
+        m_executor->enqueueTask(m_executorClientId, registerClientTask);
+    }
+    else
+    {
+        registerClientTask();
     }
     ipcClient->exportService(shared_from_this());
 }
@@ -311,22 +371,37 @@ void MediaPipelineModuleService::clientConnected(const std::shared_ptr<::firebol
 void MediaPipelineModuleService::clientDisconnected(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &ipcClient)
 {
     RIALTO_SERVER_LOG_INFO("Client disconnected!");
-    std::set<int> sessionIds;
+    // Waits on purpose: the executor is FIFO, so when this returns every request of this client queued before the
+    // disconnection has completed and its sessions are destroyed, as it was when everything ran on the IPC thread.
+    // The IPC server invokes this callback without holding its client lock, so replies sent by the queued requests
+    // cannot deadlock with this wait.
+    auto disconnectClientTask = [this, &ipcClient]()
     {
-        auto sessionIter = m_clientSessions.find(ipcClient);
-        if (sessionIter == m_clientSessions.end())
+        std::set<int> sessionIds;
         {
-            RIALTO_SERVER_LOG_ERROR("unknown client disconnected");
-            return;
+            auto sessionIter = m_clientSessions.find(ipcClient);
+            if (sessionIter == m_clientSessions.end())
+            {
+                RIALTO_SERVER_LOG_ERROR("unknown client disconnected");
+                return;
+            }
+            sessionIds = sessionIter->second; // copy to avoid deadlock
+            m_clientSessions.erase(sessionIter);
         }
-        sessionIds = sessionIter->second; // copy to avoid deadlock
-        m_clientSessions.erase(sessionIter);
-    }
-    for (const auto &sessionId : sessionIds)
+        for (const auto &sessionId : sessionIds)
+        {
+            m_mediaPipelineService.destroySession(sessionId);
+            m_sessionSources.erase(sessionId);
+            m_sessionImmediateOutput.erase(sessionId);
+        }
+    };
+    if (m_executor)
     {
-        m_mediaPipelineService.destroySession(sessionId);
-        m_sessionSources.erase(sessionId);
-        m_sessionImmediateOutput.erase(sessionId);
+        m_executor->enqueueTaskAndWait(m_executorClientId, disconnectClientTask);
+    }
+    else
+    {
+        disconnectClientTask();
     }
 }
 
@@ -335,6 +410,10 @@ void MediaPipelineModuleService::createSession(::google::protobuf::RpcController
                                                ::firebolt::rialto::CreateSessionResponse *response,
                                                ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::createSession, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     auto ipcController = dynamic_cast<firebolt::rialto::ipc::IController *>(controller);
     if (!ipcController)
@@ -370,6 +449,10 @@ void MediaPipelineModuleService::destroySession(::google::protobuf::RpcControlle
                                                 ::firebolt::rialto::DestroySessionResponse *response,
                                                 ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::destroySession, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     auto ipcController = dynamic_cast<firebolt::rialto::ipc::IController *>(controller);
     if (!ipcController)
@@ -401,6 +484,10 @@ void MediaPipelineModuleService::load(::google::protobuf::RpcController *control
                                       const ::firebolt::rialto::LoadRequest *request,
                                       ::firebolt::rialto::LoadResponse *response, ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::load, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     if (!m_mediaPipelineService.load(request->session_id(), convertMediaType(request->type()), request->mime_type(),
                                      request->url(), request->is_live()))
@@ -416,6 +503,10 @@ void MediaPipelineModuleService::setVideoWindow(::google::protobuf::RpcControlle
                                                 ::firebolt::rialto::SetVideoWindowResponse *response,
                                                 ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setVideoWindow, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     if (!m_mediaPipelineService.setVideoWindow(request->session_id(), request->x(), request->y(), request->width(),
                                                request->height()))
@@ -431,6 +522,10 @@ void MediaPipelineModuleService::attachSource(::google::protobuf::RpcController 
                                               ::firebolt::rialto::AttachSourceResponse *response,
                                               ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::attachSource, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("mime_type: %s", request->mime_type().c_str());
 
     std::shared_ptr<CodecData> codecData{};
@@ -592,6 +687,10 @@ void MediaPipelineModuleService::removeSource(::google::protobuf::RpcController 
                                               ::firebolt::rialto::RemoveSourceResponse *response,
                                               ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::removeSource, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     if (!m_mediaPipelineService.removeSource(request->session_id(), request->source_id()))
     {
@@ -614,6 +713,10 @@ void MediaPipelineModuleService::allSourcesAttached(::google::protobuf::RpcContr
                                                     ::firebolt::rialto::AllSourcesAttachedResponse *response,
                                                     ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::allSourcesAttached, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     if (!m_mediaPipelineService.allSourcesAttached(request->session_id()))
     {
@@ -627,6 +730,10 @@ void MediaPipelineModuleService::play(::google::protobuf::RpcController *control
                                       const ::firebolt::rialto::PlayRequest *request,
                                       ::firebolt::rialto::PlayResponse *response, ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::play, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     bool async{false};
     if (!m_mediaPipelineService.play(request->session_id(), async))
@@ -642,6 +749,10 @@ void MediaPipelineModuleService::pause(::google::protobuf::RpcController *contro
                                        const ::firebolt::rialto::PauseRequest *request,
                                        ::firebolt::rialto::PauseResponse *response, ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::pause, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     if (!m_mediaPipelineService.pause(request->session_id()))
     {
@@ -655,6 +766,10 @@ void MediaPipelineModuleService::stop(::google::protobuf::RpcController *control
                                       const ::firebolt::rialto::StopRequest *request,
                                       ::firebolt::rialto::StopResponse *response, ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::stop, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     if (!m_mediaPipelineService.stop(request->session_id()))
     {
@@ -669,6 +784,10 @@ void MediaPipelineModuleService::setPosition(::google::protobuf::RpcController *
                                              ::firebolt::rialto::SetPositionResponse *response,
                                              ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setPosition, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     if (!m_mediaPipelineService.setPosition(request->session_id(), request->position()))
     {
@@ -683,6 +802,10 @@ void MediaPipelineModuleService::haveData(::google::protobuf::RpcController *con
                                           ::firebolt::rialto::HaveDataResponse *response,
                                           ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::haveData, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     firebolt::rialto::MediaSourceStatus status{convertMediaSourceStatus(request->status())};
     if (!m_mediaPipelineService.haveData(request->session_id(), status, request->num_frames(), request->request_id()))
@@ -698,6 +821,10 @@ void MediaPipelineModuleService::setPlaybackRate(::google::protobuf::RpcControll
                                                  ::firebolt::rialto::SetPlaybackRateResponse *response,
                                                  ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setPlaybackRate, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     if (!m_mediaPipelineService.setPlaybackRate(request->session_id(), request->rate()))
     {
@@ -712,6 +839,10 @@ void MediaPipelineModuleService::getPosition(::google::protobuf::RpcController *
                                              ::firebolt::rialto::GetPositionResponse *response,
                                              ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::getPosition, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     int64_t position{};
     if (!m_mediaPipelineService.getPosition(request->session_id(), position))
@@ -731,6 +862,10 @@ void MediaPipelineModuleService::getDuration(::google::protobuf::RpcController *
                                              ::firebolt::rialto::GetDurationResponse *response,
                                              ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::getDuration, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     int64_t duration{};
     if (!m_mediaPipelineService.getDuration(request->session_id(), duration))
@@ -750,6 +885,10 @@ void MediaPipelineModuleService::setImmediateOutput(::google::protobuf::RpcContr
                                                     ::firebolt::rialto::SetImmediateOutputResponse *response,
                                                     ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setImmediateOutput, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     auto ipcController = dynamic_cast<firebolt::rialto::ipc::IController *>(controller);
     if (!ipcController)
@@ -877,6 +1016,10 @@ void MediaPipelineModuleService::setReportDecodeErrors(::google::protobuf::RpcCo
                                                        ::firebolt::rialto::SetReportDecodeErrorsResponse *response,
                                                        ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setReportDecodeErrors, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     if (!m_mediaPipelineService.setReportDecodeErrors(request->session_id(), request->source_id(),
                                                       request->report_decode_errors()))
@@ -892,6 +1035,10 @@ void MediaPipelineModuleService::getQueuedFrames(::google::protobuf::RpcControll
                                                  ::firebolt::rialto::GetQueuedFramesResponse *response,
                                                  ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::getQueuedFrames, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     uint32_t queuedFramesNumber;
     if (!m_mediaPipelineService.getQueuedFrames(request->session_id(), request->source_id(), queuedFramesNumber))
@@ -911,6 +1058,10 @@ void MediaPipelineModuleService::getImmediateOutput(::google::protobuf::RpcContr
                                                     ::firebolt::rialto::GetImmediateOutputResponse *response,
                                                     ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::getImmediateOutput, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     bool immediateOutputState;
     if (!m_mediaPipelineService.getImmediateOutput(request->session_id(), request->source_id(), immediateOutputState))
@@ -930,6 +1081,10 @@ void MediaPipelineModuleService::getStats(::google::protobuf::RpcController *con
                                           ::firebolt::rialto::GetStatsResponse *response,
                                           ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::getStats, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     uint64_t renderedFrames;
     uint64_t droppedFrames;
@@ -951,6 +1106,10 @@ void MediaPipelineModuleService::renderFrame(::google::protobuf::RpcController *
                                              ::firebolt::rialto::RenderFrameResponse *response,
                                              ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::renderFrame, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     if (!m_mediaPipelineService.renderFrame(request->session_id()))
@@ -967,6 +1126,10 @@ void MediaPipelineModuleService::setVolume(::google::protobuf::RpcController *co
                                            ::firebolt::rialto::SetVolumeResponse *response,
                                            ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setVolume, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     if (!m_mediaPipelineService.setVolume(request->session_id(), request->volume(), request->volume_duration(),
@@ -984,6 +1147,10 @@ void MediaPipelineModuleService::getVolume(::google::protobuf::RpcController *co
                                            ::firebolt::rialto::GetVolumeResponse *response,
                                            ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::getVolume, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     double volume{};
 
@@ -1004,6 +1171,10 @@ void MediaPipelineModuleService::setMute(::google::protobuf::RpcController *cont
                                          const ::firebolt::rialto::SetMuteRequest *request,
                                          ::firebolt::rialto::SetMuteResponse *response, ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setMute, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     if (!m_mediaPipelineService.setMute(request->session_id(), request->source_id(), request->mute()))
@@ -1019,6 +1190,10 @@ void MediaPipelineModuleService::getMute(::google::protobuf::RpcController *cont
                                          const ::firebolt::rialto::GetMuteRequest *request,
                                          ::firebolt::rialto::GetMuteResponse *response, ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::getMute, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     bool mute{};
 
@@ -1040,6 +1215,10 @@ void MediaPipelineModuleService::setTextTrackIdentifier(::google::protobuf::RpcC
                                                         ::firebolt::rialto::SetTextTrackIdentifierResponse *response,
                                                         ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setTextTrackIdentifier, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     if (!m_mediaPipelineService.setTextTrackIdentifier(request->session_id(), request->text_track_identifier()))
@@ -1056,6 +1235,10 @@ void MediaPipelineModuleService::getTextTrackIdentifier(::google::protobuf::RpcC
                                                         ::firebolt::rialto::GetTextTrackIdentifierResponse *response,
                                                         ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::getTextTrackIdentifier, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     std::string textTrackIdentifier{};
 
@@ -1077,6 +1260,10 @@ void MediaPipelineModuleService::setLowLatency(::google::protobuf::RpcController
                                                ::firebolt::rialto::SetLowLatencyResponse *response,
                                                ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setLowLatency, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     if (!m_mediaPipelineService.setLowLatency(request->session_id(), request->low_latency()))
@@ -1092,6 +1279,10 @@ void MediaPipelineModuleService::setSync(::google::protobuf::RpcController *cont
                                          const ::firebolt::rialto::SetSyncRequest *request,
                                          ::firebolt::rialto::SetSyncResponse *response, ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setSync, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     if (!m_mediaPipelineService.setSync(request->session_id(), request->sync()))
@@ -1107,6 +1298,10 @@ void MediaPipelineModuleService::getSync(::google::protobuf::RpcController *cont
                                          const ::firebolt::rialto::GetSyncRequest *request,
                                          ::firebolt::rialto::GetSyncResponse *response, ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::getSync, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     bool sync{};
 
@@ -1128,6 +1323,10 @@ void MediaPipelineModuleService::setSyncOff(::google::protobuf::RpcController *c
                                             ::firebolt::rialto::SetSyncOffResponse *response,
                                             ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setSyncOff, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     if (!m_mediaPipelineService.setSyncOff(request->session_id(), request->sync_off()))
@@ -1144,6 +1343,10 @@ void MediaPipelineModuleService::setStreamSyncMode(::google::protobuf::RpcContro
                                                    ::firebolt::rialto::SetStreamSyncModeResponse *response,
                                                    ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setStreamSyncMode, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     if (!m_mediaPipelineService.setStreamSyncMode(request->session_id(), request->source_id(),
@@ -1161,6 +1364,10 @@ void MediaPipelineModuleService::getStreamSyncMode(::google::protobuf::RpcContro
                                                    ::firebolt::rialto::GetStreamSyncModeResponse *response,
                                                    ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::getStreamSyncMode, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     int32_t streamSyncMode{};
 
@@ -1181,6 +1388,10 @@ void MediaPipelineModuleService::flush(::google::protobuf::RpcController *contro
                                        const ::firebolt::rialto::FlushRequest *request,
                                        ::firebolt::rialto::FlushResponse *response, ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::flush, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool isAsync{false};
@@ -1199,6 +1410,10 @@ void MediaPipelineModuleService::setSourcePosition(::google::protobuf::RpcContro
                                                    ::firebolt::rialto::SetSourcePositionResponse *response,
                                                    ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setSourcePosition, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     if (!m_mediaPipelineService.setSourcePosition(request->session_id(), request->source_id(), request->position(),
                                                   request->reset_time(), request->applied_rate(),
@@ -1215,6 +1430,10 @@ void MediaPipelineModuleService::setSubtitleOffset(::google::protobuf::RpcContro
                                                    ::firebolt::rialto::SetSubtitleOffsetResponse *response,
                                                    ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setSubtitleOffset, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     if (!m_mediaPipelineService.setSubtitleOffset(request->session_id(), request->source_id(), request->position()))
     {
@@ -1229,6 +1448,10 @@ void MediaPipelineModuleService::processAudioGap(::google::protobuf::RpcControll
                                                  ::firebolt::rialto::ProcessAudioGapResponse *response,
                                                  ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::processAudioGap, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     if (!m_mediaPipelineService.processAudioGap(request->session_id(), request->position(), request->duration(),
                                                 request->discontinuity_gap(), request->audio_aac()))
@@ -1244,6 +1467,10 @@ void MediaPipelineModuleService::setBufferingLimit(::google::protobuf::RpcContro
                                                    ::firebolt::rialto::SetBufferingLimitResponse *response,
                                                    ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setBufferingLimit, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     if (!m_mediaPipelineService.setBufferingLimit(request->session_id(), request->limit_buffering_ms()))
     {
@@ -1258,6 +1485,10 @@ void MediaPipelineModuleService::getBufferingLimit(::google::protobuf::RpcContro
                                                    ::firebolt::rialto::GetBufferingLimitResponse *response,
                                                    ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::getBufferingLimit, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     uint32_t bufferingLimit{};
 
@@ -1279,6 +1510,10 @@ void MediaPipelineModuleService::setUseBuffering(::google::protobuf::RpcControll
                                                  ::firebolt::rialto::SetUseBufferingResponse *response,
                                                  ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::setUseBuffering, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     if (!m_mediaPipelineService.setUseBuffering(request->session_id(), request->use_buffering()))
     {
@@ -1293,6 +1528,10 @@ void MediaPipelineModuleService::getUseBuffering(::google::protobuf::RpcControll
                                                  ::firebolt::rialto::GetUseBufferingResponse *response,
                                                  ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaPipelineModuleService::getUseBuffering, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     bool useBuffering{};
 
