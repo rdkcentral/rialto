@@ -359,13 +359,13 @@ void MediaKeysTestMethods::terminateMediaKeySession()
 
 void MediaKeysTestMethods::shouldNotifyLicenseRenewal()
 {
-    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(kKeySessionId, kLicensRenewalMessage, kUrl))
+    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(kKeySessionId, kLicensRenewalMessage))
         .WillOnce(Invoke(this, &MediaKeysTestMethods::notifyEvent));
 }
 
 void MediaKeysTestMethods::sendNotifyLicenseRenewal()
 {
-    getServerStub()->notifyLicenseRenewal(kMediaKeysHandle, kKeySessionId, kLicensRenewalMessage, kUrl);
+    getServerStub()->notifyLicenseRenewal(kMediaKeysHandle, kKeySessionId, kLicensRenewalMessage);
     waitEvent();
 }
 

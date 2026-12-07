@@ -61,7 +61,7 @@ TEST_F(RialtoClientMediaKeysIpcCreateKeySessionTest, Success)
 
     // Check client object has been stored
     EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
-    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(_, _, _));
+    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(_, _));
     m_licenseRenewalCb(createLicenseRenewalEvent());
 }
 

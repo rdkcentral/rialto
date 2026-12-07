@@ -39,7 +39,7 @@ public:
                                    const std::vector<unsigned char> &licenseRequestMessage, const std::string &url);
     void notifyKeyStatusesChangedEvent(int32_t mediaKeysHandle, int32_t keySessionId, const KeyStatusVector &keyStatuses);
     void notifyLicenseRenewal(int32_t mediaKeysHandle, int32_t keySessionId,
-                              const std::vector<unsigned char> &licenseRenewalMessage, const std::string &url);
+                              const std::vector<unsigned char> &licenseRenewalMessage);
     void notifyLicenseRelease(int32_t mediaKeysHandle, int32_t keySessionId,
                               const std::vector<unsigned char> &licenseReleaseMessage);
 

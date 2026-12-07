@@ -74,8 +74,7 @@ void MediaKeysModuleStub::notifyKeyStatusesChangedEvent(int32_t mediaKeysHandle,
 }
 
 void MediaKeysModuleStub::notifyLicenseRenewal(int32_t mediaKeysHandle, int32_t keySessionId,
-                                               const std::vector<unsigned char> &licenseRenewalMessage,
-                                               const std::string &url)
+                                               const std::vector<unsigned char> &licenseRenewalMessage)
 {
     waitForClientConnect();
 
@@ -86,7 +85,7 @@ void MediaKeysModuleStub::notifyLicenseRenewal(int32_t mediaKeysHandle, int32_t 
     }
     event->set_media_keys_handle(mediaKeysHandle);
     event->set_key_session_id(keySessionId);
-    event->set_url(url);
+
     getClient()->sendEvent(event);
 }
 

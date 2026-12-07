@@ -66,11 +66,8 @@ public:
      *
      * @param[in] keySessionId  : The idea of the session triggering the callback
      * @param[in] licenseRenewalMessage : The license renewal message blob
-     * @param[in] url                   : URL to which the message should be sent or empty string
-     *
      */
-    virtual void onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage,
-                                  const std::string &url) = 0;
+    virtual void onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage) = 0;
 
     /**
      * @brief Notification that the status of one or more keys in the key session has changed

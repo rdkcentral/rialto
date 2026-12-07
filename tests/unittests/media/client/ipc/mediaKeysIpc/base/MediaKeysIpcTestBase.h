@@ -70,7 +70,6 @@ protected:
     int32_t m_kKeySessionId = 456;
     MediaKeyErrorStatus m_errorStatus = MediaKeyErrorStatus::BAD_SESSION_ID;
     std::vector<unsigned char> m_licenseRenewalMessage{'a', 'b', 'c'};
-    std::string m_url{"http://"};
     std::vector<unsigned char> m_licenseReleaseMessage{'x', 'y', 'z'};
 
     enum class EventTags
