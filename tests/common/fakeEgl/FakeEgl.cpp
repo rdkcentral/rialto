@@ -22,9 +22,11 @@
 
 #include "FakeEglControl.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <set>
 #include <string>
@@ -291,11 +293,8 @@ extern "C"
             {"glEGLImageTargetTexture2DOES", reinterpret_cast<void *>(&glEGLImageTargetTexture2DOES)},
             {"glDeleteTextures", reinterpret_cast<void *>(&glDeleteTextures)},
         };
-        for (const Entry &kEntry : kEntries)
-        {
-            if (std::strcmp(kEntry.name, name) == 0)
-                return kEntry.address;
-        }
-        return nullptr;
+        const Entry *kFound = std::find_if(std::begin(kEntries), std::end(kEntries),
+                                           [name](const Entry &kEntry) { return std::strcmp(kEntry.name, name) == 0; });
+        return kFound != std::end(kEntries) ? kFound->address : nullptr;
     }
 }

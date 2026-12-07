@@ -25,6 +25,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <set>
@@ -73,7 +74,7 @@ TEST(CaptureAdmissionTest, MockAdmissionReceivesTheConfiguredSession)
     std::unique_ptr<ICaptureAdmission> admission{std::make_unique<CaptureAdmissionMock>()};
     EXPECT_CALL(static_cast<CaptureAdmissionMock &>(*admission), admit(_))
         .WillOnce(Invoke(
-            [](CaptureSessionHandle &admitted)
+            [](const CaptureSessionHandle &admitted)
             {
                 EXPECT_EQ(admitted.sessionId, 4);
                 EXPECT_EQ(admitted.captureId, 9U);
@@ -103,12 +104,8 @@ public:
     ~ServerLogCapture() { firebolt::rialto::logging::setLogHandler(RIALTO_COMPONENT_SERVER, nullptr, false); }
     bool contains(const std::string &text) const
     {
-        for (const auto &kLine : m_lines)
-        {
-            if (kLine.find(text) != std::string::npos)
-                return true;
-        }
-        return false;
+        return std::any_of(m_lines.begin(), m_lines.end(),
+                           [&text](const auto &kLine) { return kLine.find(text) != std::string::npos; });
     }
 
 private:

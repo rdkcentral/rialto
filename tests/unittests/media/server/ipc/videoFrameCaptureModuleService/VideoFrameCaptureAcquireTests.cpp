@@ -185,7 +185,7 @@ TEST_F(VideoFrameCaptureAcquireTests, DeliveryCallbackResolvesTheFrame)
     // not delivered: the HAL lock is released once and the invalidation stays pending
     EXPECT_CALL(*m_session, releaseFrame(_))
         .WillOnce(Invoke(
-            [](CapturedFrame &frame)
+            [](const CapturedFrame &frame)
             {
                 EXPECT_EQ(frame.slotIndex, 2U);
                 EXPECT_EQ(frame.acquisitionToken, 9U);
@@ -287,7 +287,7 @@ TEST_F(VideoFrameCaptureReleaseTests, MatchingReleaseEndsTheLock)
     frameIsHeld();
     EXPECT_CALL(*m_session, releaseFrame(_))
         .WillOnce(Invoke(
-            [](CapturedFrame &frame)
+            [](const CapturedFrame &frame)
             {
                 EXPECT_EQ(frame.slotIndex, 1U);
                 EXPECT_EQ(frame.acquisitionToken, 42U);

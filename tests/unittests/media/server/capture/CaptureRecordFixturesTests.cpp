@@ -36,7 +36,7 @@ size_t countFixtureFiles()
     DIR *dir = opendir("/proc/self/fd");
     if (!dir)
         return 0;
-    while (struct dirent *entry = readdir(dir))
+    while (const struct dirent *entry = readdir(dir))
     {
         char link[256]{};
         const std::string kPath = std::string("/proc/self/fd/") + entry->d_name;

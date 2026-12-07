@@ -22,6 +22,7 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <cinttypes>
 #include <utility>
 
@@ -284,10 +285,9 @@ wrappers::CaptureSessionPtr CaptureSessionRuntime::takeSessionIfDeletableLocked(
     {
         return nullptr;
     }
-    for (const auto &kRecord : m_slots)
+    if (std::any_of(m_slots.begin(), m_slots.end(), [](const auto &kRecord) { return static_cast<bool>(kRecord); }))
     {
-        if (kRecord)
-            return nullptr; // a frame lock is still owed a release
+        return nullptr; // a frame lock is still owed a release
     }
     // SoC spec 4.6: retired, the sink no longer uses the session, no lock and no call outstanding
     RIALTO_SERVER_LOG_INFO("Deleting the video frame capture session of pool %u", m_poolId);

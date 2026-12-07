@@ -67,15 +67,14 @@ ImportCacheEntry::~ImportCacheEntry()
 
 std::shared_ptr<ImportCacheEntry> ImportCache::find(const ImportCacheKey &key)
 {
-    for (const auto &kEntry : m_entries)
+    const auto kIt =
+        std::find_if(m_entries.begin(), m_entries.end(), [&key](const auto &kEntry) { return kEntry->key() == key; });
+    if (kIt == m_entries.end())
     {
-        if (kEntry->key() == key)
-        {
-            kEntry->lastUse = ++m_clock;
-            return kEntry;
-        }
+        return nullptr;
     }
-    return nullptr;
+    (*kIt)->lastUse = ++m_clock;
+    return *kIt;
 }
 
 void ImportCache::insert(const std::shared_ptr<ImportCacheEntry> &entry)

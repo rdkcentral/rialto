@@ -32,6 +32,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -131,12 +132,8 @@ public:
     bool contains(const std::string &text)
     {
         std::lock_guard<std::mutex> lock{m_mutex};
-        for (const auto &error : m_errors)
-        {
-            if (error.find(text) != std::string::npos)
-                return true;
-        }
-        return false;
+        return std::any_of(m_errors.begin(), m_errors.end(),
+                           [&text](const auto &error) { return error.find(text) != std::string::npos; });
     }
 
 private:

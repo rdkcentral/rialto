@@ -27,9 +27,11 @@
 
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <set>
 #include <string>
@@ -296,12 +298,9 @@ extern "C"
             FAKE_VULKAN_ENTRY(vkWaitForFences),
         };
 #undef FAKE_VULKAN_ENTRY
-        for (const Entry &kEntry : kEntries)
-        {
-            if (std::strcmp(kEntry.name, name) == 0)
-                return kEntry.function;
-        }
-        return nullptr;
+        const Entry *kFound = std::find_if(std::begin(kEntries), std::end(kEntries),
+                                           [name](const Entry &kEntry) { return std::strcmp(kEntry.name, name) == 0; });
+        return kFound != std::end(kEntries) ? kFound->function : nullptr;
     }
 
     // controls

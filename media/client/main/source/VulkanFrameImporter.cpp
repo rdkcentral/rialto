@@ -91,13 +91,16 @@ std::optional<VkDrmFormatModifierPropertiesEXT> modifierProperties(IVulkanApi &a
     list.pDrmFormatModifierProperties = modifiers.data();
     api.getPhysicalDeviceFormatProperties2(physicalDevice, format, &properties);
     modifiers.resize(std::min<std::size_t>(modifiers.size(), list.drmFormatModifierCount));
-    for (const VkDrmFormatModifierPropertiesEXT &kProperties : modifiers)
+    const auto kIt =
+        std::find_if(modifiers.begin(), modifiers.end(),
+                     [modifier](const VkDrmFormatModifierPropertiesEXT &kProperties)
+                     {
+                         return kProperties.drmFormatModifier == modifier &&
+                                (kProperties.drmFormatModifierTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT);
+                     });
+    if (kIt != modifiers.end())
     {
-        if (kProperties.drmFormatModifier == modifier &&
-            (kProperties.drmFormatModifierTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT))
-        {
-            return kProperties;
-        }
+        return *kIt;
     }
     return std::nullopt;
 }

@@ -24,8 +24,10 @@
 #include <dlfcn.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
+#include <iterator>
 #include <vector>
 
 namespace firebolt::rialto::server::ct
@@ -102,8 +104,9 @@ public:
             .send(request)
             .expectSuccess()
             .matchResponse([&](const AcquireCurrentVideoFrameResponse &response) { received = response; });
-        for (const auto &kExported : received.exported_dma_bufs())
-            m_clientFds.push_back(kExported.fd());
+        const auto &kExportedBufs = received.exported_dma_bufs();
+        std::transform(kExportedBufs.begin(), kExportedBufs.end(), std::back_inserter(m_clientFds),
+                       [](const auto &kExported) { return kExported.fd(); });
         return received;
     }
 

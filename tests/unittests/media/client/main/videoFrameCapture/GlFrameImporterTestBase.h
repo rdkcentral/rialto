@@ -69,13 +69,8 @@ public:
     std::size_t count(const std::string &text)
     {
         std::lock_guard<std::mutex> lock{m_mutex};
-        std::size_t matches{0};
-        for (const auto &kError : m_errors)
-        {
-            if (kError.find(text) != std::string::npos)
-                ++matches;
-        }
-        return matches;
+        return static_cast<std::size_t>(std::count_if(m_errors.begin(), m_errors.end(), [&text](const auto &kError)
+                                                      { return kError.find(text) != std::string::npos; }));
     }
 
 private:

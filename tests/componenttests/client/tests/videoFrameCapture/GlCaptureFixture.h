@@ -53,7 +53,7 @@ int openTestMemfds()
     if (!dir)
         return -1;
     const std::string kTarget{std::string{"/memfd:"} + kMemfdName};
-    while (dirent *entry = readdir(dir))
+    while (const dirent *entry = readdir(dir))
     {
         char link[256]{};
         const std::string kPath{std::string{"/proc/self/fd/"} + entry->d_name};

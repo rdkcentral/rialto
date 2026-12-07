@@ -33,9 +33,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <iterator>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -367,8 +369,8 @@ TestFdMixed makeMixed(const std::vector<int> &fds)
 std::vector<int> fdsOf(const TestFdMixed &message)
 {
     std::vector<int> fds{message.first_fd()};
-    for (const auto &holder : message.holders())
-        fds.push_back(holder.fd());
+    std::transform(message.holders().begin(), message.holders().end(), std::back_inserter(fds),
+                   [](const auto &holder) { return holder.fd(); });
     fds.push_back(message.last_fd());
     return fds;
 }
@@ -624,7 +626,7 @@ size_t countFilesNamed(const char *name)
     DIR *dir = opendir("/proc/self/fd");
     if (!dir)
         return 0;
-    while (struct dirent *entry = readdir(dir))
+    while (const struct dirent *entry = readdir(dir))
     {
         char link[256]{};
         const std::string kPath = std::string("/proc/self/fd/") + entry->d_name;

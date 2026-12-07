@@ -27,8 +27,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <iterator>
 #include <string>
 #include <thread>
 #include <vector>
@@ -46,7 +48,7 @@ int openFrameFiles()
     DIR *dir = opendir("/proc/self/fd");
     if (!dir)
         return -1;
-    while (dirent *entry = readdir(dir))
+    while (const dirent *entry = readdir(dir))
     {
         char link[256]{};
         const std::string kPath{std::string{"/proc/self/fd/"} + entry->d_name};
@@ -110,8 +112,10 @@ public:
             .send(request)
             .expectSuccess()
             .matchResponse([&](const AcquireCurrentVideoFrameResponse &response) { received = response; });
-        for (const auto &kExported : received.exported_dma_bufs())
-            m_clientFds.push_back(kExported.fd()); // the client owns what it received
+        const auto &kExportedBufs = received.exported_dma_bufs();
+        // the client owns what it received
+        std::transform(kExportedBufs.begin(), kExportedBufs.end(), std::back_inserter(m_clientFds),
+                       [](const auto &kExported) { return kExported.fd(); });
         return received;
     }
 

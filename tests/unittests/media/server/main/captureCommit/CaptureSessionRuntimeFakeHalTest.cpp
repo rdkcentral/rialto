@@ -26,8 +26,10 @@
 #include <dlfcn.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <iterator>
 #include <string>
 #include <thread>
 #include <vector>
@@ -44,7 +46,7 @@ int openFrameFiles()
     DIR *dir = opendir("/proc/self/fd");
     if (!dir)
         return -1;
-    while (dirent *entry = readdir(dir))
+    while (const dirent *entry = readdir(dir))
     {
         char link[256]{};
         const std::string kPath{std::string{"/proc/self/fd/"} + entry->d_name};
@@ -110,8 +112,8 @@ protected:
         return m_runtime->acquire(
             [this](const capture::CapturedFrame &frame, bool, bool)
             {
-                for (const auto &kExported : frame.exportedDmaBufs)
-                    m_replyFds.push_back(kExported.fd);
+                std::transform(frame.exportedDmaBufs.begin(), frame.exportedDmaBufs.end(),
+                               std::back_inserter(m_replyFds), [](const auto &kExported) { return kExported.fd; });
             },
             ticket);
     }

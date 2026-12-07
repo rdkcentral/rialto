@@ -19,6 +19,7 @@
 
 #include "VideoFrameCaptureRegistry.h"
 
+#include <algorithm>
 #include <memory>
 
 namespace firebolt::rialto::server::service
@@ -69,20 +70,17 @@ std::shared_ptr<CaptureSessionRuntime> VideoFrameCaptureRegistry::sessionForRele
     {
         if (matches(entryIt->second.runtime))
             return entryIt->second.runtime;
-        for (const auto &kRetired : entryIt->second.retiredSessions)
-        {
-            if (matches(kRetired))
-                return kRetired;
-        }
+        const auto kRetired =
+            std::find_if(entryIt->second.retiredSessions.begin(), entryIt->second.retiredSessions.end(), matches);
+        if (kRetired != entryIt->second.retiredSessions.end())
+            return *kRetired;
     }
     auto orphanIt = m_orphans.find(captureId);
     if (orphanIt != m_orphans.end())
     {
-        for (const auto &kOrphan : orphanIt->second)
-        {
-            if (matches(kOrphan))
-                return kOrphan;
-        }
+        const auto kOrphan = std::find_if(orphanIt->second.begin(), orphanIt->second.end(), matches);
+        if (kOrphan != orphanIt->second.end())
+            return *kOrphan;
     }
     return nullptr;
 }

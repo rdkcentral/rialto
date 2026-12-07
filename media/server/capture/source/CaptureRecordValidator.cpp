@@ -50,11 +50,10 @@ ValidationResult validatePool(const CapturePool &pool, const CaptureCapabilities
         const CaptureSlotLayout &kLayout = pool.slotLayouts[position];
         if (kLayout.slotIndex != position)
             return ValidationResult::fail("pool.slotIndex: slot index differs from its position");
-        for (const FramePlane &kPlane : kLayout.planes)
-        {
-            if (kPlane.dmaBufObjectId != 0)
-                return ValidationResult::fail("pool.templateObjectId: template plane has a non-zero object ID");
-        }
+        const bool kHasObjectId = std::any_of(kLayout.planes.begin(), kLayout.planes.end(),
+                                              [](const FramePlane &kPlane) { return kPlane.dmaBufObjectId != 0; });
+        if (kHasObjectId)
+            return ValidationResult::fail("pool.templateObjectId: template plane has a non-zero object ID");
     }
     if (pool.backingSize.width == 0 || pool.backingSize.height == 0)
         return ValidationResult::fail("pool.backingSize: zero width or height");
@@ -155,11 +154,13 @@ ValidationResult validateRanges(const CapturedFrame &frame)
     for (const DmaBufObject &kObject : frame.dmaBufObjects)
         objectSizes[kObject.objectId] = kObject.sizeBytes;
 
-    for (const FramePlane &kPlane : frame.planes)
-    {
-        if (!fitsWithin(kPlane.offsetBytes, kPlane.lengthBytes, objectSizes.at(kPlane.dmaBufObjectId)))
-            return ValidationResult::fail("frame.planeRange: plane extends past the end of its object");
-    }
+    const bool kPlaneOutOfRange = std::any_of(frame.planes.begin(), frame.planes.end(),
+                                              [&objectSizes](const FramePlane &kPlane) {
+                                                  return !fitsWithin(kPlane.offsetBytes, kPlane.lengthBytes,
+                                                                     objectSizes.at(kPlane.dmaBufObjectId));
+                                              });
+    if (kPlaneOutOfRange)
+        return ValidationResult::fail("frame.planeRange: plane extends past the end of its object");
 
     const Rectangle &kVisible = frame.visibleRegion;
     if (!fitsWithin(kVisible.x, kVisible.size.width, frame.backingSize.width) ||
@@ -212,21 +213,23 @@ bool LockedRanges::overlaps(const CapturedFrame &frame) const
     if (frame.dmaBufObjectsFlushed)
         return false; // a new generation: nothing locked yet refers to the same allocations
 
-    for (const FramePlane &kPlane : frame.planes)
-    {
-        for (const Range &kLocked : m_ranges)
-        {
-            if (kLocked.generation != m_generation || kLocked.slotIndex == frame.slotIndex ||
-                kLocked.objectId != kPlane.dmaBufObjectId)
-                continue;
-            // both ranges were validated to fit in their object, so the ends cannot overflow
-            const uint64_t kPlaneEnd = kPlane.offsetBytes + kPlane.lengthBytes;
-            const uint64_t kLockedEnd = kLocked.offset + kLocked.length;
-            if (kPlane.offsetBytes < kLockedEnd && kLocked.offset < kPlaneEnd)
-                return true;
-        }
-    }
-    return false;
+    return std::any_of(frame.planes.begin(), frame.planes.end(),
+                       [this, &frame](const FramePlane &kPlane)
+                       {
+                           return std::any_of(m_ranges.begin(), m_ranges.end(),
+                                              [this, &frame, &kPlane](const Range &kLocked)
+                                              {
+                                                  if (kLocked.generation != m_generation ||
+                                                      kLocked.slotIndex == frame.slotIndex ||
+                                                      kLocked.objectId != kPlane.dmaBufObjectId)
+                                                      return false;
+                                                  // both ranges were validated to fit in their object, so the ends
+                                                  // cannot overflow
+                                                  const uint64_t kPlaneEnd = kPlane.offsetBytes + kPlane.lengthBytes;
+                                                  const uint64_t kLockedEnd = kLocked.offset + kLocked.length;
+                                                  return kPlane.offsetBytes < kLockedEnd && kLocked.offset < kPlaneEnd;
+                                              });
+                       });
 }
 
 } // namespace firebolt::rialto::capture

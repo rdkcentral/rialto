@@ -147,7 +147,7 @@ TEST_F(CaptureCommitTest, SinkFailureDeletesTheSession)
     halWillCreateSession();
     EXPECT_CALL(m_player, configureCaptureSink(_))
         .WillOnce(Invoke(
-            [this](void *session)
+            [this](const void *session)
             {
                 EXPECT_EQ(session, m_session);
                 return false;
@@ -163,7 +163,7 @@ TEST_F(CaptureCommitTest, AdmissionFailureReleasesTheSinkBeforeDeletingTheSessio
     EXPECT_CALL(m_player, configureCaptureSink(_)).WillOnce(Return(true));
     EXPECT_CALL(*m_admission, admit(_))
         .WillOnce(Invoke(
-            [](CaptureSessionHandle &handle)
+            [](const CaptureSessionHandle &handle)
             {
                 EXPECT_EQ(handle.sessionId, kSessionId);
                 EXPECT_EQ(handle.captureId, kCaptureId);

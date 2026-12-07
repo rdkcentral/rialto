@@ -57,6 +57,7 @@ TEST_F(CaptureCoreCacheTest, ColourChangeMissesTheCache)
 
     std::shared_ptr<IGLVideoFrame> older = m_core->acquireCurrentFrame().frame;
     m_core->acquireCurrentFrame();
+    EXPECT_NE(older, nullptr); // held until here so the first import stays in use
     EXPECT_EQ(m_core->cacheSize(), 2u);
 }
 

@@ -74,8 +74,8 @@ bool VideoFrameCaptureService::destroyCapture(VideoFrameCaptureClientId clientId
         const VideoFrameCaptureEntry *kEntry{it == m_registries.end() ? nullptr : it->second.find(captureId)};
         if (!kEntry)
         {
-            RIALTO_SERVER_LOG_WARN("Client %ju has no video frame capture %u",
-                                   static_cast<std::uintmax_t>(clientId), captureId);
+            RIALTO_SERVER_LOG_WARN("Client %ju has no video frame capture %u", static_cast<std::uintmax_t>(clientId),
+                                   captureId);
             return false;
         }
         boundSession = kEntry->attachedSessionId;

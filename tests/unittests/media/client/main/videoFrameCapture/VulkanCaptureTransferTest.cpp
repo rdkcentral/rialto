@@ -25,6 +25,7 @@
 #include <sys/mman.h>
 
 #include <algorithm>
+#include <iterator>
 #include <string>
 #include <thread>
 
@@ -315,11 +316,7 @@ TEST_F(VulkanCaptureTransferTest, TeardownWaitsDestroysInOrderThenReleasesEveryS
     // order: wait for Rialto's fences, views, samplers and conversions, images, memory, then the releases
     const std::vector<std::string> kOrder{"wait", "view", "sampler", "image", "memory", "release"};
     std::vector<std::string> phases;
-    for (const std::string &kEvent : events)
-    {
-        if (phases.empty() || phases.back() != kEvent)
-            phases.push_back(kEvent);
-    }
+    std::unique_copy(events.begin(), events.end(), std::back_inserter(phases));
     EXPECT_EQ(phases, kOrder);
     EXPECT_EQ(std::count(events.begin(), events.end(), "release"), 2);
     EXPECT_EQ(std::count(events.begin(), events.end(), "image"), 2);
