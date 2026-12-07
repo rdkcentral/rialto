@@ -43,7 +43,6 @@ using testing::StrEq;
 namespace
 {
 constexpr const char *kCaptureHalLibraryEnv{"RDK_CAPTURE_LIBRARY"};
-constexpr const char *kCaptureCodec{"video/x-h264, alignment=(string)nal, stream-format=(string)raw"};
 constexpr std::uint32_t kStandInPoolId{1};
 constexpr std::uint32_t kStandInSlotCount{3};
 constexpr unsigned kFramesToPush{1};
@@ -111,37 +110,20 @@ public:
         std::shared_ptr<bool> m_accepts;
     };
 
-    // The caps become the capture-codec string; the sink gets the session, that string and the pipeline's maximum size.
-    void capturePropertiesWillBeSet(guint maxWidth, guint maxHeight)
+    // SoC spec 0.97: the sink gets the capture session only, with no codec or size properties.
+    void capturePropertiesWillBeSet()
     {
-        EXPECT_CALL(*m_gstWrapperMock, gstCapsToString(&m_captureCaps))
-            .WillOnce(Invoke([](const GstCaps *) { return g_strdup(kCaptureCodec); }))
-            .RetiresOnSaturation();
-        EXPECT_CALL(*m_glibWrapperMock, gFree(_)).WillOnce(Invoke([](gpointer mem) { g_free(mem); })).RetiresOnSaturation();
-        for (const char *kName : {"capture-session", "capture-codec", "capture-width", "capture-height"})
-            EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq(kName))).WillOnce(Return(&m_paramSpec));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq("capture-session"))).WillOnce(Return(&m_paramSpec));
         EXPECT_CALL(*m_glibWrapperMock, gObjectSetPointerStub(m_captureSink, StrEq("capture-session"), NotNull()));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetStrStub(m_captureSink, StrEq("capture-codec"), StrEq(kCaptureCodec)));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_captureSink, StrEq("capture-width"), maxWidth));
-        EXPECT_CALL(*m_glibWrapperMock, gObjectSetUintStub(m_captureSink, StrEq("capture-height"), maxHeight));
     }
 
-    // The commit with a capture builds the codec caps, then creates, configures and readies a westerossink.
+    // The commit with a capture creates a westerossink, sets its session and drives it to configured PAUSED.
     void captureSinkWillBeConfigured()
     {
-        EXPECT_CALL(*m_gstWrapperMock, gstCapsNewEmptySimple(StrEq("video/x-h264")))
-            .WillOnce(Return(&m_captureCaps))
-            .RetiresOnSaturation();
-        EXPECT_CALL(*m_gstWrapperMock,
-                    gstCapsSetSimpleStringStub(&m_captureCaps, StrEq("alignment"), G_TYPE_STRING, StrEq("nal")));
-        EXPECT_CALL(*m_gstWrapperMock,
-                    gstCapsSetSimpleStringStub(&m_captureCaps, StrEq("stream-format"), G_TYPE_STRING, StrEq("raw")));
-        EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleIntStub(&m_captureCaps, StrEq("width"), G_TYPE_INT, kWidth));
-        EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleIntStub(&m_captureCaps, StrEq("height"), G_TYPE_INT, kHeight));
         EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryFind(StrEq("westerossink"))).WillOnce(Return(m_sinkFactory));
         EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryCreate(m_sinkFactory, nullptr)).WillOnce(Return(m_captureSink));
         EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(GST_OBJECT(m_sinkFactory)));
-        capturePropertiesWillBeSet(1920, 1080);
+        capturePropertiesWillBeSet();
         EXPECT_CALL(*m_gstWrapperMock, gstObjectRef(m_captureSink));
         EXPECT_CALL(*m_glibWrapperMock, gObjectSetStub(&m_pipeline, StrEq("video-sink")));
         EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_captureSink, GST_STATE_READY))
@@ -151,21 +133,11 @@ public:
         // configured PAUSED: accepted while still asynchronous, with no wait
         EXPECT_CALL(*m_gstWrapperMock, gstElementSetState(m_captureSink, GST_STATE_PAUSED))
             .WillOnce(Return(GST_STATE_CHANGE_ASYNC));
-        EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&m_captureCaps));
     }
 
     // The configuration up to the READY request; the outcome of READY is left to the caller.
-    void captureSinkWillBeSetUpUntilReady(guint maxWidth = 1920, guint maxHeight = 1080)
+    void captureSinkWillBeSetUpUntilReady()
     {
-        EXPECT_CALL(*m_gstWrapperMock, gstCapsNewEmptySimple(StrEq("video/x-h264")))
-            .WillOnce(Return(&m_captureCaps))
-            .RetiresOnSaturation();
-        EXPECT_CALL(*m_gstWrapperMock,
-                    gstCapsSetSimpleStringStub(&m_captureCaps, StrEq("alignment"), G_TYPE_STRING, StrEq("nal")));
-        EXPECT_CALL(*m_gstWrapperMock,
-                    gstCapsSetSimpleStringStub(&m_captureCaps, StrEq("stream-format"), G_TYPE_STRING, StrEq("raw")));
-        EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleIntStub(&m_captureCaps, StrEq("width"), G_TYPE_INT, kWidth));
-        EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleIntStub(&m_captureCaps, StrEq("height"), G_TYPE_INT, kHeight));
         EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryFind(StrEq("westerossink")))
             .WillOnce(Return(m_sinkFactory))
             .RetiresOnSaturation();
@@ -173,9 +145,8 @@ public:
             .WillOnce(Return(m_captureSink))
             .RetiresOnSaturation();
         EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(GST_OBJECT(m_sinkFactory))).RetiresOnSaturation();
-        capturePropertiesWillBeSet(maxWidth, maxHeight);
+        capturePropertiesWillBeSet();
         EXPECT_CALL(*m_gstWrapperMock, gstObjectRef(m_captureSink));
-        EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&m_captureCaps));
     }
 
     // Rollback of the capture sink: NULL, video-sink cleared, reference dropped.
@@ -226,7 +197,6 @@ public:
     std::shared_ptr<ICaptureAdmissionFactory> m_defaultAdmissionFactory;
     std::shared_ptr<bool> m_admissionAccepts{std::make_shared<bool>(true)};
     GstElement *m_captureSink{nullptr};
-    GstCaps m_captureCaps{};
     GstElementFactory *m_sinkFactory{nullptr};
     GParamSpec m_paramSpec{};
 

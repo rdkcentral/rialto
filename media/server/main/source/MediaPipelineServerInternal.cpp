@@ -283,7 +283,7 @@ bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<Med
         m_attachedSources.emplace(source->getType(), source->getId());
         if (source->getType() == MediaSourceType::VIDEO)
         {
-            m_videoSource = source->copy(); // the capture commit builds the sink's codec caps from it
+            m_videoSource = source->copy(); // the capture commit checks its protection
         }
     }
     else

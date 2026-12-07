@@ -67,8 +67,9 @@ bool CaptureCommit::run(IGstGenericPlayer &player, int sessionId, std::uint32_t 
         return false;
     }
 
-    // 4 to 6. the sink, configured and READY; the player rolls the sink back itself if this fails
-    if (!player.configureCaptureSink(session.get(), videoSource))
+    // 4 to 6. the sink: capture-session set, READY, then configured PAUSED; the player rolls the sink back itself
+    // if this fails
+    if (!player.configureCaptureSink(session.get()))
     {
         session.reset(); // the sink is already back at NULL and discarded
         return false;

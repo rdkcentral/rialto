@@ -349,9 +349,6 @@ GstGenericPlayer::GstGenericPlayer(
     }
     }
 
-    m_captureMaxWidth = videoRequirements.maxWidth;
-    m_captureMaxHeight = videoRequirements.maxHeight;
-
     // Check the video requirements for a limited video.
     // If the video requirements are set to anything lower than the minimum, this playback is assumed to be a secondary
     // video in a dual video scenario.
@@ -605,33 +602,12 @@ void GstGenericPlayer::allSourcesAttached()
     }
 }
 
-bool GstGenericPlayer::configureCaptureSink(void *captureSession,
-                                            const std::unique_ptr<IMediaPipeline::MediaSource> &videoSource)
+bool GstGenericPlayer::configureCaptureSink(void *captureSession)
 {
     bool result{false};
     const std::chrono::milliseconds kReadyTimeout{captureReadyTimeout()}; // read at each commit
     // GStreamer objects belong to the worker thread; the caller needs the outcome before it continues
-    if (!runOnWorkerThreadAndWait(
-            [&]()
-            {
-                // the same caps appsrc gets for the source, as a caps string (SoC spec 4.4)
-                GstCaps *codecCaps = createCapsFromMediaSource(m_gstWrapper, m_glibWrapper, videoSource);
-                if (!codecCaps)
-                {
-                    RIALTO_SERVER_LOG_ERROR("Cannot build the codec caps for video frame capture");
-                    return;
-                }
-                gchar *codecString = m_gstWrapper->gstCapsToString(codecCaps);
-                m_gstWrapper->gstCapsUnref(codecCaps);
-                if (!codecString)
-                {
-                    RIALTO_SERVER_LOG_ERROR("Cannot convert the codec caps for video frame capture to a string");
-                    return;
-                }
-                const std::string kCodec{codecString};
-                m_glibWrapper->gFree(codecString);
-                result = configureCaptureSinkInternal(captureSession, kCodec, kReadyTimeout);
-            }))
+    if (!runOnWorkerThreadAndWait([&]() { result = configureCaptureSinkInternal(captureSession, kReadyTimeout); }))
     {
         RIALTO_SERVER_LOG_ERROR("Cannot configure the capture sink: no worker thread");
         return false;
@@ -679,8 +655,7 @@ bool GstGenericPlayer::runOnWorkerThreadAndWait(const std::function<void()> &fun
     return true;
 }
 
-bool GstGenericPlayer::configureCaptureSinkInternal(void *captureSession, const std::string &codec,
-                                                    std::chrono::milliseconds readyTimeout)
+bool GstGenericPlayer::configureCaptureSinkInternal(void *captureSession, std::chrono::milliseconds readyTimeout)
 {
     bool westerossinkMissing{false};
     GstElement *sink = createWesterossink(m_isSecondaryVideo, westerossinkMissing);
@@ -690,23 +665,17 @@ bool GstGenericPlayer::configureCaptureSinkInternal(void *captureSession, const 
                                 westerossinkMissing ? "is not installed" : "could not be created");
         return false;
     }
-    for (const char *kProperty : {"capture-session", "capture-codec", "capture-width", "capture-height"})
+    // SoC spec 0.97: capture-session is the only capture property; the vendor learns codec and size natively
+    if (!m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(sink), "capture-session"))
     {
-        if (!m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(sink), kProperty))
-        {
-            RIALTO_SERVER_LOG_ERROR("westerossink has no '%s' property: it does not support video frame capture",
-                                    kProperty);
-            m_gstWrapper->gstObjectUnref(GST_OBJECT(sink)); // never assigned, so ours alone
-            return false;
-        }
+        RIALTO_SERVER_LOG_ERROR("westerossink has no 'capture-session' property: it does not support video frame "
+                                "capture");
+        m_gstWrapper->gstObjectUnref(GST_OBJECT(sink)); // never assigned, so ours alone
+        return false;
     }
 
-    // everything is set before the sink leaves NULL (proposal 3.3 steps 4 and 5): the maximum size, since an ABR
-    // change cannot re-admit the session
+    // the session is set before the sink leaves NULL (proposal 3.3 step 4)
     m_glibWrapper->gObjectSet(sink, "capture-session", captureSession, nullptr);
-    m_glibWrapper->gObjectSet(sink, "capture-codec", codec.c_str(), nullptr);
-    m_glibWrapper->gObjectSet(sink, "capture-width", static_cast<guint>(m_captureMaxWidth), nullptr);
-    m_glibWrapper->gObjectSet(sink, "capture-height", static_cast<guint>(m_captureMaxHeight), nullptr);
     m_gstWrapper->gstObjectRef(sink); // the player's reference; playbin takes the floating one
     m_glibWrapper->gObjectSet(m_context.pipeline, "video-sink", sink, nullptr);
     m_context.captureSink = sink;
@@ -730,7 +699,7 @@ bool GstGenericPlayer::configureCaptureSinkInternal(void *captureSession, const 
         return false;
     }
 
-    // Configured PAUSED (proposal 3.3 step 7). The sink is not linked yet and no media may flow before admission,
+    // Configured PAUSED (proposal 3.3 step 6). The sink is not linked yet and no media may flow before admission,
     // so it cannot preroll: ASYNC or NO_PREROLL is accepted without waiting. Whether the vendor's native
     // configuration is complete is established by admission, which retries the HAL's SESSION_NOT_READY.
     const GstStateChangeReturn kPaused{m_gstWrapper->gstElementSetState(sink, GST_STATE_PAUSED)};

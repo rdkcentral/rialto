@@ -110,7 +110,7 @@ TEST_F(CaptureCommitTest, WesterossinkOverrideIsAccepted)
 {
     setenv("RIALTO_PLAYBIN_VIDEO_SINK", "westerossink", 1);
     halWillCreateSession();
-    EXPECT_CALL(m_player, configureCaptureSink(_, _)).WillOnce(Return(true));
+    EXPECT_CALL(m_player, configureCaptureSink(_)).WillOnce(Return(true));
     EXPECT_CALL(*m_admission, admit(_)).WillOnce(Return(true));
     EXPECT_TRUE(run());
 }
@@ -119,7 +119,7 @@ TEST_F(CaptureCommitTest, AdmissionReceivesThePipelineVideoRequirements)
 {
     m_videoRequirements = VideoRequirements{3840, 2160};
     halWillCreateSession();
-    EXPECT_CALL(m_player, configureCaptureSink(_, _)).WillOnce(Return(true));
+    EXPECT_CALL(m_player, configureCaptureSink(_)).WillOnce(Return(true));
     EXPECT_CALL(*m_admission, admit(_))
         .WillOnce(Invoke(
             [this](CaptureSessionHandle &handle)
@@ -145,12 +145,11 @@ TEST_F(CaptureCommitTest, NoHalSessionFails)
 TEST_F(CaptureCommitTest, SinkFailureDeletesTheSession)
 {
     halWillCreateSession();
-    EXPECT_CALL(m_player, configureCaptureSink(_, _))
+    EXPECT_CALL(m_player, configureCaptureSink(_))
         .WillOnce(Invoke(
-            [this](void *session, const std::unique_ptr<IMediaPipeline::MediaSource> &source)
+            [this](void *session)
             {
                 EXPECT_EQ(session, m_session);
-                EXPECT_EQ(source.get(), m_videoSource.get());
                 return false;
             }));
     EXPECT_FALSE(run());
@@ -161,7 +160,7 @@ TEST_F(CaptureCommitTest, SinkFailureDeletesTheSession)
 TEST_F(CaptureCommitTest, AdmissionFailureReleasesTheSinkBeforeDeletingTheSession)
 {
     halWillCreateSession();
-    EXPECT_CALL(m_player, configureCaptureSink(_, _)).WillOnce(Return(true));
+    EXPECT_CALL(m_player, configureCaptureSink(_)).WillOnce(Return(true));
     EXPECT_CALL(*m_admission, admit(_))
         .WillOnce(Invoke(
             [](CaptureSessionHandle &handle)
@@ -179,7 +178,7 @@ TEST_F(CaptureCommitTest, AdmissionFailureReleasesTheSinkBeforeDeletingTheSessio
 TEST_F(CaptureCommitTest, SuccessHandsTheSessionToTheCaller)
 {
     halWillCreateSession();
-    EXPECT_CALL(m_player, configureCaptureSink(_, _)).WillOnce(Return(true));
+    EXPECT_CALL(m_player, configureCaptureSink(_)).WillOnce(Return(true));
     EXPECT_CALL(*m_admission, admit(_)).WillOnce(Return(true));
     EXPECT_TRUE(run());
     EXPECT_EQ(m_committed.session.get(), m_session);
@@ -193,7 +192,7 @@ TEST_F(CaptureCommitTest, RetryUsesANewSessionAndANewSink)
 {
     // first attempt: the sink fails and the session is deleted
     halWillCreateSession();
-    EXPECT_CALL(m_player, configureCaptureSink(_, _)).WillOnce(Return(false)).WillOnce(Return(true));
+    EXPECT_CALL(m_player, configureCaptureSink(_)).WillOnce(Return(false)).WillOnce(Return(true));
     EXPECT_FALSE(run());
     EXPECT_EQ(m_events, std::vector<std::string>{"session deleted"});
 

@@ -112,8 +112,7 @@ public:
     void attachSource(const std::unique_ptr<IMediaPipeline::MediaSource> &mediaSource) override;
     void removeSource(const MediaSourceType &mediaSourceType) override;
     void allSourcesAttached() override;
-    bool configureCaptureSink(void *captureSession,
-                              const std::unique_ptr<IMediaPipeline::MediaSource> &videoSource) override;
+    bool configureCaptureSink(void *captureSession) override;
     void releaseCaptureSink() override;
     void play(bool &async) override;
     void pause() override;
@@ -271,8 +270,7 @@ private:
     /**
      * @brief The worker-thread part of configureCaptureSink().
      */
-    bool configureCaptureSinkInternal(void *captureSession, const std::string &codec,
-                                      std::chrono::milliseconds readyTimeout);
+    bool configureCaptureSinkInternal(void *captureSession, std::chrono::milliseconds readyTimeout);
 
     /**
      * @brief The worker-thread part of releaseCaptureSink().
@@ -494,12 +492,6 @@ private:
      * @brief Whether the pipeline was created for a secondary video (small maximum size).
      */
     bool m_isSecondaryVideo{false};
-
-    /**
-     * @brief The capture sink's capture-width and capture-height: the maximum size from the video requirements.
-     */
-    std::uint32_t m_captureMaxWidth{0};
-    std::uint32_t m_captureMaxHeight{0};
 
     /**
      * @brief Thread for handling gst bus callbacks
