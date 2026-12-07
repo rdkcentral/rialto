@@ -1734,7 +1734,7 @@ void MediaPipelineServerInternal::scheduleNotifyNeedMediaData(MediaSourceType me
                                                                                    mediaSourceType));
                                                         scheduleNotifyNeedMediaData(mediaSourceType);
                                                     }
-                                                    else
+                                                    else if(m_currentPlaybackState == PlaybackState::PLAYING)
                                                     {
                                                         fprintf(stderr, "bvanav-dbg: scheduleNotifyNeedMediaData increaseNeedMediaDataDelay sourceType: %s\n", common::convertMediaSourceType(mediaSourceType));
                                                         m_needDataDelayCalculator.increaseNeedMediaDataDelay(
