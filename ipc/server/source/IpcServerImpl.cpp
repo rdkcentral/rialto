@@ -30,6 +30,10 @@
 #include <algorithm>
 #include <cinttypes>
 #include <cstdarg>
+#include <exception>
+#include <functional>
+#include <map>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -102,6 +106,13 @@ ServerImpl::ServerImpl()
 
 ServerImpl::~ServerImpl()
 {
+    std::map<std::string, std::shared_ptr<ServiceExecutor>> serviceExecutors;
+    {
+        std::lock_guard<std::mutex> locker(m_serviceExecutorsLock);
+        serviceExecutors.swap(m_serviceExecutors);
+    }
+    serviceExecutors.clear();
+
     if ((m_pollFd >= 0) && (close(m_pollFd) != 0))
         RIALTO_IPC_LOG_SYS_ERROR(errno, "failed to close epoll");
 
@@ -533,7 +544,11 @@ bool ServerImpl::process()
 
             // let the installed handler know a client has disconnected
             if (details.disconnectedCb)
+            {
+                // the calls already queued on the service executors must complete first
+                waitForServiceExecutorsIdle();
                 details.disconnectedCb(details.client);
+            }
 
             // ensure client object is destructed without the client lock held
             details.client.reset();
@@ -661,6 +676,9 @@ void ServerImpl::processNewConnection(uint64_t socketId)
     // notify the handler that a new connection has been made
     if (connectedCb)
     {
+        // the connected callback must not run at the same time as a method handler on a service executor
+        waitForServiceExecutorsIdle();
+
         // tell the handler we have a new client
         connectedCb(client);
     }
@@ -962,13 +980,24 @@ void ServerImpl::processMethodCall(const std::shared_ptr<ClientImpl> &client, co
     // check if the method is expecting a reply
     const bool kNoReply = kMethod->options().HasExtension(no_reply) && kMethod->options().GetExtension(no_reply);
 
+    // services with a dedicated executor are called on it, all others on this (the IPC) thread
+    const std::shared_ptr<ServiceExecutor> kExecutor = getServiceExecutor(kServiceName);
+
+    // the file descriptors in the request must stay open until the handler has run; the caller closes them when
+    // this function returns, so for a queued call they are duplicated and kept with the request
+    std::shared_ptr<const std::vector<FileDescriptor>> requestFds;
+    if (kExecutor && !fds.empty())
+    {
+        requestFds = std::make_shared<const std::vector<FileDescriptor>>(fds);
+    }
+
     // parse the request data
-    google::protobuf::Message *requestMessage = service->GetRequestPrototype(kMethod).New();
+    std::shared_ptr<google::protobuf::Message> requestMessage{service->GetRequestPrototype(kMethod).New()};
     if (!requestMessage->ParseFromString(call.request_message()))
     {
         RIALTO_IPC_LOG_ERROR("failed to parse method from array");
     }
-    else if (!addRequestFileDescriptors(requestMessage, fds))
+    else if (!addRequestFileDescriptors(requestMessage.get(), requestFds ? *requestFds : fds))
     {
         RIALTO_IPC_LOG_ERROR("mismatch of file descriptors to the request");
     }
@@ -979,28 +1008,121 @@ void ServerImpl::processMethodCall(const std::shared_ptr<ClientImpl> &client, co
 
         auto *controller = new ServerControllerImpl(client, call.serial_id());
 
-        if (kNoReply)
+        if (kExecutor)
         {
-            // we should not send a reply for this call, so call the code to handle the
-            // request, but no need to pass a controller, response or closure object
-            static google::protobuf::internal::FunctionClosure0 nullClosure(&google::protobuf::DoNothing, false);
-            service->CallMethod(kMethod, controller, requestMessage, nullptr, &nullClosure);
-
-            delete controller;
+            kExecutor->enqueue(
+                [this, service, kMethod, controller, requestMessage, requestFds, kNoReply]()
+                { callServiceMethod(service, kMethod, controller, requestMessage.get(), kNoReply); });
         }
         else
         {
-            // create a response
-            google::protobuf::Message *responseMessage = service->GetResponsePrototype(kMethod).New();
-
-            // this is finally where we call the service implementation to process the request
-            service->CallMethod(kMethod, controller, requestMessage, responseMessage,
-                                google::protobuf::NewCallback(this, &ServerImpl::handleResponse, controller,
-                                                              responseMessage));
+            callServiceMethod(service, kMethod, controller, requestMessage.get(), kNoReply);
         }
     }
+}
 
-    delete requestMessage;
+// -----------------------------------------------------------------------------
+/*!
+    \internal
+
+    Calls the service implementation to process the request. For a call that expects a reply, the reply is sent
+    when the handler runs the done closure, from whichever thread it does so. Takes ownership of the \a controller.
+
+ */
+void ServerImpl::callServiceMethod(const std::shared_ptr<google::protobuf::Service> &service,
+                                   const google::protobuf::MethodDescriptor *method, ServerControllerImpl *controller,
+                                   const google::protobuf::Message *request, bool noReply)
+{
+    if (noReply)
+    {
+        // we should not send a reply for this call, so call the code to handle the
+        // request, but no need to pass a controller, response or closure object
+        static google::protobuf::internal::FunctionClosure0 nullClosure(&google::protobuf::DoNothing, false);
+        service->CallMethod(method, controller, request, nullptr, &nullClosure);
+
+        delete controller;
+    }
+    else
+    {
+        // create a response
+        google::protobuf::Message *responseMessage = service->GetResponsePrototype(method).New();
+
+        // this is finally where we call the service implementation to process the request
+        service->CallMethod(method, controller, request, responseMessage,
+                            google::protobuf::NewCallback(this, &ServerImpl::handleResponse, controller,
+                                                          responseMessage));
+    }
+}
+
+// -----------------------------------------------------------------------------
+/*!
+    Creates a dedicated thread for the method calls of the service \a serviceName. See IServer::addServiceExecutor().
+
+ */
+bool ServerImpl::addServiceExecutor(const std::string &serviceName, const std::string &threadName)
+{
+    std::lock_guard<std::mutex> locker(m_serviceExecutorsLock);
+    if (m_serviceExecutors.find(serviceName) != m_serviceExecutors.end())
+    {
+        RIALTO_IPC_LOG_WARN("service '%s' already has an executor", serviceName.c_str());
+        return true;
+    }
+    try
+    {
+        m_serviceExecutors.emplace(serviceName, std::make_shared<ServiceExecutor>(threadName));
+    }
+    catch (const std::exception &e)
+    {
+        RIALTO_IPC_LOG_ERROR("failed to create the executor for service '%s', its calls stay on the IPC thread: %s",
+                             serviceName.c_str(), e.what());
+        return false;
+    }
+    RIALTO_IPC_LOG_MIL("method calls of service '%s' are handled on thread '%s'", serviceName.c_str(),
+                       threadName.c_str());
+    return true;
+}
+
+// -----------------------------------------------------------------------------
+/*!
+    \internal
+
+    Returns the executor of the service \a serviceName, or nullptr if its calls are handled on the IPC thread.
+
+ */
+std::shared_ptr<ServiceExecutor> ServerImpl::getServiceExecutor(const std::string &serviceName) const
+{
+    std::lock_guard<std::mutex> locker(m_serviceExecutorsLock);
+    auto it = m_serviceExecutors.find(serviceName);
+    if (it == m_serviceExecutors.end())
+    {
+        return nullptr;
+    }
+    return it->second;
+}
+
+// -----------------------------------------------------------------------------
+/*!
+    \internal
+
+    Blocks until every service executor has run all its queued calls. Called on the IPC thread (the only thread that
+    queues calls) before the client connected and disconnected callbacks, so those callbacks never run at the same
+    time as a method handler, as when every call was handled on the IPC thread.
+
+ */
+void ServerImpl::waitForServiceExecutorsIdle()
+{
+    std::vector<std::shared_ptr<ServiceExecutor>> executors;
+    {
+        std::lock_guard<std::mutex> locker(m_serviceExecutorsLock);
+        for (const auto &kEntry : m_serviceExecutors)
+        {
+            executors.push_back(kEntry.second);
+        }
+    }
+    for (const auto &kExecutor : executors)
+    {
+        kExecutor->waitUntilIdle();
+    }
 }
 
 // -----------------------------------------------------------------------------
