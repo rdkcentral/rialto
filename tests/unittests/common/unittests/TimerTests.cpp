@@ -19,6 +19,7 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <future>
 #include <gtest/gtest.h>
 #include <mutex>
 #include <stdexcept>
@@ -54,6 +55,9 @@ TEST(TimerTests, ShouldTimeoutOneShotTimer)
         EXPECT_TRUE(timer->isActive());
         cv.wait_for(lock, kEnoughTimeForTestToComplete);
         EXPECT_TRUE(callFlag);
+        // Timer destruction waits for a running callback, which may be blocked on mtx
+        lock.unlock();
+        timer.reset();
     }
 }
 
@@ -117,6 +121,9 @@ TEST(TimerTests, ShouldTimeoutPeriodicTimer)
         EXPECT_TRUE(timer->isActive());
         cv.wait_for(lock, kEnoughTimeForTestToComplete);
         EXPECT_GE(callCounter, 3);
+        // Timer destruction waits for a running callback, which may be blocked on mtx
+        lock.unlock();
+        timer.reset();
     }
 }
 
@@ -144,6 +151,9 @@ TEST(TimerTests, ShouldCancelPeriodicTimerInCallback)
         cv.wait_for(lock, kEnoughTimeForTestToComplete);
         std::this_thread::sleep_for(std::chrono::milliseconds{30});
         EXPECT_EQ(callCounter, 3);
+        // Timer destruction waits for a running callback, which may be blocked on mtx
+        lock.unlock();
+        timer.reset();
     }
 }
 
@@ -178,6 +188,9 @@ TEST(TimerTests, ShouldKeepPeriodicTimerRunningWhenCallbackThrows)
         cv.wait_for(lock, kEnoughTimeForTestToComplete, [&] { return callCounter >= 2; });
         EXPECT_GE(callCounter, 2);
         EXPECT_TRUE(timer->isActive());
+        // Timer destruction waits for a running callback, which may be blocked on mtx
+        lock.unlock();
+        timer.reset();
     }
 }
 
@@ -203,6 +216,10 @@ TEST(TimerTests, ShouldFireConcurrentTimersInTimeoutOrder)
             ITimerFactory::getFactory()->createTimer(std::chrono::milliseconds{20}, makeCallback(1))};
         cv.wait_for(lock, kEnoughTimeForTestToComplete, [&] { return firedOrder.size() >= 2; });
         EXPECT_EQ(firedOrder, (std::vector<int>{1, 2}));
+        // Timer destruction waits for a running callback, which may be blocked on mtx
+        lock.unlock();
+        fastTimer.reset();
+        slowTimer.reset();
     }
 }
 
@@ -271,6 +288,15 @@ TEST(TimerTests, ShouldNotWaitForOtherTimersCallbackWhenCancelled)
         std::condition_variable cv;
         bool callbackStarted{false};
         bool releaseCallback{false};
+        // Must run on every exit path, or destroying blockingTimer waits forever for its callback
+        auto release = [&]()
+        {
+            {
+                std::unique_lock<std::mutex> lock{mtx};
+                releaseCallback = true;
+            }
+            cv.notify_all();
+        };
         std::unique_ptr<ITimer> blockingTimer{
             ITimerFactory::getFactory()->createTimer(std::chrono::milliseconds{10},
                                                      [&]()
@@ -282,18 +308,24 @@ TEST(TimerTests, ShouldNotWaitForOtherTimersCallbackWhenCancelled)
                                                      })};
         std::unique_ptr<ITimer> otherTimer{
             ITimerFactory::getFactory()->createTimer(std::chrono::milliseconds{1000}, []() {})};
+        bool started{false};
         {
             std::unique_lock<std::mutex> lock{mtx};
-            ASSERT_TRUE(cv.wait_for(lock, kEnoughTimeForTestToComplete, [&] { return callbackStarted; }));
+            started = cv.wait_for(lock, kEnoughTimeForTestToComplete, [&] { return callbackStarted; });
         }
-        // Must return while blockingTimer's callback is still running
-        otherTimer->cancel();
+        if (!started)
+        {
+            release();
+            FAIL() << "blockingTimer callback did not start";
+        }
+        // Must return while blockingTimer's callback is still running. Run it asynchronously, so that
+        // a cancel() which wrongly waits fails the test instead of hanging it.
+        auto cancelResult{std::async(std::launch::async, [&]() { otherTimer->cancel(); })};
+        const bool kCancelReturned{cancelResult.wait_for(kEnoughTimeForTestToComplete) == std::future_status::ready};
+        release();
+        cancelResult.wait();
+        EXPECT_TRUE(kCancelReturned);
         EXPECT_FALSE(otherTimer->isActive());
-        {
-            std::unique_lock<std::mutex> lock{mtx};
-            releaseCallback = true;
-        }
-        cv.notify_all();
         blockingTimer->cancel();
         EXPECT_FALSE(blockingTimer->isActive());
     }
