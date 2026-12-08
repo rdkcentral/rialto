@@ -26,6 +26,7 @@
 #include "IGstProtectionMetadataHelper.h"
 #include "IGstWrapper.h"
 #include <condition_variable>
+#include <functional>
 #include <gst/gst.h>
 #include <map>
 #include <memory>
@@ -119,6 +120,31 @@ public:
 
 protected:
     /**
+     * @brief The result of the decryption with retries.
+     */
+    enum class DecryptResult
+    {
+        OK,                ///< Decryption successful
+        FAILED,            ///< Decryption failed, the frames shall be dropped and the failure reported
+        OUTPUT_RESTRICTED, ///< HDCP output restricted after all retries, the frames shall be dropped silently
+        FLUSHING           ///< The flush was started during the wait for the usable key
+    };
+
+    /**
+     * @brief Decrypts with the retries, waiting for the usable key when subscribed for its status changes.
+     *
+     * Retries OUTPUT_RESTRICTED up to the max decryption retries and KEY_NOT_USABLE until the key becomes usable.
+     * Posts the HDCP output restricted and restored messages. The decryption service shall be set.
+     *
+     * @param[in] keyStatusSubscribed : True if subscribed for the current key status changes.
+     * @param[in] decryptFunction     : The function that performs a single decryption attempt.
+     *
+     * @retval the decryption result.
+     */
+    DecryptResult decryptWithRetries(bool keyStatusSubscribed,
+                                     const std::function<firebolt::rialto::wrappers::DecryptionStatus()> &decryptFunction);
+
+    /**
      * @brief Creates the protection meta structure.
      *
      * @param[in]  protectionData   : The rialto protection data.
@@ -133,16 +159,6 @@ protected:
      * @param[in] message : The warning message.
      */
     void postDecryptWarning(const std::string &message);
-
-    /**
-     * @brief Posts an application message, that HDCP output protection failed.
-     */
-    void postHdcpFailure();
-
-    /**
-     * @brief Posts an application message, that HDCP output is restricted and protected frames are dropped.
-     */
-    void postHdcpOutputRestricted();
 
 protected:
     /**
@@ -170,6 +186,17 @@ protected:
      */
     std::unique_ptr<IGstProtectionMetadataHelper> m_metadataWrapper;
 
+private:
+    /**
+     * @brief Posts an application message, that HDCP output protection failed.
+     */
+    void postHdcpFailure();
+
+    /**
+     * @brief Posts an application message, that HDCP output is restricted and protected frames are dropped.
+     */
+    void postHdcpOutputRestricted();
+
     /**
      * @brief The flag indicating if the output restricted error occurred in the previous decryption attempt.
      */
@@ -180,7 +207,6 @@ protected:
      */
     bool m_hdcpRestrictedNotified{false};
 
-private:
     /**
      * @brief The mutex to synchronize the access to the key state
      */

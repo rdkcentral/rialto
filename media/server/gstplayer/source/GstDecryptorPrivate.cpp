@@ -155,102 +155,30 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
             }
             else
             {
-                bool shouldContinueDecrypt{true};
-                unsigned int numOfAttempts{0};
-                while (shouldContinueDecrypt)
+                auto decryptBuffer = [&]()
+                { return m_decryptionService->decrypt(protectionData->keySessionId, buffer, caps); };
+                switch (decryptWithRetries(subscribed, decryptBuffer))
                 {
-                    if (subscribed)
-                    {
-                        // Wait for the usable key
-                        std::unique_lock<std::mutex> lock(m_keyStateMutex);
-                        const bool kWaitNeeded{!m_flushing && !m_stopping &&
-                                               (KeyStatus::EXPIRED == m_keyStates[m_currentKey].first ||
-                                                KeyStatus::OUTPUT_RESTRICTED == m_keyStates[m_currentKey].first ||
-                                                KeyStatus::PENDING == m_keyStates[m_currentKey].first)};
-                        if (kWaitNeeded)
-                        {
-                            const char *keyStatusStr =
-                                (KeyStatus::EXPIRED == m_keyStates[m_currentKey].first)
-                                    ? "EXPIRED"
-                                    : ((KeyStatus::OUTPUT_RESTRICTED == m_keyStates[m_currentKey].first)
-                                           ? "OUTPUT_RESTRICTED"
-                                           : "PENDING");
-                            RIALTO_SERVER_LOG_MIL("Waiting for the usable key, current status: %s", keyStatusStr);
-                        }
-                        if (m_keyStates[m_currentKey].first != KeyStatus::OUTPUT_RESTRICTED)
-                        {
-                            m_keyStateCv.wait(lock,
-                                              [&]
-                                              {
-                                                  return m_stopping || m_flushing ||
-                                                         (KeyStatus::EXPIRED != m_keyStates[m_currentKey].first &&
-                                                          KeyStatus::PENDING != m_keyStates[m_currentKey].first);
-                                              });
-                        }
-                        else
-                        {
-                            m_keyStateCv.wait_for(lock, m_decryptionService->getDecryptionWaitTime(),
-                                                  [&] {
-                                                      return m_stopping || m_flushing ||
-                                                             KeyStatus::OUTPUT_RESTRICTED !=
-                                                                 m_keyStates[m_currentKey].first;
-                                                  });
-                        }
-                        shouldContinueDecrypt = !m_stopping && !m_flushing;
-                        if (kWaitNeeded)
-                        {
-                            RIALTO_SERVER_LOG_MIL("Finished waiting for the usable key");
-                        }
-
-                        if (m_flushing)
-                        {
-                            return GST_FLOW_FLUSHING;
-                        }
-                    }
-                    firebolt::rialto::wrappers::DecryptionStatus status =
-                        m_decryptionService->decrypt(protectionData->keySessionId, buffer, caps);
-                    if (firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED == status)
-                    {
-                        if (++numOfAttempts >= m_decryptionService->getDecryptionMaxRetries())
-                        {
-                            RIALTO_SERVER_LOG_WARN("Decryption failed due to output restriction, dropping frame after "
-                                                   "%d attempts",
-                                                   numOfAttempts);
-                            if (!m_hdcpRestrictedNotified)
-                            {
-                                postHdcpOutputRestricted();
-                                m_hdcpRestrictedNotified = true;
-                            }
-                            m_hdcpOutputRestricted = true;
-                            m_metadataWrapper->removeProtectionMetadata(buffer);
-                            return GST_BASE_TRANSFORM_FLOW_DROPPED;
-                        }
-                        RIALTO_SERVER_LOG_WARN("Decryption failed due to output restriction, retrying (%d/%d)",
-                                               numOfAttempts, m_decryptionService->getDecryptionMaxRetries());
-                    }
-                    else if (firebolt::rialto::wrappers::DecryptionStatus::KEY_NOT_USABLE == status)
-                    {
-                        // We should wait for the key to become usable and try again
-                        GST_WARNING_OBJECT(m_decryptorElement, "No key available for decryption");
-                    }
-                    else if (firebolt::rialto::wrappers::DecryptionStatus::OK != status)
-                    {
-                        GST_ERROR_OBJECT(m_decryptorElement, "Failed decrypt the buffer");
-                        shouldContinueDecrypt = false;
-                    }
-                    else
-                    {
-                        GST_TRACE_OBJECT(m_decryptorElement, "Decryption successful");
-                        returnStatus = GST_FLOW_OK;
-                        shouldContinueDecrypt = false;
-
-                        if (m_hdcpOutputRestricted)
-                        {
-                            postHdcpFailure();
-                            m_hdcpOutputRestricted = false;
-                            m_hdcpRestrictedNotified = false;
-                        }
-                    }
+                case DecryptResult::OK:
+                {
+                    returnStatus = GST_FLOW_OK;
+                    break;
+                }
+                case DecryptResult::OUTPUT_RESTRICTED:
+                {
+                    // The HDCP restriction is already reported, so the frame is dropped silently
+                    m_metadataWrapper->removeProtectionMetadata(buffer);
+                    return GST_BASE_TRANSFORM_FLOW_DROPPED;
+                }
+                case DecryptResult::FLUSHING:
+                {
+                    return GST_FLOW_FLUSHING;
+                }
+                case DecryptResult::FAILED:
+                default:
+                {
+                    break;
+                }
                 }
             }
         }
@@ -264,6 +192,105 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
         postDecryptWarning("Failed to decrypt buffer, dropping frame and continuing");
     }
     return returnStatus;
+}
+
+GstRialtoDecryptorPrivate::DecryptResult GstRialtoDecryptorPrivate::decryptWithRetries(
+    bool keyStatusSubscribed, const std::function<firebolt::rialto::wrappers::DecryptionStatus()> &decryptFunction)
+{
+    DecryptResult result{DecryptResult::FAILED};
+    bool shouldContinueDecrypt{true};
+    unsigned int numOfAttempts{0};
+    while (shouldContinueDecrypt)
+    {
+        if (keyStatusSubscribed)
+        {
+            // Wait for the usable key
+            std::unique_lock<std::mutex> lock(m_keyStateMutex);
+            const bool kWaitNeeded{!m_flushing && !m_stopping &&
+                                   (KeyStatus::EXPIRED == m_keyStates[m_currentKey].first ||
+                                    KeyStatus::OUTPUT_RESTRICTED == m_keyStates[m_currentKey].first ||
+                                    KeyStatus::PENDING == m_keyStates[m_currentKey].first)};
+            if (kWaitNeeded)
+            {
+                const char *keyStatusStr = (KeyStatus::EXPIRED == m_keyStates[m_currentKey].first)
+                                               ? "EXPIRED"
+                                               : ((KeyStatus::OUTPUT_RESTRICTED == m_keyStates[m_currentKey].first)
+                                                      ? "OUTPUT_RESTRICTED"
+                                                      : "PENDING");
+                RIALTO_SERVER_LOG_MIL("Waiting for the usable key, current status: %s", keyStatusStr);
+            }
+            if (m_keyStates[m_currentKey].first != KeyStatus::OUTPUT_RESTRICTED)
+            {
+                m_keyStateCv.wait(lock,
+                                  [&]
+                                  {
+                                      return m_stopping || m_flushing ||
+                                             (KeyStatus::EXPIRED != m_keyStates[m_currentKey].first &&
+                                              KeyStatus::PENDING != m_keyStates[m_currentKey].first);
+                                  });
+            }
+            else
+            {
+                m_keyStateCv.wait_for(lock, m_decryptionService->getDecryptionWaitTime(),
+                                      [&] {
+                                          return m_stopping || m_flushing ||
+                                                 KeyStatus::OUTPUT_RESTRICTED != m_keyStates[m_currentKey].first;
+                                      });
+            }
+            shouldContinueDecrypt = !m_stopping && !m_flushing;
+            if (kWaitNeeded)
+            {
+                RIALTO_SERVER_LOG_MIL("Finished waiting for the usable key");
+            }
+
+            if (m_flushing)
+            {
+                return DecryptResult::FLUSHING;
+            }
+        }
+        firebolt::rialto::wrappers::DecryptionStatus status = decryptFunction();
+        if (firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED == status)
+        {
+            if (++numOfAttempts >= m_decryptionService->getDecryptionMaxRetries())
+            {
+                RIALTO_SERVER_LOG_WARN("Decryption failed due to output restriction, dropping after %d attempts",
+                                       numOfAttempts);
+                if (!m_hdcpRestrictedNotified)
+                {
+                    postHdcpOutputRestricted();
+                    m_hdcpRestrictedNotified = true;
+                }
+                m_hdcpOutputRestricted = true;
+                return DecryptResult::OUTPUT_RESTRICTED;
+            }
+            RIALTO_SERVER_LOG_WARN("Decryption failed due to output restriction, retrying (%d/%d)", numOfAttempts,
+                                   m_decryptionService->getDecryptionMaxRetries());
+        }
+        else if (firebolt::rialto::wrappers::DecryptionStatus::KEY_NOT_USABLE == status)
+        {
+            // We should wait for the key to become usable and try again
+            GST_WARNING_OBJECT(m_decryptorElement, "No key available for decryption");
+        }
+        else if (firebolt::rialto::wrappers::DecryptionStatus::OK != status)
+        {
+            GST_ERROR_OBJECT(m_decryptorElement, "Failed decrypt the buffer");
+            shouldContinueDecrypt = false;
+        }
+        else
+        {
+            GST_TRACE_OBJECT(m_decryptorElement, "Decryption successful");
+            result = DecryptResult::OK;
+            shouldContinueDecrypt = false;
+
+            if (m_hdcpOutputRestricted)
+            {
+                postHdcpFailure();
+                m_hdcpOutputRestricted = false;
+                m_hdcpRestrictedNotified = false;
+            }
+        }
+    }
+    return result;
 }
 
 GstStructure *GstRialtoDecryptorPrivate::createProtectionMetaInfo(GstRialtoProtectionData *protectionData)

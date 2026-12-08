@@ -187,6 +187,65 @@ TEST_F(RialtoServerDecryptorElementTest, ShouldHandleEventOnSinkPad)
 }
 
 /**
+ * Test that flush events received on the sink pad are handled by the batch decryptor and forwarded.
+ */
+TEST_F(RialtoServerDecryptorElementTest, ShouldHandleFlushEventsOnBatchDecryptorSinkPad)
+{
+    createElement(kBatchDecryption);
+    GstPad *sinkPad = gst_element_get_static_pad(m_element, "sink");
+    ASSERT_NE(sinkPad, nullptr);
+
+    GstEvent *flushStart = gst_event_new_flush_start();
+    GstEvent *flushStop = gst_event_new_flush_stop(TRUE);
+    EXPECT_CALL(*m_gstWrapperMock, gstPadEventDefault(sinkPad, GST_OBJECT(m_element), flushStart)).WillOnce(Return(TRUE));
+    EXPECT_CALL(*m_gstWrapperMock, gstPadEventDefault(sinkPad, GST_OBJECT(m_element), flushStop)).WillOnce(Return(TRUE));
+
+    EXPECT_TRUE(GST_PAD_EVENTFUNC(sinkPad)(sinkPad, GST_OBJECT(m_element), flushStart));
+    EXPECT_TRUE(GST_PAD_EVENTFUNC(sinkPad)(sinkPad, GST_OBJECT(m_element), flushStop));
+    gst_event_unref(flushStart);
+    gst_event_unref(flushStop);
+    gst_object_unref(sinkPad);
+}
+
+/**
+ * Test that all state transitions handled by the batch decryptor are accepted by the element.
+ */
+TEST_F(RialtoServerDecryptorElementTest, ShouldChangeBatchDecryptorStateThroughAllHandledTransitions)
+{
+    createElement(kBatchDecryption, &m_decryptionServiceMock);
+
+    // NULL -> READY: not handled by decryptor, passed to the parent only
+    EXPECT_NE(GST_STATE_CHANGE_FAILURE, gst_element_set_state(m_element, GST_STATE_READY));
+    // READY -> PAUSED: onStateChangeToPaused
+    EXPECT_NE(GST_STATE_CHANGE_FAILURE, gst_element_set_state(m_element, GST_STATE_PAUSED));
+    // PAUSED -> READY: onStateChangeToNull
+    EXPECT_NE(GST_STATE_CHANGE_FAILURE, gst_element_set_state(m_element, GST_STATE_READY));
+    // READY -> NULL: onStateChangeToNull
+    EXPECT_EQ(GST_STATE_CHANGE_SUCCESS, gst_element_set_state(m_element, GST_STATE_NULL));
+}
+
+/**
+ * Test that the buffers accumulated by the batch decryptor are released on the state change from paused to ready.
+ */
+TEST_F(RialtoServerDecryptorElementTest, ShouldReleaseBatchDecryptorBuffersOnStateChangeToReady)
+{
+    createElement(kBatchDecryption);
+    ASSERT_NE(GST_STATE_CHANGE_FAILURE, gst_element_set_state(m_element, GST_STATE_PAUSED));
+    GstPad *sinkPad = gst_element_get_static_pad(m_element, "sink");
+    ASSERT_NE(sinkPad, nullptr);
+
+    // The buffer is not marked as batch end, so it is kept by the batch decryptor
+    GstBuffer *buffer = gst_buffer_new();
+    EXPECT_EQ(GST_FLOW_OK, GST_PAD_CHAINFUNC(sinkPad)(sinkPad, GST_OBJECT(m_element), buffer));
+    gst_object_unref(sinkPad);
+
+    EXPECT_CALL(*m_gstWrapperMock, gstBufferUnref(buffer)).WillOnce(Invoke([](GstBuffer *buf) { gst_buffer_unref(buf); }));
+    EXPECT_NE(GST_STATE_CHANGE_FAILURE, gst_element_set_state(m_element, GST_STATE_READY));
+    // Released by the state change, not on the element destruction
+    ::testing::Mock::VerifyAndClearExpectations(m_gstWrapperMock.get());
+}
+
+/**
  * Test that all state transitions handled by the decryptor are accepted by the element.
  */
 TEST_F(RialtoServerDecryptorElementTest, ShouldChangeStateThroughAllHandledTransitions)

@@ -37,6 +37,8 @@ static gboolean gst_rialto_batch_decryptor_sink_event(GstPad *pad, GstObject *pa
                                                       GstEvent *event);
 static GstFlowReturn gst_rialto_batch_decryptor_chain(GstPad *pad, // NOLINT(build/function_format)
                                                       GstObject *parent, GstBuffer *buffer);
+static GstStateChangeReturn gst_rialto_batch_decryptor_change_state(GstElement *element, // NOLINT(build/function_format)
+                                                                    GstStateChange transition);
 
 GstRialtoBatchDecryptorPrivate *
 gst_rialto_batch_decryptor_get_priv(GstRialtoBatchDecryptor *decryptor) // NOLINT(build/function_format)
@@ -53,6 +55,7 @@ static void gst_rialto_batch_decryptor_class_init(GstRialtoBatchDecryptorClass *
     gobject_class->finalize = GST_DEBUG_FUNCPTR(gst_rialto_batch_decryptor_finalize);
 
     GstElementClass *element_class = GST_ELEMENT_CLASS(klass);
+    element_class->change_state = GST_DEBUG_FUNCPTR(gst_rialto_batch_decryptor_change_state);
     gst_element_class_add_pad_template(element_class, gst_static_pad_template_get(&sinkTemplate));
     gst_element_class_add_pad_template(element_class, gst_static_pad_template_get(&srcTemplate));
     gst_element_class_set_static_metadata(element_class, "Rialto Batch Decryptor", GST_ELEMENT_FACTORY_KLASS_DECRYPTOR,
@@ -96,4 +99,27 @@ static gboolean gst_rialto_batch_decryptor_sink_event(GstPad *pad, GstObject *pa
                                                       GstEvent *event)
 {
     return GST_RIALTO_BATCH_DECRYPTOR(parent)->priv->sinkEvent(pad, parent, event);
+}
+
+static GstStateChangeReturn gst_rialto_batch_decryptor_change_state(GstElement *element, // NOLINT(build/function_format)
+                                                                    GstStateChange transition)
+{
+    GstRialtoBatchDecryptorPrivate *priv = gst_rialto_batch_decryptor_get_priv(GST_RIALTO_BATCH_DECRYPTOR(element));
+    if (GST_STATE_CHANGE_READY_TO_NULL == transition || GST_STATE_CHANGE_PAUSED_TO_READY == transition)
+    {
+        // Before the parent class deactivates the pads, so the streaming thread waiting for the usable key is woken up
+        priv->onStateChangeToNull();
+    }
+    else if (GST_STATE_CHANGE_READY_TO_PAUSED == transition)
+    {
+        priv->onStateChangeToPaused();
+    }
+
+    const GstStateChangeReturn result{GST_ELEMENT_CLASS(parent_class)->change_state(element, transition)};
+    if (GST_STATE_CHANGE_PAUSED_TO_READY == transition)
+    {
+        // The pads are deactivated by the parent class, so the streaming thread no longer uses the buffers
+        priv->onStateChangeToReady();
+    }
+    return result;
 }

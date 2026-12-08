@@ -20,6 +20,11 @@
 
 #include "DecryptorPrivateTestBase.h"
 #include "GstBatchDecryptorPrivate.h"
+#include <chrono>
+#include <memory>
+#include <vector>
+
+using ::testing::SetArgReferee;
 
 namespace
 {
@@ -42,6 +47,8 @@ protected:
     GstMessage m_hdcpFailureMessage{};
     GstStructure m_hdcpRestrictedStructure{};
     GstMessage m_hdcpRestrictedMessage{};
+    const unsigned int m_kNumOfRetries{3};
+    const std::chrono::milliseconds m_kDecryptWaitTime{100};
 
     /**
      * Passes the buffers to the decryptor and decrypts them. The buffers are not marked as batch end and there are
@@ -50,6 +57,18 @@ protected:
      * @retval for each buffer, true if it is dropped.
      */
     std::vector<bool> decryptMulti()
+    {
+        const GstRialtoBatchDecryptorPrivate::DecryptMultiResult result{decryptMultiResult()};
+        EXPECT_FALSE(result.flushing);
+        return result.dropped;
+    }
+
+    /**
+     * Passes the buffers to the decryptor and decrypts them, see decryptMulti().
+     *
+     * @retval the full decryption result.
+     */
+    GstRialtoBatchDecryptorPrivate::DecryptMultiResult decryptMultiResult()
     {
         for (GstBuffer *buffer : m_bufferVec)
         {
@@ -131,6 +150,37 @@ protected:
         EXPECT_CALL(*m_decryptionServiceMock, isExtendedInterfaceUsed(keySessionId)).WillOnce(Return(isUsed));
     }
 
+    void expectKeyStatusSubscription(KeyStatus keyStatus = KeyStatus::USABLE)
+    {
+        // The subscription is cached for the key, so it is created by the first group using the key only
+        EXPECT_CALL(*m_decryptionServiceMock, subscribeForKeyStatusChange(_, m_keyVector, _, _))
+            .WillOnce(DoAll(SetArgReferee<3>(keyStatus), Return(std::make_unique<DecryptionServiceSubscriptionMock>())));
+    }
+
+    void expectDecryptRetryConfig()
+    {
+        EXPECT_CALL(*m_decryptionServiceMock, getDecryptionWaitTime()).WillRepeatedly(Return(m_kDecryptWaitTime));
+        EXPECT_CALL(*m_decryptionServiceMock, getDecryptionMaxRetries()).WillRepeatedly(Return(m_kNumOfRetries));
+    }
+
+    void expectGroupDecrypt(int32_t keySessionId, const std::vector<GstBuffer *> &buffers,
+                            firebolt::rialto::wrappers::DecryptionStatus status)
+    {
+        if (firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED == status)
+        {
+            // OUTPUT_RESTRICTED is retried getDecryptionMaxRetries() times before the group is dropped
+            expectDecryptRetryConfig();
+            EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(keySessionId, ::testing::Eq(buffers), &m_caps))
+                .Times(m_kNumOfRetries)
+                .WillRepeatedly(Return(status));
+        }
+        else
+        {
+            EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(keySessionId, ::testing::Eq(buffers), &m_caps))
+                .WillOnce(Return(status));
+        }
+    }
+
     void expectRemoveProtectionMetadata()
     {
         EXPECT_CALL(*m_protectionMetadataWrapperMock, removeProtectionMetadata(&m_buffer));
@@ -191,6 +241,7 @@ protected:
         expectKeyMapping(2);
 
         EXPECT_CALL(*m_decryptionServiceMock, isExtendedInterfaceUsed(m_keySessionId)).Times(2).WillRepeatedly(Return(false));
+        expectKeyStatusSubscription();
         EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer), &m_caps))
             .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
         EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer2), &m_caps))
@@ -231,19 +282,17 @@ protected:
         expectBothBuffersEncrypted();
         expectExtendedInterfaceUsed(m_keySessionId, false);
         expectExtendedInterfaceUsed(m_keySessionId2, false);
-        EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer), &m_caps))
-            .WillOnce(Return(firstStatus));
-        EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId2, ::testing::ElementsAre(&m_buffer2), &m_caps))
-            .WillOnce(Return(secondStatus));
+        expectKeyStatusSubscription();
+        expectGroupDecrypt(m_keySessionId, {&m_buffer}, firstStatus);
+        expectGroupDecrypt(m_keySessionId2, {&m_buffer2}, secondStatus);
         expectRemoveProtectionMetadata();
     }
 
     void expectDecryptMulti(firebolt::rialto::wrappers::DecryptionStatus status)
     {
         expectExtendedInterfaceUsed(m_keySessionId, false);
-        EXPECT_CALL(*m_decryptionServiceMock,
-                    decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer, &m_buffer2), &m_caps))
-            .WillOnce(Return(status));
+        expectKeyStatusSubscription();
+        expectGroupDecrypt(m_keySessionId, m_bufferVec, status);
     }
 };
 
@@ -282,6 +331,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, SuccessClearAndEncrypted)
     expectAddProtectionMeta(&m_buffer2, &m_protectionMeta2);
     expectKeyMapping(1);
     expectExtendedInterfaceUsed(m_keySessionId, false);
+    expectKeyStatusSubscription();
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer2), &m_caps))
         .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
     expectRemoveProtectionMetadata();
@@ -313,6 +363,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, KeepClearSampleWhenDecrypti
     expectAddProtectionMeta(&m_buffer2, &m_protectionMeta2);
     expectKeyMapping(1);
     expectExtendedInterfaceUsed(m_keySessionId, false);
+    expectKeyStatusSubscription();
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer2), &m_caps))
         .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::FAIL));
     expectRemoveProtectionMetadata();
@@ -323,7 +374,8 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, KeepClearSampleWhenDecrypti
 
 /**
  * Test GstRialtoBatchDecryptorPrivate decryptMulti drops samples and posts HDCP restricted message when output is
- * restricted. The recovery is reported with the next successfully decrypted samples, as GstRialtoDecryptor does.
+ * still restricted after all retries. The recovery is reported with the next successfully decrypted samples, as
+ * GstRialtoDecryptor does.
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestricted)
 {
@@ -431,6 +483,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentKeySessions)
     expectBothBuffersEncrypted();
     expectExtendedInterfaceUsed(m_keySessionId, false);
     expectExtendedInterfaceUsed(m_keySessionId2, false);
+    expectKeyStatusSubscription();
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer), &m_caps))
         .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId2, ::testing::ElementsAre(&m_buffer2), &m_caps))
@@ -451,6 +504,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentKeySessionsFirstFa
     expectBothBuffersEncrypted();
     expectExtendedInterfaceUsed(m_keySessionId, false);
     expectExtendedInterfaceUsed(m_keySessionId2, false);
+    expectKeyStatusSubscription();
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer), &m_caps))
         .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::FAIL));
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId2, ::testing::ElementsAre(&m_buffer2), &m_caps))
@@ -472,6 +526,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentKeySessionsSecondF
     expectBothBuffersEncrypted();
     expectExtendedInterfaceUsed(m_keySessionId, false);
     expectExtendedInterfaceUsed(m_keySessionId2, false);
+    expectKeyStatusSubscription();
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer), &m_caps))
         .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId2, ::testing::ElementsAre(&m_buffer2), &m_caps))
@@ -491,6 +546,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, SuccessWithKeyIdSelection)
     expectExtendedInterfaceUsed(m_keySessionId, true);
     EXPECT_CALL(*m_decryptionServiceMock, selectKeyId(m_keySessionId, m_keyVector))
         .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+    expectKeyStatusSubscription();
     EXPECT_CALL(*m_decryptionServiceMock,
                 decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer, &m_buffer2), &m_caps))
         .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
@@ -563,4 +619,51 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentEncryptionPatternS
     expectBuffersDecryptedSeparately();
 
     EXPECT_EQ(kNoneDropped, decryptMulti());
+}
+
+/**
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti keeps samples without HDCP message, when output restriction clears
+ * within the retries.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedRecoversWithinRetries)
+{
+    expectBothBuffersEncrypted();
+    expectExtendedInterfaceUsed(m_keySessionId, false);
+    expectKeyStatusSubscription();
+    expectDecryptRetryConfig();
+    EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, m_bufferVec, &m_caps))
+        .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED))
+        .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
+    expectRemoveProtectionMetadata();
+
+    EXPECT_EQ(kNoneDropped, decryptMulti());
+}
+
+/**
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti retries the decryption, when the key is not usable.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, KeyNotUsableIsRetried)
+{
+    expectBothBuffersEncrypted();
+    expectExtendedInterfaceUsed(m_keySessionId, false);
+    expectKeyStatusSubscription();
+    EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, m_bufferVec, &m_caps))
+        .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::KEY_NOT_USABLE))
+        .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
+    expectRemoveProtectionMetadata();
+
+    EXPECT_EQ(kNoneDropped, decryptMulti());
+}
+
+/**
+ * Test GstRialtoBatchDecryptorPrivate decryptMulti stops without decryption, when flushing while the key is pending.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, FlushingWhileWaitingForUsableKey)
+{
+    expectBothBuffersEncrypted();
+    expectExtendedInterfaceUsed(m_keySessionId, false);
+    expectKeyStatusSubscription(KeyStatus::PENDING);
+    m_gstRialtoDecryptorPrivate->onFlushStart();
+
+    EXPECT_TRUE(decryptMultiResult().flushing);
 }

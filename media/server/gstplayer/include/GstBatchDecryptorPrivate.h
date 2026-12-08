@@ -37,6 +37,15 @@ public:
     static constexpr size_t kMaxBatchSize{32};
 
     /**
+     * @brief The result of the accumulated buffers decryption.
+     */
+    struct DecryptMultiResult
+    {
+        std::vector<bool> dropped; ///< For each accumulated buffer, true if it failed to decrypt and has to be dropped
+        bool flushing{false}; ///< True if the decryption was interrupted by the flush, all buffers shall be dropped
+    };
+
+    /**
      * @brief The constructor.
      *
      * @param[in] parentElement         : The parent decryptor element.
@@ -84,16 +93,25 @@ public:
     gboolean sinkEvent(GstPad *pad, GstObject *parent, GstEvent *event);
 
     /**
+     * @brief Informs GstRialtoBatchDecryptorPrivate that the state was changed from paused to ready.
+     *
+     * Releases the accumulated buffers, so that they are not pushed when streaming starts again.
+     * Shall be called after the pads are deactivated, when the streaming thread no longer uses the buffers.
+     */
+    void onStateChangeToReady();
+
+    /**
      * @brief Decrypts the accumulated gst buffers.
      *
      * Consecutive encrypted buffers with the same decryption parameters are decrypted together as a group.
      * A failure only affects the buffers of the failed group, clear buffers and other groups are kept.
+     * Each group is retried and waits for the usable key in the same way as GstRialtoDecryptorPrivate::decrypt().
      *
      * @param[in] caps      : The gst caps of the buffers.
      *
-     * @retval for each accumulated buffer, true if it failed to decrypt and has to be dropped.
+     * @retval the dropped buffers, or flushing if the decryption was interrupted by the flush.
      */
-    virtual std::vector<bool> decryptMulti(GstCaps *caps);
+    virtual DecryptMultiResult decryptMulti(GstCaps *caps);
 
 private:
     /**

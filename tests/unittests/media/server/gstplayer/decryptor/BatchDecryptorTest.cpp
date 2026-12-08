@@ -26,6 +26,8 @@
 #include "GstWrapperMock.h"
 #include <array>
 #include <gtest/gtest.h>
+#include <thread>
+#include <vector>
 
 using namespace firebolt::rialto;
 using namespace firebolt::rialto::server;
@@ -47,9 +49,13 @@ namespace
 class GstRialtoBatchDecryptorPrivateTestable : public GstRialtoBatchDecryptorPrivate
 {
 public:
+    using GstRialtoBatchDecryptorPrivate::DecryptResult;
+    using GstRialtoBatchDecryptorPrivate::decryptWithRetries;
     using GstRialtoBatchDecryptorPrivate::GstRialtoBatchDecryptorPrivate;
-    MOCK_METHOD(std::vector<bool>, decryptMulti, (GstCaps * caps), (override));
+    MOCK_METHOD(DecryptMultiResult, decryptMulti, (GstCaps * caps), (override));
 };
+
+const std::vector<uint8_t> kKeyId{};
 
 constexpr size_t kBatchSize{GstRialtoBatchDecryptorPrivate::kMaxBatchSize};
 constexpr size_t kNumOfBuffers{kBatchSize + 8};
@@ -109,7 +115,8 @@ protected:
 
     void expectDecrypt(const std::vector<bool> &dropped, GstCaps *caps = nullptr)
     {
-        EXPECT_CALL(*m_sut, decryptMulti(caps)).WillOnce(Return(dropped));
+        EXPECT_CALL(*m_sut, decryptMulti(caps))
+            .WillOnce(Return(GstRialtoBatchDecryptorPrivate::DecryptMultiResult{dropped, false}));
     }
 
     void expectPush(size_t first, size_t count)
@@ -231,6 +238,20 @@ TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldReleaseNotPushedBuffersWhenP
 }
 
 /**
+ * Test that all buffers are dropped without pushing, when the decryption is interrupted by the flush.
+ */
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldDropBuffersWhenDecryptionIsFlushing)
+{
+    chainBuffers(0, 2);
+
+    markBatchEnd(2);
+    EXPECT_CALL(*m_sut, decryptMulti(nullptr))
+        .WillOnce(Return(GstRialtoBatchDecryptorPrivate::DecryptMultiResult{noneDropped(3), true}));
+    expectUnref(0, 3);
+    EXPECT_EQ(GST_FLOW_FLUSHING, m_sut->chain(&m_buffers[2]));
+}
+
+/**
  * Test that caps received in caps event are used for decryption.
  */
 TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldDecryptWithCapsFromCapsEvent)
@@ -335,6 +356,62 @@ TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldForwardNonSerializedEventWit
 
     // The buffers are still kept and released on destruction
     expectUnref(0, 2);
+    m_sut.reset();
+}
+
+/**
+ * Test that flush start wakes up the decryption waiting for the usable key.
+ */
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldStopWaitingForUsableKeyOnFlushStart)
+{
+    // The current key (no key selected yet) is pending, so the decryption waits until the key status changes
+    m_sut->onKeyStatusChanged(kKeyId, KeyStatus::PENDING);
+
+    GstRialtoBatchDecryptorPrivateTestable::DecryptResult result{
+        GstRialtoBatchDecryptorPrivateTestable::DecryptResult::OK};
+    std::thread decryptThread{[&]()
+                              {
+                                  result = m_sut->decryptWithRetries(true,
+                                                                     []()
+                                                                     {
+                                                                         ADD_FAILURE() << "Decrypted while flushing";
+                                                                         return wrappers::DecryptionStatus::OK;
+                                                                     });
+                              }};
+
+    expectForwardEvent();
+    EXPECT_TRUE(m_sut->sinkEvent(&m_sinkPad, m_parent, createEvent(GST_EVENT_FLUSH_START)));
+
+    decryptThread.join();
+    EXPECT_EQ(GstRialtoBatchDecryptorPrivateTestable::DecryptResult::FLUSHING, result);
+}
+
+/**
+ * Test that decryption is possible again after flush stop.
+ */
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldDecryptAfterFlushStop)
+{
+    expectForwardEvent();
+    EXPECT_TRUE(m_sut->sinkEvent(&m_sinkPad, m_parent, createEvent(GST_EVENT_FLUSH_START)));
+    expectForwardEvent();
+    EXPECT_TRUE(m_sut->sinkEvent(&m_sinkPad, m_parent, createEvent(GST_EVENT_FLUSH_STOP)));
+
+    m_sut->onKeyStatusChanged(kKeyId, KeyStatus::USABLE);
+    EXPECT_EQ(GstRialtoBatchDecryptorPrivateTestable::DecryptResult::OK,
+              m_sut->decryptWithRetries(true, []() { return wrappers::DecryptionStatus::OK; }));
+}
+
+/**
+ * Test that accumulated buffers are released when the state is changed to ready.
+ */
+TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldReleaseBuffersOnStateChangeToReady)
+{
+    chainBuffers(0, 2);
+
+    expectUnref(0, 2);
+    m_sut->onStateChangeToReady();
+
+    // Nothing is left to release on destruction
     m_sut.reset();
 }
 
