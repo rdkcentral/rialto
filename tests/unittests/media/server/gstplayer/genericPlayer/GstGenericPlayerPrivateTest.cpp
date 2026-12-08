@@ -967,6 +967,29 @@ TEST_F(GstGenericPlayerPrivateTest, shouldCreateClearGstBuffer)
     EXPECT_EQ(GST_BUFFER_DURATION(&buffer), kDuration);
 }
 
+TEST_F(GstGenericPlayerPrivateTest, shouldCopyOnlyNfKeyframeFlagWhilePreservingDestinationFlags)
+{
+    constexpr uint32_t nfKeyframeFlag{GST_BUFFER_FLAG_LAST << 1};
+    constexpr uint32_t unrelatedCustomFlag{GST_BUFFER_FLAG_LAST << 2};
+    constexpr uint32_t standardFlags{GST_BUFFER_FLAG_DISCONT | GST_BUFFER_FLAG_DELTA_UNIT};
+    constexpr uint32_t destinationFlags{GST_BUFFER_FLAG_LIVE | GST_BUFFER_FLAG_HEADER};
+
+    for (const uint32_t sourceFlags : {nfKeyframeFlag | standardFlags | unrelatedCustomFlag, standardFlags, 0u})
+    {
+        SCOPED_TRACE(sourceFlags);
+        GstBuffer buffer{};
+        GST_BUFFER_FLAGS(&buffer) = destinationFlags;
+        IMediaPipeline::MediaSegmentVideo mediaSegment{kSourceId, kTimeStamp, kDuration, kWidth, kHeight, kFrameRate};
+        mediaSegment.setBufferFlags(sourceFlags);
+        EXPECT_CALL(*m_gstWrapperMock, gstBufferNewAllocate(nullptr, mediaSegment.getDataLength(), nullptr))
+            .WillOnce(Return(&buffer));
+        EXPECT_CALL(*m_gstWrapperMock, gstBufferFill(&buffer, 0, mediaSegment.getData(), mediaSegment.getDataLength()));
+
+        EXPECT_EQ(m_sut->createBuffer(mediaSegment), &buffer);
+        EXPECT_EQ(GST_BUFFER_FLAGS(&buffer), destinationFlags | (sourceFlags & nfKeyframeFlag));
+    }
+}
+
 TEST_F(GstGenericPlayerPrivateTest, shouldCreateCENSEncryptedGstBuffer)
 {
     GstBuffer buffer{}, initVectorBuffer{}, keyIdBuffer{}, subSamplesBuffer{};
