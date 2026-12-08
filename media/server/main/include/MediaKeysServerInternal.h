@@ -85,6 +85,10 @@ public:
                                         const std::vector<uint8_t> &initData,
                                         const LimitedDurationLicense &ldlState) override;
 
+    void generateRequestAsync(int32_t keySessionId, InitDataType initDataType, const std::vector<uint8_t> &initData,
+                              const LimitedDurationLicense &ldlState,
+                              std::function<void(MediaKeyErrorStatus)> onDone) override;
+
     MediaKeyErrorStatus loadSession(int32_t keySessionId, const std::string &cdmKeySessionId) override;
 
     MediaKeyErrorStatus updateSession(int32_t keySessionId, const std::vector<uint8_t> &responseData) override;

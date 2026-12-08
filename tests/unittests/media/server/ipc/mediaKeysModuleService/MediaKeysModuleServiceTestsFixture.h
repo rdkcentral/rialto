@@ -102,6 +102,7 @@ public:
     void sendCreateKeySessionRequestWithInvalidIpcAndReceiveFailedResponse();
     void sendGenerateRequestRequestAndReceiveResponse();
     void sendGenerateRequestRequestAndReceiveErrorResponse();
+    void sendGenerateRequestRequestAndReceiveResponseWhenCdmServiceIsDone();
     void sendLoadSessionRequestAndReceiveResponse();
     void sendLoadSessionRequestAndReceiveErrorResponse();
     void sendUpdateSessionRequestAndReceiveResponse();

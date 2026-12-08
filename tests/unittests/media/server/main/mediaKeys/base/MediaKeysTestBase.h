@@ -74,6 +74,7 @@ protected:
     void destroyMediaKeys();
     void createKeySession(std::string keySystem);
     void mainThreadWillEnqueueTaskAndWait();
+    void mainThreadWillEnqueueTask(firebolt::rialto::server::IMainThread::Task &task);
     void mainThreadWillEnqueueTaskAndWaitMultiple(int numberOfTimes);
 };
 

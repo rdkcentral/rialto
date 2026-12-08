@@ -169,9 +169,9 @@ MediaKeyErrorStatus CdmService::createKeySession(int mediaKeysHandle, KeySession
     return status;
 }
 
-MediaKeyErrorStatus CdmService::generateRequest(int mediaKeysHandle, int32_t keySessionId, InitDataType initDataType,
-                                                const std::vector<uint8_t> &initData,
-                                                const LimitedDurationLicense &ldlState)
+void CdmService::generateRequest(int mediaKeysHandle, int32_t keySessionId, InitDataType initDataType,
+                                 const std::vector<uint8_t> &initData, const LimitedDurationLicense &ldlState,
+                                 std::function<void(MediaKeyErrorStatus)> onDone)
 {
     RIALTO_SERVER_LOG_DEBUG("CdmService requested to generate request: %d", mediaKeysHandle);
 
@@ -180,13 +180,14 @@ MediaKeyErrorStatus CdmService::generateRequest(int mediaKeysHandle, int32_t key
     if (mediaKeysIter == m_mediaKeys.end())
     {
         RIALTO_SERVER_LOG_ERROR("Media keys handle: %d does not exists", mediaKeysHandle);
-        return MediaKeyErrorStatus::FAIL;
+        onDone(MediaKeyErrorStatus::FAIL);
+        return;
     }
     if (LimitedDurationLicense::NOT_SPECIFIED != ldlState && m_sessionInfo.find(keySessionId) != m_sessionInfo.end())
     {
         m_sessionInfo[keySessionId].isExtendedInterfaceUsed = true;
     }
-    return mediaKeysIter->second->generateRequest(keySessionId, initDataType, initData, ldlState);
+    mediaKeysIter->second->generateRequestAsync(keySessionId, initDataType, initData, ldlState, std::move(onDone));
 }
 
 MediaKeyErrorStatus CdmService::loadSession(int mediaKeysHandle, int32_t keySessionId, const std::string &cdmKeySessionId)

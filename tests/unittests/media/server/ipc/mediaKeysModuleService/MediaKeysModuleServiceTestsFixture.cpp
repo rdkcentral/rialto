@@ -30,6 +30,7 @@
 using testing::_;
 using testing::DoAll;
 using testing::Invoke;
+using testing::InvokeArgument;
 using testing::Return;
 using testing::SaveArg;
 using testing::SetArgReferee;
@@ -170,16 +171,44 @@ void MediaKeysModuleServiceTests::cdmServiceWillGenerateRequest()
 {
     expectRequestSuccess();
     EXPECT_CALL(m_cdmServiceMock,
-                generateRequest(kHardcodedMediaKeysHandle, kKeySessionId, kInitDataType, kInitData, kLdlState))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+                generateRequest(kHardcodedMediaKeysHandle, kKeySessionId, kInitDataType, kInitData, kLdlState, _))
+        .WillOnce(InvokeArgument<5>(firebolt::rialto::MediaKeyErrorStatus::OK));
 }
 
 void MediaKeysModuleServiceTests::cdmServiceWillFailToGenerateRequest()
 {
     expectRequestSuccess();
     EXPECT_CALL(m_cdmServiceMock,
-                generateRequest(kHardcodedMediaKeysHandle, kKeySessionId, kInitDataType, kInitData, kLdlState))
-        .WillOnce(Return(kErrorStatus));
+                generateRequest(kHardcodedMediaKeysHandle, kKeySessionId, kInitDataType, kInitData, kLdlState, _))
+        .WillOnce(InvokeArgument<5>(kErrorStatus));
+}
+
+void MediaKeysModuleServiceTests::sendGenerateRequestRequestAndReceiveResponseWhenCdmServiceIsDone()
+{
+    std::function<void(firebolt::rialto::MediaKeyErrorStatus)> onDone;
+    EXPECT_CALL(m_cdmServiceMock,
+                generateRequest(kHardcodedMediaKeysHandle, kKeySessionId, kInitDataType, kInitData, kLdlState, _))
+        .WillOnce(SaveArg<5>(&onDone));
+
+    firebolt::rialto::GenerateRequestRequest request;
+    firebolt::rialto::GenerateRequestResponse response;
+
+    request.set_media_keys_handle(kHardcodedMediaKeysHandle);
+    request.set_key_session_id(kKeySessionId);
+    request.set_init_data_type(convertInitDataType(kInitDataType));
+    request.set_ldl_state(convertLimitedDurationLicense(kLdlState));
+
+    for (auto it = kInitData.begin(); it != kInitData.end(); it++)
+    {
+        request.add_init_data(*it);
+    }
+
+    m_service->generateRequest(m_controllerMock.get(), &request, &response, m_closureMock.get());
+    ASSERT_TRUE(onDone);
+
+    expectRequestSuccess();
+    onDone(firebolt::rialto::MediaKeyErrorStatus::OK);
+    EXPECT_EQ(firebolt::rialto::MediaKeyErrorStatus::OK, convertMediaKeyErrorStatus(response.error_status()));
 }
 
 void MediaKeysModuleServiceTests::cdmServiceWillLoadSession()

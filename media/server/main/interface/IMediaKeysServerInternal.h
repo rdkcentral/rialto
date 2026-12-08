@@ -36,6 +36,7 @@
 #include "IMediaKeys.h"
 #include "MediaCommon.h"
 #include <cstdint>
+#include <functional>
 #include <gst/gst.h>
 #include <memory>
 #include <string>
@@ -109,6 +110,19 @@ public:
      */
     virtual wrappers::DecryptionStatus decryptMulti(int32_t keySessionId, std::vector<GstBuffer *> &bufferVec,
                                                     GstCaps *caps) = 0;
+
+    /**
+     * @brief Generates a licence request asynchronously.
+     *
+     * @param[in] keySessionId : The key session id for the session.
+     * @param[in] initDataType : The init data type.
+     * @param[in] initData     : The init data.
+     * @param[in] ldlState     : The Limited Duration License state. Most of key systems do not need this parameter.
+     * @param[in] onDone       : Callback called with the result on the media keys thread.
+     */
+    virtual void generateRequestAsync(int32_t keySessionId, InitDataType initDataType,
+                                      const std::vector<uint8_t> &initData, const LimitedDurationLicense &ldlState,
+                                      std::function<void(MediaKeyErrorStatus)> onDone) = 0;
 
     /**
      * @brief Checks, if MediaKeys main thread is not deadlocked
