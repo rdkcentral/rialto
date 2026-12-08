@@ -837,6 +837,46 @@ void GenericTasksTestsBase::shouldSetupVideoElementWithPendingImmediateOutput()
     expectSetupVideoSinkElement();
 }
 
+void GenericTasksTestsBase::shouldSkipImmediateOutputAlreadyAppliedInElementSetup()
+{
+    testContext->m_context.pendingImmediateOutputForVideo = true;
+    testContext->m_context.immediateOutputAppliedInElementSetup = testContext->m_element;
+    testContext->m_context.immediateOutputValueAppliedInElementSetup = true;
+    EXPECT_CALL(*testContext->m_glibWrapper, gTypeName(G_OBJECT_TYPE(testContext->m_element)))
+        .WillOnce(Return(kElementTypeName.c_str()));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
+    expectSetupVideoSinkElement();
+}
+
+void GenericTasksTestsBase::shouldSetImmediateOutputWhenElementSetupAppliedDifferentValue()
+{
+    testContext->m_context.pendingImmediateOutputForVideo = true;
+    testContext->m_context.immediateOutputAppliedInElementSetup = testContext->m_element;
+    testContext->m_context.immediateOutputValueAppliedInElementSetup = false;
+    EXPECT_CALL(*testContext->m_glibWrapper, gTypeName(G_OBJECT_TYPE(testContext->m_element)))
+        .WillOnce(Return(kElementTypeName.c_str()));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
+    EXPECT_CALL(testContext->m_gstPlayer, setImmediateOutput());
+    expectSetupVideoSinkElement();
+}
+
+void GenericTasksTestsBase::checkImmediateOutputNotPending()
+{
+    EXPECT_FALSE(testContext->m_context.pendingImmediateOutputForVideo.has_value());
+    EXPECT_EQ(testContext->m_context.immediateOutputAppliedInElementSetup.load(), nullptr);
+}
+
+void GenericTasksTestsBase::checkElementSetupMarkCleared()
+{
+    EXPECT_EQ(testContext->m_context.immediateOutputAppliedInElementSetup.load(), nullptr);
+}
+
 void GenericTasksTestsBase::shouldSetupAudioSinkElementWithPendingLowLatency()
 {
     testContext->m_context.pendingLowLatency = true;
@@ -3863,6 +3903,7 @@ void GenericTasksTestsBase::triggerSetImmediateOutput()
     task.execute();
 
     EXPECT_EQ(testContext->m_context.pendingImmediateOutputForVideo, true);
+    EXPECT_EQ(testContext->m_context.requestedImmediateOutputForVideo.load(), 1);
 }
 
 void GenericTasksTestsBase::triggerAudioSetImmediateOutput()

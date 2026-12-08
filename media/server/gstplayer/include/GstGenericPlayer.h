@@ -273,6 +273,13 @@ private:
     static void setupElement(GstElement *pipeline, GstElement *element, GstGenericPlayer *self);
 
     /**
+     * @brief Sets requested immediate-output on video sink. Called by the Gstreamer thread
+     *
+     * @param[in] element   : an element that was added to the playbin hierarchy
+     */
+    void applyImmediateOutputInElementSetup(GstElement *element);
+
+    /**
      * @brief Callback on element-setup. Called by the Gstreamer thread
      *
      * @param[in] pipeline  : The pipeline the signal was fired from.

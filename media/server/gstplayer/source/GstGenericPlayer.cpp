@@ -578,6 +578,8 @@ void GstGenericPlayer::setupElement(GstElement *pipeline, GstElement *element, G
 {
     RIALTO_SERVER_LOG_DEBUG("Element %s added to the pipeline", GST_ELEMENT_NAME(element));
 
+    self->applyImmediateOutputInElementSetup(element);
+
     // Track decoder and output elements for ElementToSourceMapper metrics enrichment
     if (self->m_metrics && self->m_metrics->getElementToSourceMapper())
     {
@@ -593,6 +595,24 @@ void GstGenericPlayer::setupElement(GstElement *pipeline, GstElement *element, G
     {
         self->m_workerThread->enqueueTask(self->m_taskFactory->createSetupElement(self->m_context, *self, element));
     }
+}
+
+void GstGenericPlayer::applyImmediateOutputInElementSetup(GstElement *element)
+{
+    const int requested{m_context.requestedImmediateOutputForVideo.load()};
+    if (requested < 0 || !isVideoSink(*m_gstWrapper, element) ||
+        !m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(element), "immediate-output"))
+    {
+        return;
+    }
+
+    const bool immediateOutput{requested == 1};
+    gboolean immediateOutputGboolean{immediateOutput ? TRUE : FALSE};
+    m_glibWrapper->gObjectSet(element, "immediate-output", immediateOutputGboolean, nullptr);
+    m_context.immediateOutputValueAppliedInElementSetup = immediateOutput;
+    m_context.immediateOutputAppliedInElementSetup = element;
+    RIALTO_SERVER_LOG_MIL("Applied immediate-output=%s to '%s' in element-setup", immediateOutput ? "TRUE" : "FALSE",
+                          GST_ELEMENT_NAME(element));
 }
 
 void GstGenericPlayer::trackMetricElement(GstElement *element, MediaSourceType type)

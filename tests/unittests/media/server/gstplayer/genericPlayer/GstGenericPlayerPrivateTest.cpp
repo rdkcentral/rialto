@@ -213,6 +213,23 @@ protected:
         EXPECT_CALL(*m_glibWrapperMock, gObjectSetStub(m_realElement, StrEq(propertyName))).Times(1);
     }
 
+    void expectElementIsVideoSink(GstElement *element, bool isVideoSink)
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstElementGetFactory(element)).WillRepeatedly(Return(m_factory));
+        EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryListIsType(m_factory, _)).WillRepeatedly(Return(FALSE));
+        EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryListIsType(m_factory, GST_ELEMENT_FACTORY_TYPE_SINK |
+                                                                                  GST_ELEMENT_FACTORY_TYPE_MEDIA_VIDEO))
+            .WillRepeatedly(Return(isVideoSink ? TRUE : FALSE));
+    }
+
+    void expectSetupElementTaskQueued(GstElement *element)
+    {
+        std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};
+        EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*task), execute());
+        EXPECT_CALL(*m_gstWrapperMock, gstObjectRef(element));
+        EXPECT_CALL(m_taskFactoryMock, createSetupElement(_, _, element)).WillOnce(Return(ByMove(std::move(task))));
+    }
+
     GenericPlayerContext *getPlayerContext()
     {
         GenericPlayerContext *saveContext;
@@ -532,6 +549,65 @@ TEST_F(GstGenericPlayerPrivateTest, shouldSetImmediateOutput)
     expectSetProperty(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kImmediateOutputStr, true);
     EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(m_realElement)).Times(1);
     EXPECT_TRUE(m_sut->setImmediateOutput());
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldApplyRequestedImmediateOutputToVideoSinkInElementSetup)
+{
+    modifyContext([&](GenericPlayerContext &context) { context.requestedImmediateOutputForVideo = 1; });
+    expectElementIsVideoSink(m_realElement, true);
+    expectSetProperty(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kImmediateOutputStr, true);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->immediateOutputAppliedInElementSetup.load(), m_realElement);
+    EXPECT_TRUE(getPlayerContext()->immediateOutputValueAppliedInElementSetup.load());
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldApplyRequestedImmediateOutputFalseToVideoSinkInElementSetup)
+{
+    modifyContext([&](GenericPlayerContext &context) { context.requestedImmediateOutputForVideo = 0; });
+    expectElementIsVideoSink(m_realElement, true);
+    expectSetProperty(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kImmediateOutputStr, false);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->immediateOutputAppliedInElementSetup.load(), m_realElement);
+    EXPECT_FALSE(getPlayerContext()->immediateOutputValueAppliedInElementSetup.load());
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotApplyImmediateOutputInElementSetupWhenNotRequested)
+{
+    expectElementIsVideoSink(m_realElement, true);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->immediateOutputAppliedInElementSetup.load(), nullptr);
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotApplyImmediateOutputInElementSetupForNonVideoSink)
+{
+    modifyContext([&](GenericPlayerContext &context) { context.requestedImmediateOutputForVideo = 1; });
+    expectElementIsVideoSink(m_realElement, false);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->immediateOutputAppliedInElementSetup.load(), nullptr);
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotApplyImmediateOutputInElementSetupWhenSinkHasNoProperty)
+{
+    modifyContext([&](GenericPlayerContext &context) { context.requestedImmediateOutputForVideo = 1; });
+    expectElementIsVideoSink(m_realElement, true);
+    expectPropertyDoesntExist(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kImmediateOutputStr);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->immediateOutputAppliedInElementSetup.load(), nullptr);
 }
 
 TEST_F(GstGenericPlayerPrivateTest, shouldFailToSetReportDecodeErrorsIfPropertyDoesntExist)
