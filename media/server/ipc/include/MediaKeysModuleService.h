@@ -21,7 +21,9 @@
 #define FIREBOLT_RIALTO_SERVER_IPC_MEDIA_KEYS_MODULE_SERVICE_H_
 
 #include "ICdmService.h"
+#include "IMainThread.h"
 #include "IMediaKeysModuleService.h"
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <set>
@@ -118,8 +120,34 @@ public:
                              ::google::protobuf::Closure *done) override;
 
 private:
+    /**
+     * @brief Moves a request to the media keys executor thread.
+     *
+     * Called at the start of every request handler. On the IPC thread, it queues the handler on the executor and
+     * returns true (the IPC handler must then return). On the executor thread, or if there is no executor, it returns
+     * false and the handler runs where it is.
+     */
+    template <typename RequestType, typename ResponseType>
+    bool dispatchToExecutor(void (MediaKeysModuleService::*handler)(::google::protobuf::RpcController *,
+                                                                    const RequestType *, ResponseType *,
+                                                                    ::google::protobuf::Closure *),
+                            ::google::protobuf::RpcController *controller, const RequestType *request,
+                            ResponseType *response, ::google::protobuf::Closure *done);
+
     service::ICdmService &m_cdmService;
+
+    /**
+     * @brief Accessed only on the executor thread (or the IPC thread if there is no executor).
+     */
     std::map<std::shared_ptr<::firebolt::rialto::ipc::IClient>, std::set<int>> m_clientMediaKeysHandles;
+
+    /**
+     * @brief Serial executor for all media keys requests. They are served here instead of the IPC thread, so a slow
+     *        media keys call (e.g. updateSession or releaseKeySession waiting for the CDM main thread) does not delay
+     *        other modules' requests (webaudio, media pipeline). Requests are processed in arrival order.
+     */
+    std::shared_ptr<IMainThread> m_executor;
+    uint32_t m_executorClientId{0};
 };
 } // namespace firebolt::rialto::server::ipc
 

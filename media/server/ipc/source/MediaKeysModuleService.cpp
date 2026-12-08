@@ -33,6 +33,12 @@ int generateHandle()
     return mediaKeysHandle++;
 }
 
+/**
+ * @brief True on the media keys executor thread. Set by every task the executor runs; the executor thread runs
+ *        nothing else.
+ */
+thread_local bool tlIsMediaKeysExecutorThread{false};
+
 firebolt::rialto::ProtoMediaKeyErrorStatus
 convertMediaKeyErrorStatus(const firebolt::rialto::MediaKeyErrorStatus &errorStatus)
 {
@@ -156,15 +162,70 @@ std::shared_ptr<IMediaKeysModuleService> MediaKeysModuleServiceFactory::create(s
     return mediaKeysModule;
 }
 
-MediaKeysModuleService::MediaKeysModuleService(service::ICdmService &cdmService) : m_cdmService{cdmService} {}
+MediaKeysModuleService::MediaKeysModuleService(service::ICdmService &cdmService) : m_cdmService{cdmService}
+{
+    std::shared_ptr<IMainThreadFactory> executorFactory = IMainThreadFactory::createFactory();
+    if (executorFactory)
+    {
+        m_executor = executorFactory->createMainThread();
+    }
+    if (m_executor)
+    {
+        m_executor->setName("rlt-cdm-ipc");
+        m_executorClientId = m_executor->registerClient();
+        RIALTO_SERVER_LOG_MIL("Media keys IPC requests are served on a dedicated executor (main thread client '%u')",
+                              m_executorClientId);
+    }
+    else
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to create the media keys executor, media keys requests are served on the IPC "
+                                "thread");
+    }
+}
 
-MediaKeysModuleService::~MediaKeysModuleService() {}
+MediaKeysModuleService::~MediaKeysModuleService()
+{
+    // Destroying the executor runs the tasks still queued and joins its thread. This must happen here, while the
+    // members used by the queued tasks are still alive.
+    m_executor.reset();
+}
+
+template <typename RequestType, typename ResponseType>
+bool MediaKeysModuleService::dispatchToExecutor(
+    void (MediaKeysModuleService::*handler)(::google::protobuf::RpcController *, const RequestType *, ResponseType *,
+                                            ::google::protobuf::Closure *),
+    ::google::protobuf::RpcController *controller, const RequestType *request, ResponseType *response,
+    ::google::protobuf::Closure *done)
+{
+    if (!m_executor || tlIsMediaKeysExecutorThread)
+    {
+        return false;
+    }
+    // The request is owned by the IPC server and deleted when the IPC handler returns, so it is copied. The
+    // controller, response and done closure stay valid until done->Run() is called.
+    auto requestCopy = std::make_shared<RequestType>(*request);
+    m_executor->enqueueTask(m_executorClientId,
+                            [this, handler, controller, requestCopy, response, done]()
+                            {
+                                tlIsMediaKeysExecutorThread = true;
+                                (this->*handler)(controller, requestCopy.get(), response, done);
+                            });
+    return true;
+}
 
 void MediaKeysModuleService::clientConnected(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &ipcClient)
 {
     RIALTO_SERVER_LOG_INFO("Client Connected!");
+    // Requests from this client can only arrive after exportService(), and the executor is FIFO, so the client is
+    // registered before any of its requests is handled.
+    auto registerClientTask = [this, ipcClient]() { m_clientMediaKeysHandles.emplace(ipcClient, std::set<int>()); };
+    if (m_executor)
     {
-        m_clientMediaKeysHandles.emplace(ipcClient, std::set<int>());
+        m_executor->enqueueTask(m_executorClientId, registerClientTask);
+    }
+    else
+    {
+        registerClientTask();
     }
     ipcClient->exportService(shared_from_this());
 }
@@ -172,20 +233,35 @@ void MediaKeysModuleService::clientConnected(const std::shared_ptr<::firebolt::r
 void MediaKeysModuleService::clientDisconnected(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &ipcClient)
 {
     RIALTO_SERVER_LOG_INFO("Client disconnected!");
-    std::set<int> mediaKeysHandles;
+    // Waits on purpose: the executor is FIFO, so when this returns every request of this client queued before the
+    // disconnection has completed and its media keys are destroyed, as it was when everything ran on the IPC thread.
+    // The IPC server invokes this callback without holding its client lock, so replies sent by the queued requests
+    // cannot deadlock with this wait.
+    auto disconnectClientTask = [this, &ipcClient]()
     {
-        auto handleIter = m_clientMediaKeysHandles.find(ipcClient);
-        if (handleIter == m_clientMediaKeysHandles.end())
+        std::set<int> mediaKeysHandles;
         {
-            RIALTO_SERVER_LOG_ERROR("unknown client disconnected");
-            return;
+            auto handleIter = m_clientMediaKeysHandles.find(ipcClient);
+            if (handleIter == m_clientMediaKeysHandles.end())
+            {
+                RIALTO_SERVER_LOG_ERROR("unknown client disconnected");
+                return;
+            }
+            mediaKeysHandles = handleIter->second; // copy to avoid deadlock
+            m_clientMediaKeysHandles.erase(handleIter);
         }
-        mediaKeysHandles = handleIter->second; // copy to avoid deadlock
-        m_clientMediaKeysHandles.erase(handleIter);
-    }
-    for (const auto &mediaKeysHandle : mediaKeysHandles)
+        for (const auto &mediaKeysHandle : mediaKeysHandles)
+        {
+            m_cdmService.destroyMediaKeys(mediaKeysHandle);
+        }
+    };
+    if (m_executor)
     {
-        m_cdmService.destroyMediaKeys(mediaKeysHandle);
+        m_executor->enqueueTaskAndWait(m_executorClientId, disconnectClientTask);
+    }
+    else
+    {
+        disconnectClientTask();
     }
 }
 
@@ -194,6 +270,10 @@ void MediaKeysModuleService::createMediaKeys(::google::protobuf::RpcController *
                                              ::firebolt::rialto::CreateMediaKeysResponse *response,
                                              ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::createMediaKeys, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     auto ipcController = dynamic_cast<firebolt::rialto::ipc::IController *>(controller);
     if (!ipcController)
@@ -225,6 +305,10 @@ void MediaKeysModuleService::destroyMediaKeys(::google::protobuf::RpcController 
                                               ::firebolt::rialto::DestroyMediaKeysResponse *response,
                                               ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::destroyMediaKeys, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     auto ipcController = dynamic_cast<firebolt::rialto::ipc::IController *>(controller);
     if (!ipcController)
@@ -254,6 +338,10 @@ void MediaKeysModuleService::containsKey(::google::protobuf::RpcController *cont
                                          ::firebolt::rialto::ContainsKeyResponse *response,
                                          ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::containsKey, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result = m_cdmService.containsKey(request->media_keys_handle(), request->key_session_id(),
@@ -267,6 +355,10 @@ void MediaKeysModuleService::createKeySession(::google::protobuf::RpcController 
                                               ::firebolt::rialto::CreateKeySessionResponse *response,
                                               ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::createKeySession, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
     auto ipcController = dynamic_cast<firebolt::rialto::ipc::IController *>(controller);
     if (!ipcController)
@@ -296,6 +388,10 @@ void MediaKeysModuleService::generateRequest(::google::protobuf::RpcController *
                                              ::firebolt::rialto::GenerateRequestResponse *response,
                                              ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::generateRequest, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     auto onDone = [response, done](MediaKeyErrorStatus status)
@@ -314,6 +410,10 @@ void MediaKeysModuleService::loadSession(::google::protobuf::RpcController *cont
                                          ::firebolt::rialto::LoadSessionResponse *response,
                                          ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::loadSession, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status = m_cdmService.loadSession(request->media_keys_handle(), request->key_session_id(),
@@ -327,6 +427,10 @@ void MediaKeysModuleService::updateSession(::google::protobuf::RpcController *co
                                            ::firebolt::rialto::UpdateSessionResponse *response,
                                            ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::updateSession, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status = m_cdmService.updateSession(request->media_keys_handle(), request->key_session_id(),
@@ -341,6 +445,10 @@ void MediaKeysModuleService::setDrmHeader(::google::protobuf::RpcController *con
                                           ::firebolt::rialto::SetDrmHeaderResponse *response,
                                           ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::setDrmHeader, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status = m_cdmService.setDrmHeader(request->media_keys_handle(), request->key_session_id(),
@@ -355,6 +463,10 @@ void MediaKeysModuleService::closeKeySession(::google::protobuf::RpcController *
                                              ::firebolt::rialto::CloseKeySessionResponse *response,
                                              ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::closeKeySession, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status = m_cdmService.closeKeySession(request->media_keys_handle(), request->key_session_id());
@@ -367,6 +479,10 @@ void MediaKeysModuleService::removeKeySession(::google::protobuf::RpcController 
                                               ::firebolt::rialto::RemoveKeySessionResponse *response,
                                               ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::removeKeySession, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status = m_cdmService.removeKeySession(request->media_keys_handle(), request->key_session_id());
@@ -379,6 +495,10 @@ void MediaKeysModuleService::deleteDrmStore(::google::protobuf::RpcController *c
                                             ::firebolt::rialto::DeleteDrmStoreResponse *response,
                                             ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::deleteDrmStore, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status = m_cdmService.deleteDrmStore(request->media_keys_handle());
@@ -391,6 +511,10 @@ void MediaKeysModuleService::deleteKeyStore(::google::protobuf::RpcController *c
                                             ::firebolt::rialto::DeleteKeyStoreResponse *response,
                                             ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::deleteKeyStore, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status = m_cdmService.deleteKeyStore(request->media_keys_handle());
@@ -403,6 +527,10 @@ void MediaKeysModuleService::getDrmStoreHash(::google::protobuf::RpcController *
                                              ::firebolt::rialto::GetDrmStoreHashResponse *response,
                                              ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::getDrmStoreHash, controller, request, response, done))
+    {
+        return;
+    }
     std::vector<unsigned char> drmStoreHash;
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
@@ -420,6 +548,10 @@ void MediaKeysModuleService::getKeyStoreHash(::google::protobuf::RpcController *
                                              ::firebolt::rialto::GetKeyStoreHashResponse *response,
                                              ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::getKeyStoreHash, controller, request, response, done))
+    {
+        return;
+    }
     std::vector<unsigned char> keyStoreHash;
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
@@ -437,6 +569,10 @@ void MediaKeysModuleService::getLdlSessionsLimit(::google::protobuf::RpcControll
                                                  ::firebolt::rialto::GetLdlSessionsLimitResponse *response,
                                                  ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::getLdlSessionsLimit, controller, request, response, done))
+    {
+        return;
+    }
     uint32_t ldlLimit{0};
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
@@ -451,6 +587,10 @@ void MediaKeysModuleService::getLastDrmError(::google::protobuf::RpcController *
                                              ::firebolt::rialto::GetLastDrmErrorResponse *response,
                                              ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::getLastDrmError, controller, request, response, done))
+    {
+        return;
+    }
     uint32_t errorCode{0};
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
@@ -466,6 +606,10 @@ void MediaKeysModuleService::getDrmTime(::google::protobuf::RpcController *contr
                                         ::firebolt::rialto::GetDrmTimeResponse *response,
                                         ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::getDrmTime, controller, request, response, done))
+    {
+        return;
+    }
     uint64_t drmTime{0};
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
@@ -480,6 +624,10 @@ void MediaKeysModuleService::getCdmKeySessionId(::google::protobuf::RpcControlle
                                                 ::firebolt::rialto::GetCdmKeySessionIdResponse *response,
                                                 ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::getCdmKeySessionId, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     std::string cdmKeySessionId;
@@ -495,6 +643,10 @@ void MediaKeysModuleService::releaseKeySession(::google::protobuf::RpcController
                                                ::firebolt::rialto::ReleaseKeySessionResponse *response,
                                                ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::releaseKeySession, controller, request, response, done))
+    {
+        return;
+    }
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status = m_cdmService.releaseKeySession(request->media_keys_handle(), request->key_session_id());
@@ -507,6 +659,10 @@ void MediaKeysModuleService::getMetricSystemData(::google::protobuf::RpcControll
                                                  ::firebolt::rialto::GetMetricSystemDataResponse *response,
                                                  ::google::protobuf::Closure *done)
 {
+    if (dispatchToExecutor(&MediaKeysModuleService::getMetricSystemData, controller, request, response, done))
+    {
+        return;
+    }
     std::vector<uint8_t> buffer;
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
