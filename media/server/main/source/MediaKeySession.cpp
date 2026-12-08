@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -285,6 +286,47 @@ wrappers::DecryptionStatus MediaKeySession::decrypt(GstBuffer *encrypted, GstCap
     }
 
     if ((checkForOcdmErrors("decrypt")) && (wrappers::DecryptionStatus::OK == status))
+    {
+        status = wrappers::DecryptionStatus::FAIL;
+    }
+
+    return status;
+}
+
+wrappers::DecryptionStatus MediaKeySession::decryptMulti(std::vector<GstBuffer *> &bufferVec, GstCaps *caps)
+{
+    constexpr uint32_t kHdcpOutputProtectionFailure{4427};
+
+    initOcdmErrorChecking();
+
+    wrappers::DecryptionStatus status = m_ocdmSession->decryptBufferMulti(bufferVec, caps);
+    if (wrappers::DecryptionStatus::OUTPUT_RESTRICTED == status)
+    {
+        RIALTO_SERVER_LOG_WARN("Decrypt failed due to HDCP output protection");
+    }
+    else if (wrappers::DecryptionStatus::OK != status)
+    {
+        uint32_t lastDrmError{0};
+        m_ocdmSession->getLastDrmError(lastDrmError);
+        if (lastDrmError == kHdcpOutputProtectionFailure)
+        {
+            RIALTO_SERVER_LOG_WARN("Decrypt failed due to HDCP output protection (DRM error %u)", lastDrmError);
+            status = wrappers::DecryptionStatus::OUTPUT_RESTRICTED;
+        }
+
+        // Log decrypt failures once and re-enable logging only after a successful decrypt.
+        if ((wrappers::DecryptionStatus::OUTPUT_RESTRICTED != status) && !m_decryptErrorLogged)
+        {
+            RIALTO_SERVER_LOG_ERROR("Failed to decrypt buffer");
+            m_decryptErrorLogged = true;
+        }
+    }
+    else
+    {
+        m_decryptErrorLogged = false;
+    }
+
+    if ((checkForOcdmErrors("decryptMulti")) && (wrappers::DecryptionStatus::OK == status))
     {
         status = wrappers::DecryptionStatus::FAIL;
     }

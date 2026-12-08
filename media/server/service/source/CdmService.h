@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -22,6 +23,7 @@
 
 #include "ICdmService.h"
 #include "IDecryptionService.h"
+#include "IOcdm.h"
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -60,7 +62,8 @@ class CdmService : public ICdmService, public IDecryptionService
 
 public:
     CdmService(std::shared_ptr<IMediaKeysServerInternalFactory> &&mediaKeysFactory,
-               std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory);
+               std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory,
+               std::shared_ptr<firebolt::rialto::wrappers::IOcdmFactory> &&ocdmFactory);
     virtual ~CdmService();
 
     bool switchToActive() override;
@@ -102,7 +105,10 @@ public:
     bool isServerCertificateSupported(const std::string &keySystem) override;
     bool getSupportedRobustnessLevels(const std::string &keySystem, std::vector<std::string> &robustnessLevels) override;
     wrappers::DecryptionStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) override;
+    wrappers::DecryptionStatus decryptMulti(int32_t keySessionId, std::vector<GstBuffer *> &bufferVec,
+                                            GstCaps *caps) override;
     bool isExtendedInterfaceUsed(int32_t keySessionId) override;
+    bool isBatchDecryptionSupported() override;
     MediaKeyErrorStatus selectKeyId(int32_t keySessionId, const std::vector<uint8_t> &keyId) override;
     void incrementSessionIdUsageCounter(int32_t keySessionId) override;
     void decrementSessionIdUsageCounter(int32_t keySessionId) override;
@@ -117,6 +123,7 @@ public:
 private:
     std::shared_ptr<IMediaKeysServerInternalFactory> m_mediaKeysFactory;
     std::shared_ptr<IMediaKeysCapabilitiesFactory> m_mediaKeysCapabilitiesFactory;
+    std::shared_ptr<firebolt::rialto::wrappers::IOcdmFactory> m_ocdmFactory;
     std::atomic<bool> m_isActive;
     std::atomic<std::chrono::milliseconds> m_decryptionWaitTime;
     std::atomic<unsigned int> m_decryptionMaxRetries;

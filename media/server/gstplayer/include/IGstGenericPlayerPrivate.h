@@ -205,6 +205,16 @@ public:
     virtual void attachData(const firebolt::rialto::MediaSourceType mediaType) = 0;
 
     /**
+     * @brief Marks the buffer as the last one of the data received from the client in one haveData call,
+     *        so the batch decryptor decrypts the buffers accumulated so far. Has no effect if batch decryption
+     *        is disabled or the source has no drm. Must be called before the buffer is attached.
+     *
+     * @param[in] mediaType : The media type of the buffer.
+     * @param[in] buffer    : The last buffer of the data.
+     */
+    virtual void markBatchEnd(const firebolt::rialto::MediaSourceType mediaType, GstBuffer *buffer) = 0;
+
+    /**
      * @brief Checks the new audio mediaSegment metadata and updates the caps accordingly.
      */
     virtual void updateAudioCaps(int32_t rate, int32_t channels, const std::shared_ptr<CodecData> &codecData) = 0;
