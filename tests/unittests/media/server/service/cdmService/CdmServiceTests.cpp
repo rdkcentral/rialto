@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -392,6 +393,45 @@ TEST_F(CdmServiceTests, shouldFailToDecryptWhenMediaKeysIsNotFoundForSession)
     mediaKeysFactoryWillCreateMediaKeys();
     createMediaKeysShouldSucceed();
     decryptShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus::FAIL);
+    destroyMediaKeysShouldSucceed();
+}
+
+TEST_F(CdmServiceTests, shouldDecryptMulti)
+{
+    triggerSwitchToActiveSuccess();
+    mediaKeysFactoryWillCreateMediaKeys();
+    createMediaKeysShouldSucceed();
+    mediaKeysWillCreateKeySessionWithStatus(firebolt::rialto::MediaKeyErrorStatus::OK);
+    createKeySessionShouldSucceed();
+    mediaKeysWillDecryptMultiWithStatus(firebolt::rialto::wrappers::DecryptionStatus::OK);
+    decryptMultiShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus::OK);
+    destroyMediaKeysShouldSucceed();
+}
+
+TEST_F(CdmServiceTests, shouldFailToDecryptMultiWhenNoMediaKeys)
+{
+    triggerSwitchToActiveSuccess();
+    decryptMultiShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus::FAIL);
+}
+
+TEST_F(CdmServiceTests, shouldFailToDecryptMultiWhenMediaKeysFails)
+{
+    triggerSwitchToActiveSuccess();
+    mediaKeysFactoryWillCreateMediaKeys();
+    createMediaKeysShouldSucceed();
+    mediaKeysWillCreateKeySessionWithStatus(firebolt::rialto::MediaKeyErrorStatus::OK);
+    createKeySessionShouldSucceed();
+    mediaKeysWillDecryptMultiWithStatus(firebolt::rialto::wrappers::DecryptionStatus::INVALID_SESSION);
+    decryptMultiShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus::INVALID_SESSION);
+    destroyMediaKeysShouldSucceed();
+}
+
+TEST_F(CdmServiceTests, shouldFailToDecryptMultiWhenMediaKeysIsNotFoundForSession)
+{
+    triggerSwitchToActiveSuccess();
+    mediaKeysFactoryWillCreateMediaKeys();
+    createMediaKeysShouldSucceed();
+    decryptMultiShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus::FAIL);
     destroyMediaKeysShouldSucceed();
 }
 
@@ -920,6 +960,26 @@ TEST_F(CdmServiceTests, shouldFailToGetMetricSystemDataWhenMediaKeysFails)
     mediaKeysWillGetMetricSystemDataWithStatus(firebolt::rialto::MediaKeyErrorStatus::INVALID_STATE);
     getMetricSystemDataShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus::INVALID_STATE);
     destroyMediaKeysShouldSucceed();
+}
+
+TEST_F(CdmServiceTests, shouldReturnBatchDecryptionSupported)
+{
+    ocdmFactoryWillReturnOcdm();
+    ocdmWillReturnBatchDecryptionSupported(true);
+    isBatchDecryptionSupportedShouldReturn(true);
+}
+
+TEST_F(CdmServiceTests, shouldReturnBatchDecryptionNotSupported)
+{
+    ocdmFactoryWillReturnOcdm();
+    ocdmWillReturnBatchDecryptionSupported(false);
+    isBatchDecryptionSupportedShouldReturn(false);
+}
+
+TEST_F(CdmServiceTests, shouldReturnBatchDecryptionNotSupportedWhenNoOcdm)
+{
+    ocdmFactoryWillReturnNullptr();
+    isBatchDecryptionSupportedShouldReturn(false);
 }
 
 TEST_F(CdmServiceTests, shouldReturnDefaultDecryptionRetryParams)

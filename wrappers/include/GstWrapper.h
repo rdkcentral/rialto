@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -660,6 +661,21 @@ public:
     }
 
     void gstPadRemoveProbe(GstPad *pad, gulong id) override { gst_pad_remove_probe(pad, id); }
+
+    GstFlowReturn gstPadPush(GstPad *pad, GstBuffer *buffer) override { return gst_pad_push(pad, buffer); }
+
+    gboolean gstPadSetCaps(GstPad *pad, GstCaps *caps) override { return gst_pad_set_caps(pad, caps); }
+
+    gboolean gstPadEventDefault(GstPad *pad, GstObject *parent, GstEvent *event) override
+    {
+        return gst_pad_event_default(pad, parent, event);
+    }
+
+    void gstEventParseCaps(GstEvent *event, GstCaps **caps) override { gst_event_parse_caps(event, caps); }
+
+    void gstEventUnref(GstEvent *event) override { gst_event_unref(event); }
+
+    gboolean gstCapsReplace(GstCaps **oldCaps, GstCaps *newCaps) override { return gst_caps_replace(oldCaps, newCaps); }
 };
 
 }; // namespace firebolt::rialto::wrappers

@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -71,6 +72,8 @@ public:
     void mediaPipelineWillFailToSetImmediateOutput();
     void mediaPipelineWillSetReportDecodeErrors();
     void mediaPipelineWillFailToSetReportDecodeErrors();
+    void mediaPipelineWillSetBatchDecryption();
+    void mediaPipelineWillFailToSetBatchDecryption();
     void mediaPipelineWillSetMetricSubscription();
     void mediaPipelineWillFailToSetMetricSubscription();
     void mediaPipelineWillGetImmediateOutput();
@@ -171,6 +174,8 @@ public:
     void getDurationShouldFail();
     void setReportDecodeErrorsShouldSucceed();
     void setReportDecodeErrorsShouldFail();
+    void setBatchDecryptionShouldSucceed();
+    void setBatchDecryptionShouldFail();
     void setMetricSubscriptionShouldSucceed();
     void setMetricSubscriptionShouldFail();
     void setImmediateOutputShouldSucceed();

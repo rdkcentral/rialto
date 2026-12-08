@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -30,6 +31,7 @@
 #include <stdexcept>
 
 #include "FlushWatcher.h"
+#include "GstBatchDecryptionFlags.h"
 #include "GstDispatcherThread.h"
 #include "GstGenericPlayer.h"
 #include "GstProfiler.h"
@@ -1783,6 +1785,18 @@ void GstGenericPlayer::attachData(const firebolt::rialto::MediaSourceType mediaT
     }
 }
 
+void GstGenericPlayer::markBatchEnd(const firebolt::rialto::MediaSourceType mediaType, GstBuffer *buffer)
+{
+    if (m_context.batchDecryption)
+    {
+        auto elem = m_context.streamInfo.find(mediaType);
+        if (elem != m_context.streamInfo.end() && elem->second.hasDrm)
+        {
+            GST_BUFFER_FLAG_SET(buffer, kBatchEndBufferFlag);
+        }
+    }
+}
+
 void GstGenericPlayer::updateAudioCaps(int32_t rate, int32_t channels, const std::shared_ptr<CodecData> &codecData)
 {
     auto elem = m_context.streamInfo.find(firebolt::rialto::MediaSourceType::AUDIO);
@@ -3360,6 +3374,14 @@ void GstGenericPlayer::setUseBuffering(bool useBuffering)
     if (m_workerThread)
     {
         m_workerThread->enqueueTask(m_taskFactory->createSetUseBuffering(m_context, *this, useBuffering));
+    }
+}
+
+void GstGenericPlayer::setBatchDecryption(bool batchDecryption)
+{
+    if (m_workerThread)
+    {
+        m_workerThread->enqueueTask(m_taskFactory->createSetBatchDecryption(m_context, batchDecryption));
     }
 }
 
