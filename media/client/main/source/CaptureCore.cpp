@@ -23,6 +23,8 @@
 
 #include <unistd.h>
 
+#include <utility>
+
 namespace firebolt::rialto::client
 {
 CaptureCore::CaptureCore(const std::shared_ptr<IVideoFrameCaptureIpc> &ipc, std::uint32_t captureId,
@@ -82,7 +84,7 @@ CaptureFrameAcquisition CaptureCore::acquireLocked()
         {
             return CaptureFrameAcquisition{false, m_currentFrame};
         }
-        m_currentFrame = frame;
+        m_currentFrame = std::move(frame);
         return CaptureFrameAcquisition{true, m_currentFrame};
     }
     case CaptureAcquireStatus::NO_NEW_FRAME:

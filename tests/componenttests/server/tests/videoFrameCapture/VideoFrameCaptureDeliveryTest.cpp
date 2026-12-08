@@ -495,9 +495,7 @@ TEST_F(VideoFrameCaptureTeardownTest, shouldReleaseDeleteAndUnloadInOrderWhenThe
     for (int i = 0; i < kHeldFrames; ++i)
         ASSERT_EQ(acquire().status(), VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK);
     closeClientFds();
-    std::FILE *truncated = std::fopen(logPath, "w"); // only the teardown's events count
-    ASSERT_NE(truncated, nullptr);
-    std::fclose(truncated);
+    ASSERT_EQ(truncate(logPath, 0), 0); // only the teardown's events count
 
     // the client dies: its pipeline and captures go with it
     captureSinkWillBeDropped();

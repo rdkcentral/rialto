@@ -82,6 +82,11 @@ TEST_F(VideoFrameCaptureUnsupportedTest, captureFailsAndPlaybackWorks)
     std::shared_ptr<IGLVideoFrameCapture> capture = factory->createGLVideoFrameCapture(nullptr, nullptr);
     EXPECT_EQ(capture, nullptr);
 
+#ifndef RIALTO_ENABLE_VULKAN_CAPTURE
+    // a client built without Vulkan support returns no Vulkan capture
+    EXPECT_EQ(factory->createVulkanVideoFrameCapture(nullptr, nullptr, nullptr, 0, 0), nullptr);
+#endif
+
     // Step 2: Attach and detach a capture
     EXPECT_FALSE(m_mediaPipeline->attachVideoFrameCapture(capture));
     EXPECT_FALSE(m_mediaPipeline->detachVideoFrameCapture());

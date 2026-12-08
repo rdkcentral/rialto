@@ -109,6 +109,8 @@ public:
             m_liveContexts = reinterpret_cast<int (*)()>(dlsym(m_fakeEgl, "fakeEglLiveContexts"));
             m_threadCalls = reinterpret_cast<int (*)()>(dlsym(m_fakeEgl, "fakeEglThreadCallCount"));
             m_resetThreadCalls = reinterpret_cast<void (*)()>(dlsym(m_fakeEgl, "fakeEglResetThreadCallCount"));
+            m_failImages = reinterpret_cast<void (*)(bool)>(dlsym(m_fakeEgl, "fakeEglFailImages"));
+            m_setExtensions = reinterpret_cast<void (*)(const char *)>(dlsym(m_fakeEgl, "fakeEglSetExtensions"));
             auto reset = reinterpret_cast<void (*)()>(dlsym(m_fakeEgl, "fakeEglReset"));
             m_makeCurrent =
                 reinterpret_cast<unsigned (*)(void *, void *, void *, void *)>(dlsym(m_fakeEgl, "eglMakeCurrent"));
@@ -249,6 +251,8 @@ public:
     int (*m_liveContexts)() = nullptr;
     int (*m_threadCalls)() = nullptr;
     void (*m_resetThreadCalls)() = nullptr;
+    void (*m_failImages)(bool) = nullptr;
+    void (*m_setExtensions)(const char *) = nullptr;
     unsigned (*m_makeCurrent)(void *, void *, void *, void *) = nullptr;
 };
 } // namespace firebolt::rialto::client::ct

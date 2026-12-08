@@ -798,7 +798,10 @@ void GstGenericPlayer::releaseCaptureSinkInternal()
     }
     m_context.captureSink = nullptr;
     // a sink that received a session cannot take another one (SoC spec 4.2): it is discarded, not reused
-    m_gstWrapper->gstElementSetState(sink, GST_STATE_NULL);
+    if (m_gstWrapper->gstElementSetState(sink, GST_STATE_NULL) == GST_STATE_CHANGE_FAILURE)
+    {
+        RIALTO_SERVER_LOG_WARN("The capture sink failed to change to NULL");
+    }
     m_glibWrapper->gObjectSet(m_context.pipeline, "video-sink", nullptr, nullptr);
     m_gstWrapper->gstObjectUnref(GST_OBJECT(sink));
 }

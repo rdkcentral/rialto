@@ -24,6 +24,7 @@
 
 #include <exception>
 #include <optional>
+#include <utility>
 
 namespace
 {
@@ -422,7 +423,7 @@ void VideoFrameCaptureModuleService::acquireCurrentFrame(::google::protobuf::Rpc
         {
             ipcController->setReplyFdsOwned(true);
             // only the send outcome says whether the client holds the frame; the callback keeps the runtime alive
-            ipcController->setDeliveryCallback([runtime, ticket](bool delivered)
+            ipcController->setDeliveryCallback([runtime = std::move(runtime), ticket = std::move(ticket)](bool delivered)
                                                { runtime->onDelivery(ticket, delivered); });
         }
         else

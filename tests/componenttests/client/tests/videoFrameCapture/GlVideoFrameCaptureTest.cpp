@@ -62,6 +62,7 @@ TEST_F(GlVideoFrameCaptureTest, lifecycleLeavesNoDescriptorsOrGlObjects)
     ASSERT_TRUE(first.changed);
     ASSERT_NE(first.frame, nullptr);
     EXPECT_EQ(first.frame->textureIds().size(), 1U);
+    EXPECT_EQ(first.frame->textureTarget(), 0x8D65U); // GL_TEXTURE_EXTERNAL_OES
     EXPECT_EQ(m_liveTextures(), 1);
     EXPECT_EQ(openTestMemfds(), 0); // EGL only borrowed the descriptor
 
@@ -143,5 +144,85 @@ TEST_F(GlVideoFrameCaptureTest, capabilitiesFollowTheServerBeforeAndAfterCommit)
 
     serverWillDestroyCapture();
     capture.reset();
+}
+
+/*
+ * Component Test: GL capture when EGL cannot create the image
+ * Test Objective:
+ *  Check that a frame whose EGL image cannot be created is not delivered, and that its slot is released.
+ *
+ * Test Steps:
+ *  Step 1: Make eglCreateImageKHR fail and acquire a frame.
+ *   Expect no new frame and no GL object left.
+ *  Step 2: Destroy the capture.
+ *   Expect the capture's destruction.
+ *
+ * Code:
+ */
+TEST_F(GlVideoFrameCaptureTest, failedImageCreationDeliversNoFrame)
+{
+    auto capture = createCapture();
+    ASSERT_NE(capture, nullptr);
+    ASSERT_TRUE(m_failImages && m_liveTextures && m_liveImages);
+    makeApplicationContextCurrent();
+
+    // Step 1: Acquire with image creation failing
+    m_failImages(true);
+    serverWillReturnFrame(0, 1, false);
+    serverWillRelease(0, 1);
+    GLFrameAcquisition failed = capture->acquireCurrentFrame();
+    EXPECT_FALSE(failed.changed);
+    EXPECT_EQ(failed.frame, nullptr);
+    EXPECT_EQ(m_liveImages(), 0);
+    EXPECT_EQ(m_liveTextures(), 0);
+
+    // Step 2: Destroy
+    serverWillDestroyCapture();
+    capture.reset();
+    m_makeCurrent(m_display, nullptr, nullptr, nullptr);
+}
+
+/*
+ * Component Test: GL teardown without surfaceless contexts
+ * Test Objective:
+ *  Check that, when EGL has no surfaceless context support, the temporary context used to delete GL objects
+ *  from a thread without a context is made current on a pbuffer surface.
+ *
+ * Test Steps:
+ *  Step 1: Remove EGL_KHR_surfaceless_context from the extensions and acquire a frame.
+ *   Expect one external texture.
+ *  Step 2: Drop the frame and the capture on another thread without a context.
+ *   Expect every GL object deleted on the temporary context.
+ *
+ * Code:
+ */
+TEST_F(GlVideoFrameCaptureTest, teardownWithoutSurfacelessSupportUsesAPbuffer)
+{
+    auto capture = createCapture();
+    ASSERT_NE(capture, nullptr);
+    ASSERT_TRUE(m_setExtensions && m_liveTextures && m_liveImages && m_liveContexts);
+    makeApplicationContextCurrent();
+    m_setExtensions("EGL_EXT_image_dma_buf_import EGL_EXT_image_dma_buf_import_modifiers");
+
+    // Step 1: Acquire
+    serverWillReturnFrame(0, 1, false);
+    GLFrameAcquisition acquired = capture->acquireCurrentFrame();
+    ASSERT_TRUE(acquired.changed);
+    EXPECT_EQ(m_liveTextures(), 1);
+
+    // Step 2: Destroy from a thread without a context
+    serverWillRelease(0, 1);
+    serverWillDestroyCapture();
+    std::thread destroyer{[&]()
+                          {
+                              acquired.frame.reset();
+                              capture.reset();
+                          }};
+    destroyer.join();
+
+    EXPECT_EQ(m_liveTextures(), 0);
+    EXPECT_EQ(m_liveImages(), 0);
+    EXPECT_EQ(m_liveContexts(), 0);
+    m_makeCurrent(m_display, nullptr, nullptr, nullptr);
 }
 } // namespace firebolt::rialto::client::ct

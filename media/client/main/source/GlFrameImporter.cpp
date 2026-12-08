@@ -28,6 +28,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <utility>
 
 namespace firebolt::rialto::client
 {
@@ -385,7 +386,7 @@ void GlFrameImporter::retire(const std::shared_ptr<IImportedImage> &image)
     if (glImage)
     {
         std::lock_guard<std::mutex> lock{m_retiredMutex};
-        m_retired.push_back(glImage);
+        m_retired.push_back(std::move(glImage));
     }
 }
 

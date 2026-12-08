@@ -20,7 +20,9 @@
 #include "FakeCaptureHalControl.h"
 #include "ICaptureSession.h"
 
+#include <fcntl.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <array>
@@ -95,10 +97,17 @@ void logEvent(const char *event)
     const char *kPath = std::getenv("FAKE_CAPTURE_HAL_EVENT_LOG");
     if (!kPath || !*kPath)
         return;
-    if (FILE *file = std::fopen(kPath, "a"))
+    const int kFd{open(kPath, O_WRONLY | O_CREAT | O_APPEND, S_IRUSR | S_IWUSR)};
+    if (kFd < 0)
+        return;
+    if (FILE *file = fdopen(kFd, "a"))
     {
         std::fprintf(file, "%s\n", event);
         std::fclose(file);
+    }
+    else
+    {
+        close(kFd);
     }
 }
 
