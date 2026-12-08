@@ -28,6 +28,7 @@
 #include "mediapipelinecapabilitiesmodule.pb.h"
 #include "mediapipelinemodule.pb.h"
 #include "servermanagermodule.pb.h"
+#include "videoframecapturemodule.pb.h"
 #include "webaudioplayermodule.pb.h"
 
 namespace firebolt::rialto::server::ct
@@ -717,6 +718,70 @@ struct GetMetricSystemData
     using ResponseType = ::firebolt::rialto::GetMetricSystemDataResponse;
     using Stub = ::firebolt::rialto::MediaKeysModule_Stub;
     static constexpr auto m_kFunction{&Stub::getMetricSystemData};
+};
+
+struct CreateVideoFrameCapture
+{
+    using RequestType = ::firebolt::rialto::CreateVideoFrameCaptureRequest;
+    using ResponseType = ::firebolt::rialto::CreateVideoFrameCaptureResponse;
+    using Stub = ::firebolt::rialto::VideoFrameCaptureModule_Stub;
+    static constexpr auto m_kFunction{&Stub::createVideoFrameCapture};
+};
+
+struct DestroyVideoFrameCapture
+{
+    using RequestType = ::firebolt::rialto::DestroyVideoFrameCaptureRequest;
+    using ResponseType = ::firebolt::rialto::DestroyVideoFrameCaptureResponse;
+    using Stub = ::firebolt::rialto::VideoFrameCaptureModule_Stub;
+    static constexpr auto m_kFunction{&Stub::destroyVideoFrameCapture};
+};
+
+struct AcquireVideoFrame
+{
+    using RequestType = ::firebolt::rialto::AcquireCurrentVideoFrameRequest;
+    using ResponseType = ::firebolt::rialto::AcquireCurrentVideoFrameResponse;
+    using Stub = ::firebolt::rialto::VideoFrameCaptureModule_Stub;
+    static constexpr auto m_kFunction{&Stub::acquireCurrentFrame};
+};
+
+struct GetVideoFrameCaptureCapabilities
+{
+    using RequestType = ::firebolt::rialto::GetVideoFrameCaptureCapabilitiesRequest;
+    using ResponseType = ::firebolt::rialto::GetVideoFrameCaptureCapabilitiesResponse;
+    using Stub = ::firebolt::rialto::VideoFrameCaptureModule_Stub;
+    static constexpr auto m_kFunction{&Stub::getCapabilities};
+};
+
+struct GetVideoFrameCapturePool
+{
+    using RequestType = ::firebolt::rialto::GetVideoFrameCapturePoolRequest;
+    using ResponseType = ::firebolt::rialto::GetVideoFrameCapturePoolResponse;
+    using Stub = ::firebolt::rialto::VideoFrameCaptureModule_Stub;
+    static constexpr auto m_kFunction{&Stub::getPool};
+};
+
+struct ReleaseVideoFrame
+{
+    using RequestType = ::firebolt::rialto::ReleaseVideoFrameRequest;
+    using ResponseType = ::firebolt::rialto::ReleaseVideoFrameResponse;
+    using Stub = ::firebolt::rialto::VideoFrameCaptureModule_Stub;
+    static constexpr auto m_kFunction{&Stub::releaseFrame};
+};
+
+struct AttachVideoFrameCapture
+{
+    using RequestType = ::firebolt::rialto::AttachVideoFrameCaptureRequest;
+    using ResponseType = ::firebolt::rialto::AttachVideoFrameCaptureResponse;
+    using Stub = ::firebolt::rialto::MediaPipelineModule_Stub;
+    static constexpr auto m_kFunction{&Stub::attachVideoFrameCapture};
+};
+
+struct DetachVideoFrameCapture
+{
+    using RequestType = ::firebolt::rialto::DetachVideoFrameCaptureRequest;
+    using ResponseType = ::firebolt::rialto::DetachVideoFrameCaptureResponse;
+    using Stub = ::firebolt::rialto::MediaPipelineModule_Stub;
+    static constexpr auto m_kFunction{&Stub::detachVideoFrameCapture};
 };
 
 } // namespace firebolt::rialto::server::ct

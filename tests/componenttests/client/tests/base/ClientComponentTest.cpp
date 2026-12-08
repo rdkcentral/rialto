@@ -18,6 +18,7 @@
  */
 
 #include "ClientComponentTest.h"
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <linux/memfd.h>
@@ -123,6 +124,13 @@ ClientComponentTest::ClientComponentTest()
     ON_CALL(*m_privateMetricsModuleMock, reportClientMetrics(_, _, _, _))
         .WillByDefault(WithArgs<0, 3>(Invoke(&(*m_privateMetricsModuleMock), &PrivateMetricsModuleMock::defaultReturn)));
 
+    // GL captures load the fake libEGL, so tests do not depend on the host's EGL. The loader is process-wide and
+    // loads on first use, which is always after this.
+    setenv("RIALTO_EGL_LIBRARY", FAKE_EGL_PATH, 1);
+#ifdef FAKE_VULKAN_PATH
+    setenv("RIALTO_VULKAN_LIBRARY", FAKE_VULKAN_PATH, 1); // likewise for Vulkan captures
+#endif
+
     // Calculate shm size
     m_shmSize = kNumOfAVPartitions * (2 * kMetadataPartitionSize + kAudioPartitionSize + kVideoPartitionSize) +
                 kWebAudioPartitionSize * (kMetadataPartitionSize + kWebAudioPartitionSize);
@@ -160,6 +168,11 @@ std::shared_ptr<ServerStub> &ClientComponentTest::getServerStub()
 void ClientComponentTest::disconnectServer()
 {
     m_serverStub.reset();
+}
+
+void ClientComponentTest::enableVideoFrameCaptureModule()
+{
+    m_serverStub->setVideoFrameCaptureModule(m_videoFrameCaptureModuleMock);
 }
 
 void ClientComponentTest::sendMetricsSampleRequestEvent(std::uint64_t sampleId,

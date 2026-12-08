@@ -40,6 +40,8 @@ add_library (
         source/WebAudioPlayerMetricsClient.cpp
         source/PrivateMetricsService.cpp
         source/ConsoleLogForwarding.cpp
+        source/VideoFrameCaptureRegistry.cpp
+        source/VideoFrameCaptureService.cpp
 )
 set_target_properties (
         RialtoServerService
@@ -59,6 +61,7 @@ target_include_directories (
         $<TARGET_PROPERTY:RialtoPlayerPublic,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoCommon,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoServerGstPlayer,INTERFACE_INCLUDE_DIRECTORIES>
+        $<TARGET_PROPERTY:RialtoWrappers,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoServerManagerCommon,INTERFACE_INCLUDE_DIRECTORIES>
         ${GStreamerApp_INCLUDE_DIRS}
 )

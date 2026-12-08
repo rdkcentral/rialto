@@ -19,6 +19,10 @@
         <symbolName>rialto_mse_add_protection_metadata</symbolName>
     </suppress>
     <suppress>
+        <id>unusedFunction</id>
+        <symbolName>captureReadyTimeout</symbolName>
+    </suppress>
+    <suppress>
         <id>ctuOneDefinitionRuleViolation</id>
         <fileName>tests/unittests/media/client/main/mediaPipeline/base/MediaPipelineTestBase.h</fileName>
     </suppress>

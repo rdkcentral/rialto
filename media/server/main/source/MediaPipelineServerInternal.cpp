@@ -21,6 +21,7 @@
 #include <stdexcept>
 
 #include "ActiveRequests.h"
+#include "CaptureCommit.h"
 #include "DataReaderFactory.h"
 #include "IDataReader.h"
 #include "IRdkGstreamerUtilsWrapper.h"
@@ -138,11 +139,16 @@ MediaPipelineServerInternal::MediaPipelineServerInternal(
     const std::shared_ptr<IGstGenericPlayerFactory> &gstPlayerFactory, int sessionId,
     const std::shared_ptr<ISharedMemoryBuffer> &shmBuffer, const std::shared_ptr<IMainThreadFactory> &mainThreadFactory,
     const std::shared_ptr<common::ITimerFactory> &timerFactory, std::unique_ptr<IDataReaderFactory> &&dataReaderFactory,
-    std::unique_ptr<IActiveRequests> &&activeRequests, IDecryptionService &decryptionService)
+    std::unique_ptr<IActiveRequests> &&activeRequests, IDecryptionService &decryptionService,
+    const std::shared_ptr<ICaptureCommit> &captureCommit)
     : m_mediaPipelineClient(client), m_kGstPlayerFactory(gstPlayerFactory), m_kVideoRequirements(videoRequirements),
       m_sessionId{sessionId}, m_shmBuffer{shmBuffer}, m_dataReaderFactory{std::move(dataReaderFactory)},
       m_timerFactory{timerFactory}, m_activeRequests{std::move(activeRequests)}, m_decryptionService{decryptionService},
-      m_currentPlaybackState{PlaybackState::UNKNOWN}, m_wasAllSourcesAttachedCalled{false}
+      m_currentPlaybackState{PlaybackState::UNKNOWN}, m_wasAllSourcesAttachedCalled{false},
+      m_captureCommit{
+          captureCommit ? captureCommit
+                        : std::make_shared<CaptureCommit>(wrappers::ICaptureHalLibraryFactory::createFactory(),
+                                                          ICaptureAdmissionFactory::instance()->createCaptureAdmission())}
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
@@ -176,6 +182,15 @@ MediaPipelineServerInternal::MediaPipelineServerInternal(
 MediaPipelineServerInternal::~MediaPipelineServerInternal()
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
+
+    if (m_captureRuntime)
+    {
+        // the sink borrows the HAL session, so the player goes first
+        m_captureRuntime->retire();
+        m_gstPlayer.reset();               // playbin and its sink go to NULL and are destroyed
+        m_captureRuntime->setSinkAtNull(); // so the session may be deleted once its frames are released
+        m_captureRuntime.reset();
+    }
 
     auto task = [&]()
     {
@@ -291,6 +306,10 @@ bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<Med
     RIALTO_SERVER_LOG_DEBUG("New ID generated for MediaSourceType: %s: %d",
                             common::convertMediaSourceType(source->getType()), source->getId());
     m_attachedSources.emplace(source->getType(), source->getId());
+    if (source->getType() == MediaSourceType::VIDEO)
+    {
+        m_videoSource = source->copy(); // the capture commit checks its protection
+    }
 
     return true;
 }
@@ -327,6 +346,10 @@ bool MediaPipelineServerInternal::removeSourceInternal(int32_t id)
     m_needMediaDataTimers.erase(type);
     m_noAvailableSamplesCounter.erase(type);
     m_isMediaTypeEosMap.erase(type);
+    if (type == MediaSourceType::VIDEO)
+    {
+        m_videoSource.reset();
+    }
 
     m_attachedSources.erase(sourceIter);
     return true;
@@ -357,9 +380,111 @@ bool MediaPipelineServerInternal::allSourcesAttachedInternal()
         return false;
     }
 
+    // with a capture, its configuration step runs first and synchronously; on failure nothing is recorded, so
+    // the application may call allSourcesAttached() again (proposal 3.3)
+    if (m_attachedCaptureId)
+    {
+        CaptureSessionHandle committed;
+        if (!m_captureCommit->run(*m_gstPlayer, m_sessionId, *m_attachedCaptureId, m_videoSource, m_kVideoRequirements,
+                                  committed))
+        {
+            return false;
+        }
+        m_captureRuntime = std::make_shared<CaptureSessionRuntime>(std::move(committed.session), committed.poolId,
+                                                                   committed.pool, committed.capabilities);
+    }
+
     m_gstPlayer->allSourcesAttached();
     m_wasAllSourcesAttachedCalled = true;
     return true;
+}
+
+bool MediaPipelineServerInternal::attachCapture(uint32_t captureId)
+{
+    RIALTO_SERVER_LOG_DEBUG("entry:");
+
+    bool result{false};
+    auto task = [&]()
+    {
+        if (!m_gstPlayer || m_wasAllSourcesAttachedCalled || m_currentPlaybackState != PlaybackState::UNKNOWN)
+        {
+            RIALTO_SERVER_LOG_WARN("Cannot attach video frame capture %u - session %d is not loaded and uncommitted",
+                                   captureId, m_sessionId);
+            return;
+        }
+        if (m_attachedCaptureId)
+        {
+            RIALTO_SERVER_LOG_WARN("Cannot attach video frame capture %u - session %d already has capture %u",
+                                   captureId, m_sessionId, *m_attachedCaptureId);
+            return;
+        }
+        m_attachedCaptureId = captureId;
+        result = true;
+    };
+
+    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
+    return result;
+}
+
+bool MediaPipelineServerInternal::detachCapture(uint32_t &captureId)
+{
+    RIALTO_SERVER_LOG_DEBUG("entry:");
+
+    bool result{false};
+    auto task = [&]()
+    {
+        if (!m_attachedCaptureId)
+        {
+            RIALTO_SERVER_LOG_WARN("Cannot detach video frame capture - session %d has none", m_sessionId);
+            return;
+        }
+        const bool kBeforeCommit{m_gstPlayer && !m_wasAllSourcesAttachedCalled &&
+                                 m_currentPlaybackState == PlaybackState::UNKNOWN};
+        if (!kBeforeCommit && m_currentPlaybackState != PlaybackState::STOPPED)
+        {
+            RIALTO_SERVER_LOG_WARN("Cannot detach video frame capture %u in the current state of session %d",
+                                   *m_attachedCaptureId, m_sessionId);
+            return;
+        }
+        captureId = *m_attachedCaptureId;
+        m_attachedCaptureId.reset();
+        retireCapture("detach"); // a committed session ends with its capture's detach
+        m_captureRuntime.reset();
+        result = true;
+    };
+
+    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
+    return result;
+}
+
+void MediaPipelineServerInternal::retireCapture(const char *reason)
+{
+    if (m_captureRuntime && !m_captureRuntime->isRetired())
+    {
+        RIALTO_SERVER_LOG_INFO("Retiring the video frame capture session of session %d: %s", m_sessionId, reason);
+        m_captureRuntime->retire();
+    }
+}
+
+std::shared_ptr<CaptureSessionRuntime> MediaPipelineServerInternal::captureRuntime()
+{
+    std::shared_ptr<CaptureSessionRuntime> runtime;
+    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, [&]() { runtime = m_captureRuntime; });
+    return runtime;
+}
+
+void MediaPipelineServerInternal::dropCapture(uint32_t captureId)
+{
+    RIALTO_SERVER_LOG_DEBUG("entry:");
+
+    auto task = [&]()
+    {
+        if (m_attachedCaptureId == captureId)
+        {
+            m_attachedCaptureId.reset();
+        }
+    };
+    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
 }
 
 bool MediaPipelineServerInternal::play(bool &async)
@@ -428,6 +553,7 @@ bool MediaPipelineServerInternal::stopInternal()
     }
 
     m_gstPlayer->stop();
+    retireCapture("stop"); // frames are NO_FRAME after stop (proposal 3.5); held frames can still be released
     return true;
 }
 
@@ -771,6 +897,12 @@ bool MediaPipelineServerInternal::setVideoWindowInternal(uint32_t x, uint32_t y,
     if (!m_gstPlayer)
     {
         RIALTO_SERVER_LOG_ERROR("Failed to set video window - Gstreamer player has not been loaded");
+        return false;
+    }
+    if (m_attachedCaptureId)
+    {
+        // video goes to the capture, not to a plane (proposal 3.2)
+        RIALTO_SERVER_LOG_WARN("Failed to set video window - video frame capture %u is attached", *m_attachedCaptureId);
         return false;
     }
 
@@ -1581,6 +1713,14 @@ void MediaPipelineServerInternal::notifyPlaybackState(PlaybackState state)
     auto task = [&, state]()
     {
         m_currentPlaybackState = state;
+        if (state == PlaybackState::FAILURE)
+        {
+            retireCapture("playback failure");
+        }
+        if (state == PlaybackState::STOPPED && m_captureRuntime)
+        {
+            m_captureRuntime->setSinkAtNull(); // STOPPED is reported once playbin, with its sink, reached NULL
+        }
         if (m_mediaPipelineClient)
         {
             m_mediaPipelineClient->notifyPlaybackState(state);

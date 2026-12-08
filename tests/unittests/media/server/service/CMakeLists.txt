@@ -26,6 +26,7 @@ add_gtests (
 
         mediaPipelineService/MediaPipelineServiceTestsFixture.cpp
         mediaPipelineService/MediaPipelineServiceTests.cpp
+        mediaPipelineService/MediaPipelineServiceCaptureTests.cpp
 
         cdmService/CdmServiceTestsFixture.cpp
         cdmService/CdmServiceTests.cpp
@@ -41,6 +42,9 @@ add_gtests (
 
         metrics/MetricsClientsTests.cpp
         metrics/PrivateMetricsServiceTests.cpp
+
+        videoFrameCaptureService/VideoFrameCaptureServiceTests.cpp
+        ${CMAKE_SOURCE_DIR}/tests/unittests/media/server/capture/CaptureRecordFixtures.cpp
         )
 
 target_include_directories(
@@ -59,6 +63,9 @@ target_include_directories(
         $<TARGET_PROPERTY:RialtoPlayerPublicClientMocks,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoServerGstPlayer,INTERFACE_INCLUDE_DIRECTORIES>
         ../../../../../media/server/service/source/
+        $<TARGET_PROPERTY:RialtoWrappers,INTERFACE_INCLUDE_DIRECTORIES>
+        $<TARGET_PROPERTY:ExternalLibraryMocks,INTERFACE_INCLUDE_DIRECTORIES>
+        ${CMAKE_SOURCE_DIR}/tests/unittests/media/server/capture
         )
 
 target_link_libraries(

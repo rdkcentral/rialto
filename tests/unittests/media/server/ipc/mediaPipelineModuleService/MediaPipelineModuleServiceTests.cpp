@@ -26,6 +26,7 @@
 namespace
 {
 constexpr int32_t kImmediateOutputSourceId{12};
+constexpr int kVideoFrameCaptureSessionId{3};
 } // namespace
 
 TEST_F(MediaPipelineModuleServiceTests, shouldConnectClient)
@@ -752,4 +753,99 @@ TEST_F(MediaPipelineModuleServiceTests, shouldFailToGetUseBuffering)
 {
     mediaPipelineServiceWillFailToGetUseBuffering();
     sendGetUseBufferingRequestAndReceiveResponseWithoutMatch();
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldAttachVideoFrameCaptureOfTheCallingConnection)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    captureClientLookupWillFindClient(true);
+    mediaPipelineServiceWillAttachVideoFrameCapture(sessionId, true);
+    sendAttachVideoFrameCaptureRequestAndExpect(sessionId, true);
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToAttachVideoFrameCaptureRejectedByService)
+{
+    // the service rejects a wrong state and another connection's capture ID
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    captureClientLookupWillFindClient(true);
+    mediaPipelineServiceWillAttachVideoFrameCapture(sessionId, false);
+    sendAttachVideoFrameCaptureRequestAndExpect(sessionId, false);
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToAttachVideoFrameCaptureForConnectionWithoutCaptures)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    captureClientLookupWillFindClient(false);
+    sendAttachVideoFrameCaptureRequestAndExpect(sessionId, false); // the service is not called
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToAttachVideoFrameCaptureWithoutLookup)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    sendAttachVideoFrameCaptureRequestAndExpect(sessionId, false);
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToAttachVideoFrameCaptureForUnknownClient)
+{
+    captureClientLookupWillFindClient(true);
+    sendAttachVideoFrameCaptureRequestAndExpect(kVideoFrameCaptureSessionId, false); // the service is not called
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToAttachVideoFrameCaptureWhenSessionNotOwnedByClient)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    captureClientLookupWillFindClient(true);
+    sendAttachVideoFrameCaptureRequestAndExpect(sessionId + 1, false); // the service is not called
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToAttachVideoFrameCaptureToSessionOfAnotherClient)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    const auto kOtherClient{std::make_shared<StrictMock<firebolt::rialto::ipc::ClientMock>>()};
+    createSessionOnConnection(kOtherClient); // the other connection owns a session too
+    captureClientLookupWillFindClient(true);
+    sendAttachVideoFrameCaptureRequestAndExpect(sessionId, false, kOtherClient); // the service is not called
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldDetachVideoFrameCapture)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    mediaPipelineServiceWillDetachVideoFrameCapture(sessionId, true);
+    sendDetachVideoFrameCaptureRequestAndExpect(sessionId, true);
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToDetachVideoFrameCapture)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    mediaPipelineServiceWillDetachVideoFrameCapture(sessionId, false);
+    sendDetachVideoFrameCaptureRequestAndExpect(sessionId, false);
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToDetachVideoFrameCaptureForUnknownClient)
+{
+    sendDetachVideoFrameCaptureRequestAndExpect(kVideoFrameCaptureSessionId, false); // the service is not called
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToDetachVideoFrameCaptureWhenSessionNotOwnedByClient)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    sendDetachVideoFrameCaptureRequestAndExpect(sessionId + 1, false); // the service is not called
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToDetachVideoFrameCaptureOfAnotherClient)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    const auto kOtherClient{std::make_shared<StrictMock<firebolt::rialto::ipc::ClientMock>>()};
+    createSessionOnConnection(kOtherClient); // the other connection owns a session too
+    sendDetachVideoFrameCaptureRequestAndExpect(sessionId, false, kOtherClient); // the service is not called
 }

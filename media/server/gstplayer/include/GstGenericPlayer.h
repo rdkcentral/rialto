@@ -37,6 +37,7 @@
 #include "tasks/IPlayerTask.h"
 #include <IMediaPipeline.h>
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -117,6 +118,8 @@ public:
     void attachSource(const std::unique_ptr<IMediaPipeline::MediaSource> &mediaSource) override;
     void removeSource(const MediaSourceType &mediaSourceType) override;
     void allSourcesAttached() override;
+    bool configureCaptureSink(void *captureSession) override;
+    void releaseCaptureSink() override;
     void play(bool &async) override;
     void pause() override;
     void stop() override;
@@ -296,6 +299,32 @@ private:
      * @retval true on success.
      */
     bool setWesterossinkSecondaryVideo();
+
+    /**
+     * @brief Runs a function on the worker thread and waits for it. @retval false if there is no worker thread.
+     */
+    bool runOnWorkerThreadAndWait(const std::function<void()> &function);
+
+    /**
+     * @brief The worker-thread part of configureCaptureSink().
+     */
+    bool configureCaptureSinkInternal(void *captureSession, std::chrono::milliseconds readyTimeout);
+
+    /**
+     * @brief The worker-thread part of releaseCaptureSink().
+     */
+    void releaseCaptureSinkInternal();
+
+    /**
+     * @brief Creates a westerossink, with res-usage 0 for a secondary-video pipeline. The one creation path for
+     *        the shipping secondary-video sink and the capture sink, so one instance can carry both settings.
+     *
+     * @param[in]  secondaryVideo      : Whether to set res-usage to 0.
+     * @param[out] westerossinkMissing : True if westerossink is not installed.
+     *
+     * @retval a new sink, owned by the caller, or null on failure.
+     */
+    GstElement *createWesterossink(bool secondaryVideo, bool &westerossinkMissing);
 
     /**
      * @brief Creates an "erm" gstreamer context in the pipeline
@@ -498,6 +527,11 @@ private:
     std::unique_ptr<IWorkerThread> m_workerThread;
 
     std::shared_ptr<IRialtoMetrics> m_metrics;
+
+    /**
+     * @brief Whether the pipeline was created for a secondary video (small maximum size).
+     */
+    bool m_isSecondaryVideo{false};
 
     /**
      * @brief Thread for handling gst bus callbacks

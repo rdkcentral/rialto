@@ -47,6 +47,7 @@ public:
 
     void clientConnected(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &ipcClient) override;
     void clientDisconnected(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &ipcClient) override;
+    void setCaptureClientLookup(const CaptureClientLookup &lookup) override;
 
     void createSession(::google::protobuf::RpcController *controller,
                        const ::firebolt::rialto::CreateSessionRequest *request,
@@ -87,6 +88,14 @@ public:
                      ::firebolt::rialto::GetPositionResponse *response, ::google::protobuf::Closure *done) override;
     void getDuration(::google::protobuf::RpcController *controller, const ::firebolt::rialto::GetDurationRequest *request,
                      ::firebolt::rialto::GetDurationResponse *response, ::google::protobuf::Closure *done) override;
+    void attachVideoFrameCapture(::google::protobuf::RpcController *controller,
+                                 const ::firebolt::rialto::AttachVideoFrameCaptureRequest *request,
+                                 ::firebolt::rialto::AttachVideoFrameCaptureResponse *response,
+                                 ::google::protobuf::Closure *done) override;
+    void detachVideoFrameCapture(::google::protobuf::RpcController *controller,
+                                 const ::firebolt::rialto::DetachVideoFrameCaptureRequest *request,
+                                 ::firebolt::rialto::DetachVideoFrameCaptureResponse *response,
+                                 ::google::protobuf::Closure *done) override;
     void setImmediateOutput(::google::protobuf::RpcController *controller,
                             const ::firebolt::rialto::SetImmediateOutputRequest *request,
                             ::firebolt::rialto::SetImmediateOutputResponse *response,
@@ -180,10 +189,13 @@ public:
                          ::google::protobuf::Closure *done) override;
 
 private:
+    bool isSessionOwnedByClient(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &client, int sessionId) const;
+
     service::IMediaPipelineService &m_mediaPipelineService;
     std::map<std::shared_ptr<::firebolt::rialto::ipc::IClient>, std::set<int>> m_clientSessions;
     std::map<int, std::map<int32_t, MediaSourceType>> m_sessionSources;
     std::map<int, bool> m_sessionImmediateOutput;
+    CaptureClientLookup m_captureClientLookup;
 };
 } // namespace firebolt::rialto::server::ipc
 

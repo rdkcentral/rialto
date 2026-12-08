@@ -27,6 +27,19 @@ add_gtests (
         # MediaPipeline tests
         mediaPipeline/base/MediaPipelineTestBase.cpp
         mediaPipeline/CreateTest.cpp
+        mediaPipeline/VideoFrameCaptureTest.cpp
+        mediaPipeline/AttachVideoFrameCaptureTest.cpp
+        videoFrameCapture/CaptureCoreAcquireTest.cpp
+        videoFrameCapture/CaptureCoreCacheTest.cpp
+        videoFrameCapture/CaptureCoreLeaseTest.cpp
+        videoFrameCapture/FrameLeaseTest.cpp
+        videoFrameCapture/VideoFrameTest.cpp
+        videoFrameCapture/EglLibraryTest.cpp
+        videoFrameCapture/GlCaptureCapabilitiesTest.cpp
+        videoFrameCapture/GlFrameImporterSupportTest.cpp
+        videoFrameCapture/BuildEglAttributesTest.cpp
+        videoFrameCapture/GlFrameImporterImportTest.cpp
+        videoFrameCapture/GlFrameImporterCleanupTest.cpp
         mediaPipeline/SourceTest.cpp
         mediaPipeline/LoadTest.cpp
         mediaPipeline/CallbackTest.cpp
@@ -136,3 +149,34 @@ target_link_libraries(
         RialtoClient
         RialtoClientIpcImpl
         )
+
+# EglLibraryTest loads the fake libEGL, and the fake capture HAL as a library without EGL entry points
+target_link_libraries( RialtoClientUnitTests FakeEglControl )
+add_dependencies( RialtoClientUnitTests fake_egl fake_capture_hal )
+target_compile_definitions(
+        RialtoClientUnitTests
+
+        PRIVATE
+        FAKE_EGL_PATH="$<TARGET_FILE:fake_egl>"
+        FAKE_NOT_EGL_PATH="$<TARGET_FILE:fake_capture_hal>"
+        )
+
+# A Vulkan consumer compiles against IVideoFrameCapture.h whichever header comes first (needs Vulkan headers)
+find_path(RIALTO_TEST_VULKAN_INCLUDE_DIR vulkan/vulkan.h)
+if(RIALTO_TEST_VULKAN_INCLUDE_DIR)
+    target_sources(
+            RialtoClientUnitTests
+            PRIVATE
+            videoFrameCapture/VulkanApiBeforeTest.cpp
+            videoFrameCapture/VulkanApiAfterTest.cpp
+            videoFrameCapture/VulkanCaptureCapabilitiesTest.cpp
+            videoFrameCapture/VulkanCaptureCreationTest.cpp
+            videoFrameCapture/VulkanLibraryTest.cpp
+            videoFrameCapture/VulkanFrameImporterTest.cpp
+            videoFrameCapture/VulkanVideoFrameTest.cpp
+            videoFrameCapture/VulkanCaptureTransferTest.cpp
+            )
+    target_include_directories(RialtoClientUnitTests PRIVATE ${RIALTO_TEST_VULKAN_INCLUDE_DIR})
+    add_dependencies(RialtoClientUnitTests fake_vulkan)
+    target_compile_definitions(RialtoClientUnitTests PRIVATE FAKE_VULKAN_PATH="$<TARGET_FILE:fake_vulkan>")
+endif()

@@ -24,11 +24,14 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <functional>
+#include <future>
 #include <limits>
 #include <malloc.h>
 #include <optional>
 #include <stdexcept>
 
+#include "CaptureConfiguration.h"
 #include "FlushWatcher.h"
 #include "GstDispatcherThread.h"
 #include "GstGenericPlayer.h"
@@ -182,6 +185,22 @@ bool operator==(const firebolt::rialto::server::SegmentData &lhs, const firebolt
 
 namespace firebolt::rialto::server
 {
+namespace
+{
+/**
+ * @brief A worker thread task that runs a function.
+ */
+class FunctionTask : public IPlayerTask
+{
+public:
+    explicit FunctionTask(std::function<void()> function) : m_function{std::move(function)} {}
+    void execute() const override { m_function(); }
+
+private:
+    std::function<void()> m_function;
+};
+} // namespace
+
 std::weak_ptr<IGstGenericPlayerFactory> GstGenericPlayerFactory::m_factory;
 
 std::shared_ptr<IGstGenericPlayerFactory> IGstGenericPlayerFactory::getFactory()
@@ -337,6 +356,7 @@ GstGenericPlayer::GstGenericPlayer(
     if ((kMinPrimaryVideoWidth > videoRequirements.maxWidth) || (kMinPrimaryVideoHeight > videoRequirements.maxHeight))
     {
         RIALTO_SERVER_LOG_MIL("Secondary video playback selected");
+        m_isSecondaryVideo = true;
         bool westerossinkSecondaryVideoResult = setWesterossinkSecondaryVideo();
         bool ermContextResult = setErmContext();
         if (!westerossinkSecondaryVideoResult && !ermContextResult)
@@ -507,6 +527,12 @@ void GstGenericPlayer::termPipeline()
     {
         m_gstWrapper->gstObjectUnref(m_context.videoSink);
         m_context.videoSink = nullptr;
+    }
+    if (m_context.captureSink)
+    {
+        // the pipeline is already stopped, so the sink is at NULL; drop the player's reference
+        m_gstWrapper->gstObjectUnref(GST_OBJECT(m_context.captureSink));
+        m_context.captureSink = nullptr;
     }
     if (m_context.playbackGroup.m_curAudioPlaysinkBin)
     {
@@ -740,6 +766,123 @@ void GstGenericPlayer::allSourcesAttached()
     {
         m_workerThread->enqueueTask(m_taskFactory->createFinishSetupSource(m_context, *this));
     }
+}
+
+bool GstGenericPlayer::configureCaptureSink(void *captureSession)
+{
+    bool result{false};
+    const std::chrono::milliseconds kReadyTimeout{captureReadyTimeout()}; // read at each commit
+    // GStreamer objects belong to the worker thread; the caller needs the outcome before it continues
+    if (!runOnWorkerThreadAndWait([&]() { result = configureCaptureSinkInternal(captureSession, kReadyTimeout); }))
+    {
+        RIALTO_SERVER_LOG_ERROR("Cannot configure the capture sink: no worker thread");
+        return false;
+    }
+    return result;
+}
+
+void GstGenericPlayer::releaseCaptureSink()
+{
+    if (!runOnWorkerThreadAndWait([this]() { releaseCaptureSinkInternal(); }))
+    {
+        RIALTO_SERVER_LOG_ERROR("Cannot release the capture sink: no worker thread");
+    }
+}
+
+void GstGenericPlayer::releaseCaptureSinkInternal()
+{
+    GstElement *sink{m_context.captureSink};
+    if (!sink)
+    {
+        return;
+    }
+    m_context.captureSink = nullptr;
+    // a sink that received a session cannot take another one (SoC spec 4.2): it is discarded, not reused
+    if (m_gstWrapper->gstElementSetState(sink, GST_STATE_NULL) == GST_STATE_CHANGE_FAILURE)
+    {
+        RIALTO_SERVER_LOG_WARN("The capture sink failed to change to NULL");
+    }
+    m_glibWrapper->gObjectSet(m_context.pipeline, "video-sink", nullptr, nullptr);
+    m_gstWrapper->gstObjectUnref(GST_OBJECT(sink));
+}
+
+bool GstGenericPlayer::runOnWorkerThreadAndWait(const std::function<void()> &function)
+{
+    if (!m_workerThread)
+    {
+        return false;
+    }
+    std::promise<void> done;
+    std::future<void> finished{done.get_future()};
+    m_workerThread->enqueueTask(std::make_unique<FunctionTask>(
+        [&function, &done]()
+        {
+            function();
+            done.set_value();
+        }));
+    finished.wait();
+    return true;
+}
+
+bool GstGenericPlayer::configureCaptureSinkInternal(void *captureSession, std::chrono::milliseconds readyTimeout)
+{
+    bool westerossinkMissing{false};
+    GstElement *sink = createWesterossink(m_isSecondaryVideo, westerossinkMissing);
+    if (!sink)
+    {
+        RIALTO_SERVER_LOG_ERROR("Video frame capture needs westerossink, which %s",
+                                westerossinkMissing ? "is not installed" : "could not be created");
+        return false;
+    }
+    // SoC spec 0.97: capture-session is the only capture property; the vendor learns codec and size natively
+    if (!m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(sink), "capture-session"))
+    {
+        RIALTO_SERVER_LOG_ERROR("westerossink has no 'capture-session' property: it does not support video frame "
+                                "capture");
+        m_gstWrapper->gstObjectUnref(GST_OBJECT(sink)); // never assigned, so ours alone
+        return false;
+    }
+
+    // the session is set before the sink leaves NULL (proposal 3.3 step 4)
+    m_glibWrapper->gObjectSet(sink, "capture-session", captureSession, nullptr);
+    m_gstWrapper->gstObjectRef(sink); // the player's reference; playbin takes the floating one
+    m_glibWrapper->gObjectSet(m_context.pipeline, "video-sink", sink, nullptr);
+    m_context.captureSink = sink;
+
+    if (m_gstWrapper->gstElementSetState(sink, GST_STATE_READY) == GST_STATE_CHANGE_FAILURE)
+    {
+        RIALTO_SERVER_LOG_ERROR("The capture sink rejected its configuration (NULL to READY failed)");
+        releaseCaptureSinkInternal();
+        return false;
+    }
+    GstState state{GST_STATE_NULL};
+    GstState pending{GST_STATE_VOID_PENDING};
+    const GstClockTime kTimeout{
+        static_cast<GstClockTime>(std::chrono::duration_cast<std::chrono::nanoseconds>(readyTimeout).count())};
+    if (m_gstWrapper->gstElementGetState(sink, &state, &pending, kTimeout) != GST_STATE_CHANGE_SUCCESS ||
+        state != GST_STATE_READY)
+    {
+        RIALTO_SERVER_LOG_ERROR("The capture sink did not reach READY within %jd ms",
+                                static_cast<std::intmax_t>(readyTimeout.count()));
+        releaseCaptureSinkInternal();
+        return false;
+    }
+
+    // Configured PAUSED (proposal 3.3 step 6). The sink is not linked yet and no media may flow before admission,
+    // so it cannot preroll: ASYNC or NO_PREROLL is accepted without waiting. Whether the vendor's native
+    // configuration is complete is established by admission, which retries the HAL's SESSION_NOT_READY.
+    const GstStateChangeReturn kPaused{m_gstWrapper->gstElementSetState(sink, GST_STATE_PAUSED)};
+    if (kPaused == GST_STATE_CHANGE_FAILURE)
+    {
+        RIALTO_SERVER_LOG_ERROR("The capture sink rejected READY to PAUSED");
+        releaseCaptureSinkInternal();
+        return false;
+    }
+    RIALTO_SERVER_LOG_MIL("Video frame capture sink is configured and PAUSED (%s)",
+                          kPaused == GST_STATE_CHANGE_ASYNC        ? "asynchronous"
+                          : kPaused == GST_STATE_CHANGE_NO_PREROLL ? "no preroll"
+                                                                   : "complete");
+    return true;
 }
 
 void GstGenericPlayer::attachSamples(const IMediaPipeline::MediaSegmentVector &mediaSegments)
@@ -2839,41 +2982,46 @@ bool GstGenericPlayer::setUseBuffering()
     return false;
 }
 
+GstElement *GstGenericPlayer::createWesterossink(bool secondaryVideo, bool &westerossinkMissing)
+{
+    westerossinkMissing = false;
+    GstElementFactory *factory = m_gstWrapper->gstElementFactoryFind("westerossink");
+    if (!factory)
+    {
+        westerossinkMissing = true;
+        return nullptr;
+    }
+
+    GstElement *videoSink = m_gstWrapper->gstElementFactoryCreate(factory, nullptr);
+    m_gstWrapper->gstObjectUnref(GST_OBJECT(factory));
+    if (!videoSink)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to create the westerossink");
+        return nullptr;
+    }
+    if (secondaryVideo)
+    {
+        if (!m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(videoSink), "res-usage"))
+        {
+            RIALTO_SERVER_LOG_ERROR("Failed to set the westerossink res-usage");
+            m_gstWrapper->gstObjectUnref(GST_OBJECT(videoSink));
+            return nullptr;
+        }
+        m_glibWrapper->gObjectSet(videoSink, "res-usage", 0x0u, nullptr);
+    }
+    return videoSink;
+}
+
 bool GstGenericPlayer::setWesterossinkSecondaryVideo()
 {
-    bool result = false;
-    GstElementFactory *factory = m_gstWrapper->gstElementFactoryFind("westerossink");
-    if (factory)
+    bool westerossinkMissing{false};
+    GstElement *videoSink = createWesterossink(true, westerossinkMissing);
+    if (!videoSink)
     {
-        GstElement *videoSink = m_gstWrapper->gstElementFactoryCreate(factory, nullptr);
-        if (videoSink)
-        {
-            if (m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(videoSink), "res-usage"))
-            {
-                m_glibWrapper->gObjectSet(videoSink, "res-usage", 0x0u, nullptr);
-                m_glibWrapper->gObjectSet(m_context.pipeline, "video-sink", videoSink, nullptr);
-                result = true;
-            }
-            else
-            {
-                RIALTO_SERVER_LOG_ERROR("Failed to set the westerossink res-usage");
-                m_gstWrapper->gstObjectUnref(GST_OBJECT(videoSink));
-            }
-        }
-        else
-        {
-            RIALTO_SERVER_LOG_ERROR("Failed to create the westerossink");
-        }
-
-        m_gstWrapper->gstObjectUnref(GST_OBJECT(factory));
+        return westerossinkMissing; // no westeros sink at all is fine here
     }
-    else
-    {
-        // No westeros sink
-        result = true;
-    }
-
-    return result;
+    m_glibWrapper->gObjectSet(m_context.pipeline, "video-sink", videoSink, nullptr);
+    return true;
 }
 
 bool GstGenericPlayer::setErmContext()

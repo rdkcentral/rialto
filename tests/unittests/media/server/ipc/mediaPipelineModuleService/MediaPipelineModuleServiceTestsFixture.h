@@ -28,6 +28,7 @@
 #include "MediaPipelineServiceMock.h"
 #include <gtest/gtest.h>
 #include <memory>
+#include <optional>
 
 using testing::StrictMock;
 
@@ -174,6 +175,15 @@ public:
     void sendGetPositionRequestAndReceiveResponseWithoutPositionMatch();
     void sendGetDurationRequestAndReceiveResponse();
     void sendGetDurationRequestAndReceiveResponseWithoutDurationMatch();
+    void captureClientLookupWillFindClient(bool found);
+    int createSessionOnConnection(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &client);
+    void mediaPipelineServiceWillAttachVideoFrameCapture(int sessionId, bool result);
+    void mediaPipelineServiceWillDetachVideoFrameCapture(int sessionId, bool result);
+    // a null client sends the request from the connection that created the sessions
+    void sendAttachVideoFrameCaptureRequestAndExpect(
+        int sessionId, bool success, const std::shared_ptr<::firebolt::rialto::ipc::IClient> &client = nullptr);
+    void sendDetachVideoFrameCaptureRequestAndExpect(
+        int sessionId, bool success, const std::shared_ptr<::firebolt::rialto::ipc::IClient> &client = nullptr);
     void sendSetImmediateOutputRequestAndReceiveResponse();
     void sendSetImmediateOutputRequestAndReceiveResponse(int sessionId, int32_t sourceId);
     void sendSetImmediateOutputRequestAndReceiveResponse(int sessionId, int32_t sourceId, bool immediateOutput);

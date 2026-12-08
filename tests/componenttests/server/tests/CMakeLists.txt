@@ -76,6 +76,10 @@ add_gtests (
         webAudio/WebAudioFailuresTest.cpp
         webAudio/WebAudioTest.cpp
         webAudio/WebAudioTestMethods.cpp
+        videoFrameCapture/VideoFrameCaptureRegistryTest.cpp
+        videoFrameCapture/VideoFrameCaptureAdmissionTest.cpp
+        videoFrameCapture/VideoFrameCaptureAttachTest.cpp
+        videoFrameCapture/VideoFrameCaptureDeliveryTest.cpp
         )
 
 target_include_directories(
@@ -100,3 +104,12 @@ target_link_libraries(
         RialtoServerComponentTestsFixtures
         RialtoTestCommonUtils
 )
+
+# the video frame capture tests load the fake capture HAL at run time
+add_dependencies( RialtoServerComponentTests fake_capture_hal )
+target_compile_definitions(
+        RialtoServerComponentTests
+        PRIVATE
+        FAKE_CAPTURE_HAL_PATH="$<TARGET_FILE:fake_capture_hal>"
+)
+target_link_libraries( RialtoServerComponentTests FakeCaptureHalControl )

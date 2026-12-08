@@ -85,6 +85,9 @@ add_library(
         RialtoWrappers
 
         STATIC
+        # built in every mode, including unit and component tests: depends only on libdl
+        source/CaptureHalLibrary.cpp
+        source/CaptureHalLibraryFactoryAccessor.cpp
         source/FactoryAccessor.cpp
         source/GlibWrapperFactoryAccessor.cpp
         source/GstWrapperFactoryAccessor.cpp
@@ -110,6 +113,7 @@ target_include_directories(
 
         PUBLIC
         interface
+        $<TARGET_PROPERTY:RialtoCaptureHal,INTERFACE_INCLUDE_DIRECTORIES>
 
         PRIVATE
         include
@@ -123,7 +127,9 @@ target_link_libraries (
 
         PRIVATE
         RialtoCommon
+        RialtoLogging
         RialtoPlayerPublic
+        ${CMAKE_DL_LIBS}
         ${WRAPPER_LIBS}
         ${GStreamerApp_LIBRARIES}
         yaml-cpp

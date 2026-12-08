@@ -76,6 +76,13 @@ add_gtests (
 
         # PrivateMetricsModuleService unittests
         privateMetricsModuleService/PrivateMetricsModuleServiceTests.cpp
+
+        # VideoFrameCaptureModuleService unittests
+        videoFrameCaptureModuleService/VideoFrameCaptureModuleServiceTests.cpp
+        videoFrameCaptureModuleService/VideoFrameCaptureStatusTests.cpp
+        videoFrameCaptureModuleService/VideoFrameCaptureAcquireTests.cpp
+        videoFrameCaptureModuleService/VideoFrameCaptureQueryTests.cpp
+        ${CMAKE_SOURCE_DIR}/tests/unittests/media/server/capture/CaptureRecordFixtures.cpp
         )
 
 find_package( PkgConfig REQUIRED )
@@ -99,6 +106,7 @@ target_include_directories(
         $<TARGET_PROPERTY:RialtoTestCommonProtoUtils,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:ExternalLibraryMocks,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoCommonMisc,INTERFACE_INCLUDE_DIRECTORIES>
+        ${CMAKE_SOURCE_DIR}/tests/unittests/media/server/capture
 
         stubs
         )

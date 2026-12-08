@@ -30,6 +30,7 @@ add_gtests (
         mediaPipelineIpc/SourceTest.cpp
         mediaPipelineIpc/CallbackTest.cpp
         mediaPipelineIpc/SetVideoWindowTest.cpp
+        mediaPipelineIpc/VideoFrameCaptureTest.cpp
         mediaPipelineIpc/DataTest.cpp
         mediaPipelineIpc/PlayPauseTest.cpp
         mediaPipelineIpc/SetPositionTest.cpp
@@ -64,6 +65,7 @@ add_gtests (
 
         # MediaPipelineCapabilitiesIpc tests
         mediaPipelineCapabilitiesIpc/MediaPipelineCapabilitiesIpcTest.cpp
+        videoFrameCaptureIpc/VideoFrameCaptureIpcTest.cpp
 
         # MediaCapabilitiesIpc tests
         mediaCapabilitiesIpc/MediaCapabilitiesIpcTest.cpp

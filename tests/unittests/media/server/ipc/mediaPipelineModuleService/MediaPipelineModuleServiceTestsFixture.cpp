@@ -35,12 +35,16 @@ using testing::Return;
 using testing::SaveArg;
 using testing::SetArgReferee;
 
+using ::testing::AtMost;
+
 namespace
 {
 constexpr firebolt::rialto::MediaSourceType kMediaSourceType{firebolt::rialto::MediaSourceType::AUDIO};
 constexpr std::uint32_t kWidth{1920};
 constexpr std::uint32_t kHeight{1080};
 constexpr int kHardcodedSessionId{2};
+constexpr std::uint64_t kCaptureClientId{4};
+constexpr std::uint32_t kVideoFrameCaptureId{9};
 const firebolt::rialto::MediaType kMediaType{firebolt::rialto::MediaType::MSE};
 const std::string kMimeType{"exampleMimeType"};
 constexpr uint32_t kDolbyProfile{5};
@@ -2005,6 +2009,64 @@ void MediaPipelineModuleServiceTests::sendPlaybackInfoEvent()
 void MediaPipelineModuleServiceTests::expectRequestSuccess()
 {
     EXPECT_CALL(*m_closureMock, Run());
+}
+
+void MediaPipelineModuleServiceTests::captureClientLookupWillFindClient(bool found)
+{
+    const std::optional<std::uint64_t> captureClientId{found ? std::optional<std::uint64_t>{kCaptureClientId}
+                                                             : std::nullopt};
+    m_service->setCaptureClientLookup(
+        [this, captureClientId](const std::shared_ptr<::firebolt::rialto::ipc::IClient> &client)
+        {
+            EXPECT_EQ(client, m_clientMock); // the calling connection
+            return captureClientId;
+        });
+}
+
+int MediaPipelineModuleServiceTests::createSessionOnConnection(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &client)
+{
+    expectRequestSuccess();
+    EXPECT_CALL(*m_controllerMock, getClient()).Times(2).WillRepeatedly(Return(client));
+    EXPECT_CALL(m_mediaPipelineServiceMock, createSession(_, _, kWidth, kHeight)).WillOnce(Return(true));
+    return sendCreateSessionRequestAndReceiveResponse();
+}
+
+void MediaPipelineModuleServiceTests::mediaPipelineServiceWillAttachVideoFrameCapture(int sessionId, bool result)
+{
+    EXPECT_CALL(m_mediaPipelineServiceMock, attachVideoFrameCapture(sessionId, kCaptureClientId, kVideoFrameCaptureId))
+        .WillOnce(Return(result));
+}
+
+void MediaPipelineModuleServiceTests::mediaPipelineServiceWillDetachVideoFrameCapture(int sessionId, bool result)
+{
+    EXPECT_CALL(m_mediaPipelineServiceMock, detachVideoFrameCapture(sessionId)).WillOnce(Return(result));
+}
+
+void MediaPipelineModuleServiceTests::sendAttachVideoFrameCaptureRequestAndExpect(
+    int sessionId, bool success, const std::shared_ptr<::firebolt::rialto::ipc::IClient> &client)
+{
+    firebolt::rialto::AttachVideoFrameCaptureRequest request;
+    firebolt::rialto::AttachVideoFrameCaptureResponse response;
+    request.set_session_id(sessionId);
+    request.set_capture_id(kVideoFrameCaptureId);
+
+    const std::shared_ptr<::firebolt::rialto::ipc::IClient> kCaller{client ? client : m_clientMock};
+    EXPECT_CALL(*m_controllerMock, getClient()).WillOnce(Return(kCaller));
+    success ? expectRequestSuccess() : expectRequestFailure();
+    m_service->attachVideoFrameCapture(m_controllerMock.get(), &request, &response, m_closureMock.get());
+}
+
+void MediaPipelineModuleServiceTests::sendDetachVideoFrameCaptureRequestAndExpect(
+    int sessionId, bool success, const std::shared_ptr<::firebolt::rialto::ipc::IClient> &client)
+{
+    firebolt::rialto::DetachVideoFrameCaptureRequest request;
+    firebolt::rialto::DetachVideoFrameCaptureResponse response;
+    request.set_session_id(sessionId);
+
+    const std::shared_ptr<::firebolt::rialto::ipc::IClient> kCaller{client ? client : m_clientMock};
+    EXPECT_CALL(*m_controllerMock, getClient()).WillOnce(Return(kCaller));
+    success ? expectRequestSuccess() : expectRequestFailure();
+    m_service->detachVideoFrameCapture(m_controllerMock.get(), &request, &response, m_closureMock.get());
 }
 
 void MediaPipelineModuleServiceTests::expectRequestFailure()

@@ -69,8 +69,13 @@ add_gtests (
         tests/mse/SetVideoWindowTest.cpp
         tests/mse/SingleSourcePlaybackTest.cpp
         tests/mse/UnderflowNotificationTest.cpp
+        tests/mse/VideoFrameCaptureUnsupportedTest.cpp
         tests/mse/VolumeTest.cpp
         tests/mse/WriteSegmentEdgeCasesTest.cpp
+        tests/videoFrameCapture/VideoFrameCaptureRegistrationTest.cpp
+        tests/videoFrameCapture/VideoFrameCaptureAttachTest.cpp
+        tests/videoFrameCapture/GlVideoFrameCaptureTest.cpp
+        tests/videoFrameCapture/VideoFrameLeaseTest.cpp
         
         # Web Audio Component tests
         tests/webaudio/CreateWebAudioPlayerTest.cpp
@@ -136,3 +141,16 @@ target_link_libraries(
         RialtoPlayerCommon
         RialtoProtobuf
         )
+
+# GL captures load the fake libEGL (see ClientComponentTest)
+add_dependencies( RialtoClientComponentTests fake_egl )
+target_compile_definitions( RialtoClientComponentTests PRIVATE FAKE_EGL_PATH="$<TARGET_FILE:fake_egl>" )
+
+# Vulkan captures load the fake libvulkan; built only with the Vulkan headers
+if(TARGET fake_vulkan)
+    target_sources( RialtoClientComponentTests PRIVATE tests/videoFrameCapture/VulkanVideoFrameCaptureTest.cpp )
+    add_dependencies( RialtoClientComponentTests fake_vulkan )
+    target_compile_definitions( RialtoClientComponentTests PRIVATE FAKE_VULKAN_PATH="$<TARGET_FILE:fake_vulkan>" )
+    target_include_directories( RialtoClientComponentTests PRIVATE ${RIALTO_FAKE_VULKAN_INCLUDE_DIR} )
+    target_link_libraries( RialtoClientComponentTests FakeVulkanControl )
+endif()

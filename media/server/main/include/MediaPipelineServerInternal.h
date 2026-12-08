@@ -22,6 +22,7 @@
 
 #include "DataReaderFactory.h"
 #include "IActiveRequests.h"
+#include "ICaptureCommit.h"
 #include "IGstGenericPlayer.h"
 #include "IMainThread.h"
 #include "IMediaPipelineServerInternal.h"
@@ -31,6 +32,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <shared_mutex>
 #include <string>
@@ -89,7 +91,8 @@ public:
                                 const std::shared_ptr<IMainThreadFactory> &mainThreadFactory,
                                 const std::shared_ptr<common::ITimerFactory> &timerFactory,
                                 std::unique_ptr<IDataReaderFactory> &&dataReaderFactory,
-                                std::unique_ptr<IActiveRequests> &&activeRequests, IDecryptionService &decryptionService);
+                                std::unique_ptr<IActiveRequests> &&activeRequests, IDecryptionService &decryptionService,
+                                const std::shared_ptr<ICaptureCommit> &captureCommit = nullptr);
 
     /**
      * @brief Virtual destructor.
@@ -140,6 +143,14 @@ public:
     bool haveData(MediaSourceStatus status, uint32_t numFrames, uint32_t needDataRequestId) override;
 
     void ping(std::unique_ptr<IHeartbeatHandler> &&heartbeatHandler) override;
+
+    bool attachCapture(uint32_t captureId) override;
+
+    bool detachCapture(uint32_t &captureId) override;
+
+    void dropCapture(uint32_t captureId) override;
+
+    std::shared_ptr<CaptureSessionRuntime> captureRuntime() override;
 
     bool renderFrame() override;
 
@@ -307,6 +318,32 @@ protected:
      * @brief Flag used to check if allSourcesAttached was already called
      */
     bool m_wasAllSourcesAttachedCalled;
+
+    /**
+     * @brief The attached video frame capture, if any. Accessed only on the main thread.
+     */
+    std::optional<uint32_t> m_attachedCaptureId;
+
+    /**
+     * @brief The capture configuration step of allSourcesAttached() for an attached capture.
+     */
+    std::shared_ptr<ICaptureCommit> m_captureCommit;
+
+    /**
+     * @brief A copy of the attached video source, for the capture commit. Accessed only on the main thread.
+     */
+    std::unique_ptr<MediaSource> m_videoSource;
+
+    /**
+     * @brief The committed capture session's runtime, shared with the capture registry. The pipeline drops its
+     *        reference only after the player, and so the sink borrowing the session, is gone.
+     */
+    std::shared_ptr<CaptureSessionRuntime> m_captureRuntime;
+
+    /**
+     * @brief Retires the committed capture session, if any. Main thread only.
+     */
+    void retireCapture(const char *reason);
 
     /**
      * @brief Flag used to check if low latency is set for video source

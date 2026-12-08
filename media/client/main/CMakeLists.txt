@@ -35,7 +35,15 @@ set(LIB_RIALTO_CLIENT_SOURCES
         source/MediaKeysCapabilities.cpp
         source/MediaPipeline.cpp
         source/MediaPipelineCapabilities.cpp
+        source/CaptureCore.cpp
+        source/EglLibrary.cpp
+        source/FrameLease.cpp
+        source/GlFrameImporter.cpp
+        source/ImportCache.cpp
+        source/GLVideoFrameCapture.cpp
         source/SharedMemoryHandle.cpp
+        source/VideoFrame.cpp
+        source/VideoFrameCaptureFactory.cpp
         source/WebAudioPlayer.cpp
         )
 
@@ -86,6 +94,7 @@ target_link_libraries(
         RialtoEthanLog
 
         Threads::Threads
+        ${CMAKE_DL_LIBS}
 
         )
 
@@ -94,3 +103,17 @@ include( GNUInstallDirs )
 install( TARGETS RialtoClient LIBRARY
          DESTINATION ${CMAKE_INSTALL_LIBDIR}
         )
+
+# Vulkan video frame capture needs the Vulkan headers at build time only; without them it is left out and
+# createVulkanVideoFrameCapture() returns null
+find_path(RIALTO_VULKAN_INCLUDE_DIR vulkan/vulkan_core.h)
+if(RIALTO_VULKAN_INCLUDE_DIR)
+    message(STATUS "Vulkan video frame capture is enabled")
+    target_sources(RialtoClient PRIVATE source/VulkanLibrary.cpp source/VulkanDeviceContext.cpp
+                                        source/VulkanVideoFrameCapture.cpp source/VulkanFrameImporter.cpp
+                                        source/VulkanVideoFrame.cpp)
+    target_include_directories(RialtoClient PUBLIC ${RIALTO_VULKAN_INCLUDE_DIR})
+    target_compile_definitions(RialtoClient PUBLIC RIALTO_ENABLE_VULKAN_CAPTURE=1)
+else()
+    message(STATUS "Vulkan video frame capture is disabled: no Vulkan headers")
+endif()

@@ -32,6 +32,8 @@
 #include <sys/un.h>
 #include <unistd.h>
 
+#include "FdFieldWalker.h"
+#include "FdLimits.h"
 #include "IpcChannelImpl.h"
 #include "IpcLogging.h"
 #include "rialtoipc.pb.h"
@@ -523,7 +525,7 @@ bool ChannelImpl::processSocketEvent()
             // make sure to close all the fds, otherwise we'll leak them, this
             // will read the fds and return in a vector, which will then be
             // destroyed, closing all the fds
-            readMessageFds(&msg, 16);
+            readMessageFds(&msg, kMaxFdsServerToClient);
         }
         else
         {
@@ -531,7 +533,7 @@ bool ChannelImpl::processSocketEvent()
             std::vector<FileDescriptor> fds;
             if (msg.msg_controllen > 0)
             {
-                fds = readMessageFds(&msg, 32);
+                fds = readMessageFds(&msg, kMaxFdsServerToClient);
             }
 
             // process the message from the server
@@ -925,9 +927,9 @@ std::vector<FileDescriptor> ChannelImpl::readMessageFds(const struct msghdr *msg
 
     Places the received file descriptors into the protobuf message.
 
-    It works by iterating over the fields in the message, finding ones that are
-    marked as 'field_is_fd' and then replacing the received integer value with
-    an actual file descriptor.
+    It walks every field marked as 'field_is_fd', at any depth and in the order
+    defined by FdFieldWalker, and replaces the received placeholder value with
+    the matching received file descriptor.
 
  */
 bool ChannelImpl::addReplyFileDescriptors(google::protobuf::Message *reply,
@@ -935,39 +937,24 @@ bool ChannelImpl::addReplyFileDescriptors(google::protobuf::Message *reply,
 {
     auto fdIterator = fds->begin();
 
-    const google::protobuf::Descriptor *kDescriptor = reply->GetDescriptor();
-    const google::protobuf::Reflection *kReflection = nullptr;
+    const bool kWalked =
+        walkFdFields(*reply,
+                     [&](google::protobuf::Message &message, const google::protobuf::FieldDescriptor &field, int index)
+                     {
+                         if (fdIterator == fds->end())
+                         {
+                             RIALTO_IPC_LOG_ERROR("field is marked as containing an fd but none or "
+                                                  "too few were supplied");
+                             return false;
+                         }
 
-    const int n = kDescriptor->field_count();
-    for (int i = 0; i < n; i++)
+                         writeFdField(message, field, index, fdIterator->fd());
+                         ++fdIterator;
+                         return true;
+                     });
+    if (!kWalked)
     {
-        auto fieldDescriptor = kDescriptor->field(i);
-        if (fieldDescriptor->options().HasExtension(::firebolt::rialto::ipc::field_is_fd) &&
-            fieldDescriptor->options().GetExtension(::firebolt::rialto::ipc::field_is_fd))
-        {
-            if (fieldDescriptor->type() != google::protobuf::FieldDescriptor::TYPE_INT32)
-            {
-                RIALTO_IPC_LOG_ERROR("field is marked as containing an fd but not an int32 type");
-                return false;
-            }
-
-            if (!kReflection)
-            {
-                kReflection = reply->GetReflection();
-            }
-
-            if (kReflection->HasField(*reply, fieldDescriptor))
-            {
-                if (fdIterator == fds->end())
-                {
-                    RIALTO_IPC_LOG_ERROR("field is marked as containing an fd but none or too few were supplied");
-                    return false;
-                }
-
-                kReflection->SetInt32(reply, fieldDescriptor, fdIterator->fd());
-                ++fdIterator;
-            }
-        }
+        return false;
     }
 
     if (fdIterator != fds->end())
@@ -1032,39 +1019,26 @@ void ChannelImpl::completeWithError(MethodCall *call, std::string reason)
 /*!
     \static
 
-    Iterates through the message and finds any file descriptor type fields, if
-    found it adds the fds to the returned vector.
+    Walks the message, at any depth and in the order defined by FdFieldWalker,
+    and adds the value of every present file descriptor field to the returned
+    vector.
 
  */
 std::vector<int> ChannelImpl::getMessageFds(const google::protobuf::Message &message)
 {
     std::vector<int> fds;
 
-    auto descriptor = message.GetDescriptor();
-    auto reflection = message.GetReflection();
-    const int n = descriptor->field_count();
-    for (int i = 0; i < n; i++)
+    const bool kWalked = walkFdFields(message,
+                                      [&](const google::protobuf::Message &holder,
+                                          const google::protobuf::FieldDescriptor &field, int index)
+                                      {
+                                          fds.emplace_back(readFdField(holder, field, index));
+                                          return true;
+                                      });
+    if (!kWalked)
     {
-        auto fieldDescriptor = descriptor->field(i);
-        if (fieldDescriptor->options().HasExtension(::firebolt::rialto::ipc::field_is_fd) &&
-            fieldDescriptor->options().GetExtension(::firebolt::rialto::ipc::field_is_fd))
-        {
-            if (fieldDescriptor->type() != google::protobuf::FieldDescriptor::TYPE_INT32)
-            {
-                RIALTO_IPC_LOG_ERROR("field '%s' is marked as containing an fd but not an int32 type",
-                                     fieldDescriptor->full_name().c_str());
-            }
-            else if (!reflection->HasField(message, fieldDescriptor))
-            {
-                RIALTO_IPC_LOG_DEBUG("field '%s' is marked as containing an fd but is not present",
-                                     fieldDescriptor->full_name().c_str());
-            }
-            else
-            {
-                int fileDescriptor = reflection->GetInt32(message, fieldDescriptor);
-                fds.emplace_back(fileDescriptor);
-            }
-        }
+        // the receiver rejects a message with a non-int32 fd field, so send no descriptors for it
+        return {};
     }
 
     return fds;
@@ -1113,6 +1087,13 @@ void ChannelImpl::CallMethod(const google::protobuf::MethodDescriptor *method, /
 
     // extract the fds from the message
     const std::vector<int> kFds = getMessageFds(*request);
+    if (kFds.size() > kMaxFdsClientToServer)
+    {
+        RIALTO_IPC_LOG_ERROR("method call has too many file descriptors (%zu, max %zu)", kFds.size(),
+                             kMaxFdsClientToServer);
+        completeWithError(&methodCall, "Too many file descriptors");
+        return;
+    }
     const size_t kRequiredCtrlLen = kFds.empty() ? 0 : CMSG_SPACE(sizeof(int) * kFds.size());
 
     // build the socket message to send

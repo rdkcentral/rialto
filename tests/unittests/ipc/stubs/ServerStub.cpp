@@ -31,8 +31,11 @@ void ServerStub::clientDisconnected(const std::shared_ptr<::firebolt::rialto::ip
            client->getClientGroupId());
 
     // remove client
-    m_clientConnected.store(false);
-    m_client.reset();
+    {
+        std::lock_guard<std::mutex> lock(m_clientConnectMutex);
+        m_clientConnected.store(false);
+        m_client.reset();
+    }
 
     // Notify listening thread
     m_clientConnectCond.notify_one();
@@ -44,8 +47,11 @@ void ServerStub::clientConnected(const std::shared_ptr<::firebolt::rialto::ipc::
            client->getClientGroupId());
 
     // store client
-    m_client = client;
-    m_clientConnected.store(true);
+    {
+        std::lock_guard<std::mutex> lock(m_clientConnectMutex);
+        m_client = client;
+        m_clientConnected.store(true);
+    }
 
     // export the RPC services to the m_client if it has been set in the stub
     if (m_testMock)
@@ -103,6 +109,25 @@ void ServerStub::initWithFd(int fd)
         });
 }
 
+std::shared_ptr<::firebolt::rialto::ipc::IClient> ServerStub::waitForClient()
+{
+    std::unique_lock<std::mutex> clientConnectedLock(m_clientConnectMutex);
+    m_clientConnectCond.wait_for(clientConnectedLock, std::chrono::milliseconds(100),
+                                 [this]() { return m_client != nullptr; });
+    // a snapshot, so a concurrent disconnect cannot reset the pointer being used
+    return m_client;
+}
+
+bool ServerStub::sendEvent(const std::shared_ptr<google::protobuf::Message> &event)
+{
+    const auto kClient = waitForClient();
+    if (!kClient)
+    {
+        return false;
+    }
+    return kClient->sendEvent(event);
+}
+
 ServerStub::~ServerStub()
 {
     if (m_serverThread.joinable())
@@ -117,14 +142,10 @@ void ServerStub::sendSingleVarEvent(int32_t var1)
     auto event = std::make_shared<firebolt::rialto::TestEventSingleVar>();
     event->set_var1(var1);
 
-    if (!m_clientConnected.load())
-    {
-        std::unique_lock<std::mutex> clientConnectedLock(m_clientConnectMutex);
-        std::cv_status status = m_clientConnectCond.wait_for(clientConnectedLock, std::chrono::milliseconds(100));
-        ASSERT_NE(std::cv_status::timeout, status);
-    }
+    const auto kClient = waitForClient();
+    ASSERT_NE(nullptr, kClient);
 
-    m_client->sendEvent(event);
+    kClient->sendEvent(event);
 }
 
 void ServerStub::sendMultiVarEvent(int32_t var1, uint32_t var2, firebolt::rialto::TestEventMultiVar_TestType var3,
@@ -137,12 +158,8 @@ void ServerStub::sendMultiVarEvent(int32_t var1, uint32_t var2, firebolt::rialto
     event->set_var3(var3);
     event->set_var4(var4);
 
-    if (!m_clientConnected.load())
-    {
-        std::unique_lock<std::mutex> clientConnectedLock(m_clientConnectMutex);
-        std::cv_status status = m_clientConnectCond.wait_for(clientConnectedLock, std::chrono::milliseconds(100));
-        ASSERT_NE(std::cv_status::timeout, status);
-    }
+    const auto kClient = waitForClient();
+    ASSERT_NE(nullptr, kClient);
 
-    m_client->sendEvent(event);
+    kClient->sendEvent(event);
 }

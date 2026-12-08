@@ -45,6 +45,14 @@ add_gtests (
         mediaPipeline/SetSubtitleOffsetTest.cpp
         mediaPipeline/ProcessAudioGapTest.cpp
         mediaPipeline/TextTrackIdentifierTest.cpp
+        mediaPipeline/CaptureAttachTest.cpp
+        captureCommit/CaptureAdmissionTest.cpp
+        captureCommit/CaptureCommitTest.cpp
+        captureCommit/CaptureSessionRuntimeTest.cpp
+        captureCommit/CaptureSessionRuntimeFakeHalTest.cpp
+        captureCommit/CaptureSlotCountTest.cpp
+        ${CMAKE_SOURCE_DIR}/tests/unittests/media/server/capture/CaptureRecordFixtures.cpp
+        mediaPipeline/CaptureCommitPipelineTest.cpp
 
         mediaPipelineCapabilities/MediaPipelineCapabilitiesTest.cpp
 
@@ -135,6 +143,7 @@ target_include_directories(
         $<TARGET_PROPERTY:RialtoPlayerPublicClientMocks,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoCommonMisc,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:ExternalLibraryMocks,INTERFACE_INCLUDE_DIRECTORIES>
+        ${CMAKE_SOURCE_DIR}/tests/unittests/media/server/capture
         $<TARGET_PROPERTY:RialtoUnittestCommonMocks,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoWrappersMocks,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoServerIpc,INTERFACE_INCLUDE_DIRECTORIES>
@@ -157,3 +166,8 @@ target_link_libraries(
         RialtoPlayerCommon
         RialtoCommonMisc
         )
+
+# CaptureSessionRuntimeFakeHalTest loads the fake capture HAL
+target_link_libraries( RialtoServerMainUnitTests FakeCaptureHalControl )
+add_dependencies( RialtoServerMainUnitTests fake_capture_hal )
+target_compile_definitions( RialtoServerMainUnitTests PRIVATE FAKE_CAPTURE_HAL_PATH="$<TARGET_FILE:fake_capture_hal>" )

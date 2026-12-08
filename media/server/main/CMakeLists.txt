@@ -38,6 +38,10 @@ add_library(
         ${PROTO_HEADERS}
 
         source/MediaPipelineServerInternal.cpp
+        source/CaptureAdmission.cpp
+        source/CaptureCommit.cpp
+        source/CaptureConfiguration.cpp
+        source/CaptureSessionRuntime.cpp
         source/MediaPipelineCapabilities.cpp
         source/ActiveRequests.cpp
         source/DataReaderFactory.cpp
@@ -93,6 +97,9 @@ target_compile_options(
 
 target_link_libraries(
         RialtoServerMain
+
+        PUBLIC
+        RialtoServerCapture
 
         PRIVATE
         RialtoLogging

@@ -21,6 +21,7 @@
 #define FIREBOLT_RIALTO_SERVER_I_GST_GENERIC_PLAYER_H_
 
 #include <MediaCommon.h>
+#include <chrono>
 #include <memory>
 #include <stdint.h>
 #include <string>
@@ -111,6 +112,29 @@ public:
      *
      */
     virtual void allSourcesAttached() = 0;
+
+    /**
+     * @brief Sets up the video frame capture sink (proposal 3.3 steps 4 to 6). Runs on the worker thread and
+     *        returns when it is done.
+     *
+     * Creates a westerossink (with res-usage 0 on a secondary-video pipeline), sets capture-session on it (the only
+     * capture property since SoC spec 0.97), assigns it to playbin's video-sink and drives it to READY, waiting at
+     * most the READY timeout (RIALTO_VIDEO_FRAME_CAPTURE_READY_TIMEOUT_MS, read at each call, default 5000). It
+     * then sets the sink to PAUSED and accepts SUCCESS, ASYNC or NO_PREROLL without waiting for preroll, which
+     * cannot happen before admission (proposal 3.3 step 6).
+     *
+     * @param[in] captureSession : The HAL session (ICaptureSession *), borrowed by the sink.
+     *
+     * @retval true if the sink reached READY and accepted PAUSED.
+     */
+    virtual bool configureCaptureSink(void *captureSession) = 0;
+
+    /**
+     * @brief Discards the capture sink (design D4): sets it to NULL, clears playbin's video-sink and drops the
+     *        player's reference. Runs on the worker thread and returns when it is done, so the caller may then
+     *        delete the HAL session. Does nothing without a capture sink.
+     */
+    virtual void releaseCaptureSink() = 0;
 
     /**
      * @brief Starts playback of the media.

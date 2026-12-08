@@ -21,6 +21,7 @@
 #include "IGstCapabilities.h"
 #include "IMediaCapabilitiesServerInternal.h"
 #include "IMediaPipelineServerInternal.h"
+#include "IVideoFrameCaptureService.h"
 #include "MediaPipelineMetricsClient.h"
 #include "RialtoServerLogging.h"
 #include <exception>
@@ -58,6 +59,10 @@ MediaPipelineService::~MediaPipelineService()
 void MediaPipelineService::clearMediaPipelines()
 {
     std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
+    while (!m_attachedCaptures.empty())
+    {
+        unbindSessionCaptureLocked(m_attachedCaptures.begin()->first);
+    }
     m_mediaPipelines.clear();
 }
 
@@ -116,6 +121,7 @@ bool MediaPipelineService::destroySession(int sessionId)
             RIALTO_SERVER_LOG_ERROR("Session with id: %d does not exists", sessionId);
             return false;
         }
+        unbindSessionCaptureLocked(sessionId); // destroying a pipeline detaches its capture
         m_mediaPipelines.erase(mediaPipelineIter);
     }
     RIALTO_SERVER_LOG_INFO("Session with id: %d destroyed", sessionId);
@@ -176,7 +182,19 @@ bool MediaPipelineService::allSourcesAttached(int sessionId)
         RIALTO_SERVER_LOG_ERROR("Session with id: %d does not exists", sessionId);
         return false;
     }
-    return mediaPipelineIter->second->allSourcesAttached();
+    if (!mediaPipelineIter->second->allSourcesAttached())
+    {
+        return false;
+    }
+    // a committed capture's acquire and release calls find its session runtime through the registry
+    auto attachedIter = m_attachedCaptures.find(sessionId);
+    if (attachedIter != m_attachedCaptures.end())
+    {
+        m_playbackService.getVideoFrameCaptureService().setCaptureRuntime(attachedIter->second.clientId,
+                                                                          attachedIter->second.captureId,
+                                                                          mediaPipelineIter->second->captureRuntime());
+    }
+    return true;
 }
 
 bool MediaPipelineService::play(int sessionId, bool &async)
@@ -394,6 +412,81 @@ bool MediaPipelineService::setVideoWindow(int sessionId, std::uint32_t x, std::u
         return false;
     }
     return mediaPipelineIter->second->setVideoWindow(x, y, width, height);
+}
+
+bool MediaPipelineService::attachVideoFrameCapture(int sessionId, std::uint64_t captureClientId, std::uint32_t captureId)
+{
+    RIALTO_SERVER_LOG_INFO("MediaPipelineService requested to attach video frame capture %u, session id: %d", captureId,
+                           sessionId);
+
+    std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
+    auto mediaPipelineIter = m_mediaPipelines.find(sessionId);
+    if (mediaPipelineIter == m_mediaPipelines.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Session with id: %d does not exists", sessionId);
+        return false;
+    }
+    // the registry rejects another client's capture and one attached elsewhere; the session checks its state
+    IVideoFrameCaptureService &captureService{m_playbackService.getVideoFrameCaptureService()};
+    if (!captureService.bindCapture(captureClientId, captureId, sessionId))
+    {
+        return false;
+    }
+    if (!mediaPipelineIter->second->attachCapture(captureId))
+    {
+        captureService.unbindCapture(captureClientId, captureId);
+        return false;
+    }
+    m_attachedCaptures[sessionId] = AttachedCapture{captureClientId, captureId};
+    return true;
+}
+
+bool MediaPipelineService::detachVideoFrameCapture(int sessionId)
+{
+    RIALTO_SERVER_LOG_INFO("MediaPipelineService requested to detach video frame capture, session id: %d", sessionId);
+
+    std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
+    auto mediaPipelineIter = m_mediaPipelines.find(sessionId);
+    if (mediaPipelineIter == m_mediaPipelines.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Session with id: %d does not exists", sessionId);
+        return false;
+    }
+    std::uint32_t captureId{0};
+    if (!mediaPipelineIter->second->detachCapture(captureId))
+    {
+        return false;
+    }
+    unbindSessionCaptureLocked(sessionId);
+    return true;
+}
+
+void MediaPipelineService::dropVideoFrameCapture(int sessionId, std::uint32_t captureId)
+{
+    std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
+    auto attachedIter = m_attachedCaptures.find(sessionId);
+    if (attachedIter == m_attachedCaptures.end() || attachedIter->second.captureId != captureId)
+    {
+        return;
+    }
+    m_attachedCaptures.erase(attachedIter); // the registration, and so its binding, is already gone
+    auto mediaPipelineIter = m_mediaPipelines.find(sessionId);
+    if (mediaPipelineIter != m_mediaPipelines.end())
+    {
+        mediaPipelineIter->second->dropCapture(captureId);
+    }
+}
+
+void MediaPipelineService::unbindSessionCaptureLocked(int sessionId)
+{
+    auto attachedIter = m_attachedCaptures.find(sessionId);
+    if (attachedIter == m_attachedCaptures.end())
+    {
+        return;
+    }
+    m_playbackService.getVideoFrameCaptureService().unbindCapture(attachedIter->second.clientId,
+                                                                  attachedIter->second.captureId);
+    m_attachedCaptures.erase(attachedIter);
 }
 
 bool MediaPipelineService::haveData(int sessionId, MediaSourceStatus status, std::uint32_t numFrames,
