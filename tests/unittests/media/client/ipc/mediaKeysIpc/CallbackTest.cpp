@@ -251,7 +251,7 @@ TEST_F(RialtoClientMediaKeysIpcCallbackTest, DefaultOnLicenseRenewalWithUrlCalls
 TEST_F(RialtoClientMediaKeysIpcCallbackTest, NotifyKeyStatusesChanged)
 {
     createKeySession();
-    addPairsToKeyStatusVector(3);
+    addPairsToKeyStatusVector(8);
 
     EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
     EXPECT_CALL(*m_mediaKeysClientMock, onKeyStatusesChanged(m_kKeySessionId, m_keyStatuses));
