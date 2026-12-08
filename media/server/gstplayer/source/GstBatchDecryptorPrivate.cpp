@@ -231,7 +231,8 @@ GstRialtoBatchDecryptorPrivate::DecryptMultiResult GstRialtoBatchDecryptorPrivat
     for (DecryptGroup &decryptElement : decryptElements)
     {
         bool isDecrypted{false};
-        if (!m_decryptionService)
+        IDecryptionService *decryptionService{m_decryptionService};
+        if (!decryptionService)
         {
             GST_ERROR_OBJECT(m_decryptorElement, "No decryption service object");
             decryptionFailed = true;
@@ -241,16 +242,16 @@ GstRialtoBatchDecryptorPrivate::DecryptMultiResult GstRialtoBatchDecryptorPrivat
             bool subscribed{false};
             if (!decryptElement.keyId.empty())
             {
-                if (m_decryptionService->isExtendedInterfaceUsed(decryptElement.keySessionId))
+                if (decryptionService->isExtendedInterfaceUsed(decryptElement.keySessionId))
                 {
-                    m_decryptionService->selectKeyId(decryptElement.keySessionId, decryptElement.keyId);
+                    decryptionService->selectKeyId(decryptElement.keySessionId, decryptElement.keyId);
                 }
                 subscribed = subscribeForKeyStatusChange(decryptElement.keySessionId, decryptElement.keyId);
             }
 
             auto decryptGroup = [&]()
-            { return m_decryptionService->decryptMulti(decryptElement.keySessionId, decryptElement.buffers, caps); };
-            switch (decryptWithRetries(subscribed, decryptGroup))
+            { return decryptionService->decryptMulti(decryptElement.keySessionId, decryptElement.buffers, caps); };
+            switch (decryptWithRetries(*decryptionService, subscribed, decryptGroup))
             {
             case DecryptResult::OK:
             {

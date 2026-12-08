@@ -1610,9 +1610,14 @@ public:
      * @param[in] batchDecryption      : true if batch decryption enabled.
      *
      * @retval true on success, false if called after allSourcesAttached() or if batch
-     *         decryption is not supported by the platform.
+     *         decryption is not supported by the platform. The default implementation
+     *         returns false, so that existing implementations of this interface still compile.
      */
-    virtual bool setBatchDecryption(bool batchDecryption) = 0;
+    virtual bool setBatchDecryption(bool batchDecryption)
+    {
+        static_cast<void>(batchDecryption);
+        return false;
+    }
 };
 
 }; // namespace firebolt::rialto

@@ -18,6 +18,7 @@
  * limitations under the License.
  */
 
+#include "DecryptionServiceMock.h"
 #include "GlibWrapperFactoryMock.h"
 #include "GlibWrapperMock.h"
 #include "GstBatchDecryptionFlags.h"
@@ -75,6 +76,7 @@ protected:
         std::make_shared<StrictMock<GlibWrapperFactoryMock>>()};
     std::shared_ptr<StrictMock<GstWrapperMock>> m_gstWrapperMock{std::make_shared<StrictMock<GstWrapperMock>>()};
     std::shared_ptr<StrictMock<GlibWrapperMock>> m_glibWrapperMock{std::make_shared<StrictMock<GlibWrapperMock>>()};
+    StrictMock<DecryptionServiceMock> m_decryptionServiceMock;
 
     GstElement m_decryptorElement{};
     GstObject *m_parent{reinterpret_cast<GstObject *>(&m_decryptorElement)};
@@ -371,7 +373,7 @@ TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldStopWaitingForUsableKeyOnFlu
         GstRialtoBatchDecryptorPrivateTestable::DecryptResult::OK};
     std::thread decryptThread{[&]()
                               {
-                                  result = m_sut->decryptWithRetries(true,
+                                  result = m_sut->decryptWithRetries(m_decryptionServiceMock, true,
                                                                      []()
                                                                      {
                                                                          ADD_FAILURE() << "Decrypted while flushing";
@@ -398,7 +400,7 @@ TEST_F(RialtoServerBatchDecryptorPrivateTest, ShouldDecryptAfterFlushStop)
 
     m_sut->onKeyStatusChanged(kKeyId, KeyStatus::USABLE);
     EXPECT_EQ(GstRialtoBatchDecryptorPrivateTestable::DecryptResult::OK,
-              m_sut->decryptWithRetries(true, []() { return wrappers::DecryptionStatus::OK; }));
+              m_sut->decryptWithRetries(m_decryptionServiceMock, true, []() { return wrappers::DecryptionStatus::OK; }));
 }
 
 /**

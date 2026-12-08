@@ -118,7 +118,8 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
     }
     else
     {
-        if (!m_decryptionService)
+        IDecryptionService *decryptionService{m_decryptionService};
+        if (!decryptionService)
         {
             GST_ERROR_OBJECT(m_decryptorElement, "No decryption service object");
         }
@@ -148,9 +149,9 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
                 {
                     std::vector<uint8_t> currentKey(keyMap.data, keyMap.data + keyMap.size);
                     m_gstWrapper->gstBufferUnmap(protectionData->key, &keyMap);
-                    if (m_decryptionService->isExtendedInterfaceUsed(protectionData->keySessionId))
+                    if (decryptionService->isExtendedInterfaceUsed(protectionData->keySessionId))
                     {
-                        m_decryptionService->selectKeyId(protectionData->keySessionId, currentKey);
+                        decryptionService->selectKeyId(protectionData->keySessionId, currentKey);
                         m_gstWrapper->gstBufferUnref(protectionData->key);
                         protectionData->key = m_gstWrapper->gstBufferNew();
                     }
@@ -168,8 +169,8 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
             else
             {
                 auto decryptBuffer = [&]()
-                { return m_decryptionService->decrypt(protectionData->keySessionId, buffer, caps); };
-                switch (decryptWithRetries(subscribed, decryptBuffer))
+                { return decryptionService->decrypt(protectionData->keySessionId, buffer, caps); };
+                switch (decryptWithRetries(*decryptionService, subscribed, decryptBuffer))
                 {
                 case DecryptResult::OK:
                 {
@@ -207,7 +208,8 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
 }
 
 GstRialtoDecryptorPrivate::DecryptResult GstRialtoDecryptorPrivate::decryptWithRetries(
-    bool keyStatusSubscribed, const std::function<firebolt::rialto::wrappers::DecryptionStatus()> &decryptFunction)
+    IDecryptionService &decryptionService, bool keyStatusSubscribed,
+    const std::function<firebolt::rialto::wrappers::DecryptionStatus()> &decryptFunction)
 {
     DecryptResult result{DecryptResult::FAILED};
     bool shouldContinueDecrypt{true};
@@ -233,21 +235,23 @@ GstRialtoDecryptorPrivate::DecryptResult GstRialtoDecryptorPrivate::decryptWithR
             }
             if (m_keyStates[m_currentKey].first != KeyStatus::OUTPUT_RESTRICTED)
             {
-                m_keyStateCv.wait(lock,
-                                  [&]
-                                  {
-                                      return m_stopping || m_flushing ||
-                                             (KeyStatus::EXPIRED != m_keyStates[m_currentKey].first &&
-                                              KeyStatus::PENDING != m_keyStates[m_currentKey].first);
-                                  });
+                while (!m_stopping && !m_flushing &&
+                       (KeyStatus::EXPIRED == m_keyStates[m_currentKey].first ||
+                        KeyStatus::PENDING == m_keyStates[m_currentKey].first))
+                {
+                    m_keyStateCv.wait(lock);
+                }
             }
             else
             {
-                m_keyStateCv.wait_for(lock, m_decryptionService->getDecryptionWaitTime(),
-                                      [&] {
-                                          return m_stopping || m_flushing ||
-                                                 KeyStatus::OUTPUT_RESTRICTED != m_keyStates[m_currentKey].first;
-                                      });
+                const auto kDeadline{std::chrono::steady_clock::now() + decryptionService.getDecryptionWaitTime()};
+                while (!m_stopping && !m_flushing && KeyStatus::OUTPUT_RESTRICTED == m_keyStates[m_currentKey].first)
+                {
+                    if (std::cv_status::timeout == m_keyStateCv.wait_until(lock, kDeadline))
+                    {
+                        break;
+                    }
+                }
             }
             shouldContinueDecrypt = !m_stopping && !m_flushing;
             if (kWaitNeeded)
@@ -263,7 +267,7 @@ GstRialtoDecryptorPrivate::DecryptResult GstRialtoDecryptorPrivate::decryptWithR
         firebolt::rialto::wrappers::DecryptionStatus status = decryptFunction();
         if (firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED == status)
         {
-            if (++numOfAttempts >= m_decryptionService->getDecryptionMaxRetries())
+            if (++numOfAttempts >= decryptionService.getDecryptionMaxRetries())
             {
                 RIALTO_SERVER_LOG_WARN("Decryption failed due to output restriction, dropping after %d attempts",
                                        numOfAttempts);
@@ -276,7 +280,7 @@ GstRialtoDecryptorPrivate::DecryptResult GstRialtoDecryptorPrivate::decryptWithR
                 return DecryptResult::OUTPUT_RESTRICTED;
             }
             RIALTO_SERVER_LOG_WARN("Decryption failed due to output restriction, retrying (%d/%d)", numOfAttempts,
-                                   m_decryptionService->getDecryptionMaxRetries());
+                                   decryptionService.getDecryptionMaxRetries());
         }
         else if (firebolt::rialto::wrappers::DecryptionStatus::KEY_NOT_USABLE == status)
         {
@@ -437,9 +441,10 @@ bool GstRialtoDecryptorPrivate::subscribeForKeyStatusChange(int32_t keySessionId
     //    (callback is exexuted on the MainThread).
     //  Unsubscribe will be executed on the subscription object destruction
     lock.unlock();
-    if (m_decryptionService)
+    IDecryptionService *decryptionService{m_decryptionService};
+    if (decryptionService)
     {
-        newKeyState.second = m_decryptionService->subscribeForKeyStatusChange(keySessionId, key, this, newKeyState.first);
+        newKeyState.second = decryptionService->subscribeForKeyStatusChange(keySessionId, key, this, newKeyState.first);
     }
     lock.lock();
     if (newKeyState.second)
