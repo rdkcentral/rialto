@@ -31,6 +31,7 @@
 #include <chrono>
 #include <cinttypes>
 #include <cstdarg>
+#include <cstring>
 #include <string>
 #include <thread>
 #include <utility>
@@ -44,6 +45,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
 
 #define WAKE_EVENT_ID uint64_t(0)
@@ -57,6 +59,50 @@ namespace
  *        deferred reply arrives, at least this long after the request was picked up.
  */
 constexpr long long kSlowIpcHandlerThresholdMs{20};
+
+/**
+ * @brief Diagnostics (turnaround report): requests of this service are tracked. The webaudio client sends its
+ *        next request only after it has the reply to the previous one, so the time between our reply and its next
+ *        request shows how long the data path was stalled outside the server's request handling.
+ */
+constexpr char kTurnaroundServiceName[]{"firebolt.rialto.WebAudioPlayerModule"};
+
+/**
+ * @brief Diagnostics threshold (ns) for the turnaround report.
+ */
+constexpr int64_t kTurnaroundThresholdNs{15 * 1000000LL};
+
+int64_t toNs(const struct timespec &time)
+{
+    return static_cast<int64_t>(time.tv_sec) * 1000000000LL + static_cast<int64_t>(time.tv_nsec);
+}
+
+int64_t realtimeNowNs()
+{
+    struct timespec now = {};
+    clock_gettime(CLOCK_REALTIME, &now);
+    return toNs(now);
+}
+
+/**
+ * @brief Returns the kernel timestamp (CLOCK_REALTIME, ns) taken when the peer sent the message, or 0 if the
+ *        message carries none. Unix datagram/seqpacket sockets take it at send time when SO_TIMESTAMPNS is set on
+ *        the receiving socket.
+ */
+int64_t getMessageQueuedNs(struct msghdr *msg)
+{
+    for (struct cmsghdr *cmsg = CMSG_FIRSTHDR(msg); cmsg != nullptr; cmsg = CMSG_NXTHDR(msg, cmsg))
+    {
+        if ((cmsg->cmsg_level == SOL_SOCKET) && (cmsg->cmsg_type == SCM_TIMESTAMPNS) &&
+            (cmsg->cmsg_len == CMSG_LEN(sizeof(struct timespec))))
+        {
+            struct timespec queued = {};
+            memcpy(&queued, CMSG_DATA(cmsg), sizeof(queued));
+            return toNs(queued);
+        }
+    }
+    return 0;
+}
 } // namespace
 
 namespace firebolt::rialto::ipc
@@ -546,6 +592,12 @@ bool ServerImpl::process()
             if (details.disconnectedCb)
                 details.disconnectedCb(details.client);
 
+            // Diagnostics (turnaround report): forget the client
+            {
+                std::lock_guard<std::mutex> turnaroundLock(m_turnaroundLock);
+                m_turnaroundStates.erase(clientId);
+            }
+
             // ensure client object is destructed without the client lock held
             details.client.reset();
 
@@ -580,6 +632,13 @@ std::shared_ptr<ClientImpl> ServerImpl::addClientSocket(int socketFd, const std:
     {
         RIALTO_IPC_LOG_SYS_ERROR(errno, "failed to get client's details");
         return nullptr;
+    }
+
+    // Diagnostics (turnaround report): have the kernel timestamp every message when the client sends it
+    const int kTimestampOn{1};
+    if (setsockopt(socketFd, SOL_SOCKET, SO_TIMESTAMPNS, &kTimestampOn, sizeof(kTimestampOn)) != 0)
+    {
+        RIALTO_IPC_LOG_SYS_WARN(errno, "failed to enable message timestamps on the client socket");
     }
 
     // create a new unique client id for the connection
@@ -833,7 +892,12 @@ void ServerImpl::processClientSocket(uint64_t clientId, unsigned events)
             }
             else
             {
-                // if there is control data then assume fd(s) have been passed
+                // Diagnostics (turnaround report): when the client sent this message and when we read it
+                m_currentMessageReceivedNs = realtimeNowNs();
+                m_currentMessageQueuedNs = getMessageQueuedNs(&msg);
+
+                // if there is control data then assume fd(s) have been passed (readMessageFds() only takes
+                // SCM_RIGHTS, so the timestamp control message is ignored there)
                 if (msg.msg_controllen > 0)
                 {
                     processClientMessage(clientObj, m_recvDataBuf, rd, readMessageFds(&msg, 16));
@@ -993,6 +1057,11 @@ void ServerImpl::processMethodCall(const std::shared_ptr<ClientImpl> &client, co
         controller->m_requestTime = kRequestTime;
         controller->m_dispatchThreadId = std::this_thread::get_id();
         controller->m_methodFullName = &kMethod->full_name();
+        if (!kNoReply && (kServiceName == kTurnaroundServiceName))
+        {
+            reportTurnaround(client->id(), call.serial_id(), kMethod->full_name());
+            controller->m_trackTurnaround = true;
+        }
 
         if (kNoReply)
         {
@@ -1135,12 +1204,95 @@ void ServerImpl::handleResponse(ServerControllerImpl *controller, google::protob
         message = populateErrorReply(kClient, controller->m_kSerialId, controller->m_failureReason);
     }
 
+    const bool kTrackTurnaround = controller->m_trackTurnaround;
+    const uint64_t kSerialId = controller->m_kSerialId;
+    const std::string *kMethodFullName = controller->m_methodFullName;
+
     // no longer need the controller or the response objects
     delete response;
     delete controller;
 
     // send the reply message to the given client
     sendReply(kClientId, message);
+
+    // Diagnostics (turnaround report): taken after the send, so the client side is never overstated
+    if (kTrackTurnaround)
+    {
+        const int64_t kSentNs = realtimeNowNs();
+        std::lock_guard<std::mutex> lock(m_turnaroundLock);
+        auto stateIt = m_turnaroundStates.find(kClientId);
+        if (stateIt != m_turnaroundStates.end())
+        {
+            TurnaroundState &state = stateIt->second;
+            if (state.pendingReplies > 0)
+            {
+                --state.pendingReplies;
+            }
+            state.lastReplySentNs = kSentNs;
+            state.lastReplySerialId = kSerialId;
+            state.lastReplyMethodFullName = kMethodFullName;
+        }
+    }
+}
+
+// -----------------------------------------------------------------------------
+/*!
+    \internal
+
+    Diagnostics: called on the IPC thread for every tracked request (see kTurnaroundServiceName) before it is
+    dispatched. Reports, when long:
+    - the turnaround: from our reply to the client's previous tracked request until this request was read, split into
+      the client side (reply sent -> client sent this request, kernel timestamp) and the server read delay (client
+      sent it -> IPC thread read it; covers the IPC thread waking up and serving other messages first);
+    - only the server read delay, when the turnaround cannot be measured (first request, or a previous tracked
+      request still waiting for its reply, i.e. requests in parallel).
+
+ */
+void ServerImpl::reportTurnaround(uint64_t clientId, uint64_t serialId, const std::string &methodFullName)
+{
+    const int64_t kQueuedNs = m_currentMessageQueuedNs;
+    const int64_t kReceivedNs = m_currentMessageReceivedNs;
+    const int64_t kReadDelayNs = (kQueuedNs != 0) ? (kReceivedNs - kQueuedNs) : -1;
+
+    int64_t lastReplySentNs{0};
+    uint64_t lastReplySerialId{0};
+    const std::string *lastReplyMethodFullName{nullptr};
+    {
+        std::lock_guard<std::mutex> lock(m_turnaroundLock);
+        TurnaroundState &state = m_turnaroundStates[clientId];
+        if (state.pendingReplies == 0)
+        {
+            lastReplySentNs = state.lastReplySentNs;
+            lastReplySerialId = state.lastReplySerialId;
+            lastReplyMethodFullName = state.lastReplyMethodFullName;
+        }
+        ++state.pendingReplies;
+    }
+
+    const int64_t kTotalNs = (lastReplySentNs != 0) ? (kReceivedNs - lastReplySentNs) : -1;
+    if ((kTotalNs >= kTurnaroundThresholdNs) && (kQueuedNs == 0))
+    {
+        RIALTO_IPC_LOG_MIL("IPC turnaround: %lld ms from the reply to %s (serial %" PRIu64 ") until %s (serial %" PRIu64
+                           ") was read (no send timestamp, no client/server split)",
+                           static_cast<long long>(kTotalNs / 1000000),
+                           lastReplyMethodFullName ? lastReplyMethodFullName->c_str() : "unknown", lastReplySerialId,
+                           methodFullName.c_str(), serialId);
+    }
+    else if ((kTotalNs >= kTurnaroundThresholdNs) && (kQueuedNs >= lastReplySentNs))
+    {
+        RIALTO_IPC_LOG_MIL("IPC turnaround: %lld ms from the reply to %s (serial %" PRIu64 ") until %s (serial %" PRIu64
+                           ") was read: client side %lld ms, server read delay %lld ms",
+                           static_cast<long long>(kTotalNs / 1000000),
+                           lastReplyMethodFullName ? lastReplyMethodFullName->c_str() : "unknown", lastReplySerialId,
+                           methodFullName.c_str(), serialId,
+                           static_cast<long long>((kQueuedNs - lastReplySentNs) / 1000000),
+                           static_cast<long long>(kReadDelayNs / 1000000));
+    }
+    else if (kReadDelayNs >= kTurnaroundThresholdNs)
+    {
+        RIALTO_IPC_LOG_MIL("IPC read delay: %s (serial %" PRIu64 ") waited %lld ms in the socket before it was read",
+                           methodFullName.c_str(), serialId, static_cast<long long>(kReadDelayNs / 1000000));
+    }
 }
 
 // -----------------------------------------------------------------------------

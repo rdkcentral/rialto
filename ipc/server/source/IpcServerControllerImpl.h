@@ -84,6 +84,7 @@ protected:
     std::chrono::steady_clock::time_point m_requestTime{};
     std::thread::id m_dispatchThreadId{};
     const std::string *m_methodFullName{nullptr}; // Owned by the generated descriptor pool (process lifetime)
+    bool m_trackTurnaround{false};                // Reply time is recorded for the turnaround report
 };
 
 } // namespace firebolt::rialto::ipc

@@ -31,6 +31,7 @@
 #include <sys/socket.h>
 
 #include <atomic>
+#include <cstdint>
 #include <list>
 #include <map>
 #include <memory>
@@ -104,6 +105,8 @@ private:
 
     void sendReply(uint64_t clientId, const std::shared_ptr<msghdr> &msg);
 
+    void reportTurnaround(uint64_t clientId, uint64_t serialId, const std::string &methodFullName);
+
     void sendErrorReply(const std::shared_ptr<ClientImpl> &client, uint64_t serialId, const char *format, ...)
         __attribute__((format(printf, 4, 5)));
 
@@ -151,6 +154,28 @@ private:
 
     uint8_t m_recvDataBuf[128 * 1024];
     uint8_t m_recvCtrlBuf[SCM_MAX_FD * sizeof(int)];
+
+    /**
+     * @brief Diagnostics (turnaround report): CLOCK_REALTIME times, in ns, of the message being processed. "Queued" is
+     *        the kernel timestamp taken when the client sent it (0 if unknown), "received" is when the IPC thread
+     *        read it. Accessed only on the IPC thread.
+     */
+    int64_t m_currentMessageQueuedNs{0};
+    int64_t m_currentMessageReceivedNs{0};
+
+    /**
+     * @brief Diagnostics (turnaround report): per client, the last reply sent for a tracked request and the number of
+     *        tracked requests still waiting for their reply.
+     */
+    struct TurnaroundState
+    {
+        int64_t lastReplySentNs{0};
+        uint64_t lastReplySerialId{0};
+        const std::string *lastReplyMethodFullName{nullptr};
+        unsigned pendingReplies{0};
+    };
+    std::mutex m_turnaroundLock;
+    std::map<uint64_t, TurnaroundState> m_turnaroundStates;
 
     SimpleBufferPool m_sendBufPool;
 };
