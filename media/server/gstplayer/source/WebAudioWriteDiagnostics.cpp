@@ -20,9 +20,13 @@
 #include "WebAudioWriteDiagnostics.h"
 #include "RialtoServerLogging.h"
 
+#include <dirent.h>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
+#include <cerrno>
 #include <cinttypes>
 #include <cstdio>
 #include <cstdlib>
@@ -65,6 +69,134 @@ std::string readSmallFile(const std::string &path)
 bool fileExists(const std::string &path)
 {
     return access(path.c_str(), R_OK) == 0;
+}
+
+std::string toSingleLine(std::string text)
+{
+    for (size_t pos = text.find('\n'); pos != std::string::npos; pos = text.find('\n', pos))
+    {
+        text.replace(pos, 1, "; ");
+    }
+    return text;
+}
+
+bool dirExists(const std::string &path)
+{
+    struct stat info{};
+    return (stat(path.c_str(), &info) == 0) && S_ISDIR(info.st_mode);
+}
+
+bool hasCommaSeparatedItem(const std::string &list, const std::string &item)
+{
+    std::stringstream items{list};
+    std::string current;
+    while (std::getline(items, current, ','))
+    {
+        if (current == item)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/**
+ * @brief A cgroup filesystem mount, from /proc/self/mountinfo.
+ */
+struct CgroupMount
+{
+    std::string root;         // Path of the mount's root within the cgroup hierarchy
+    std::string mountPoint;   // Where it is mounted
+    std::string fsType;       // cgroup (v1) or cgroup2
+    std::string superOptions; // For v1: the controllers, e.g. "rw,cpu,cpuacct"
+};
+
+std::vector<CgroupMount> readCgroupMounts()
+{
+    // Format: "<id> <parent> <major:minor> <root> <mount point> <options> [optional fields...] - <fs type> <source>
+    // <super options>"
+    std::vector<CgroupMount> mounts;
+    std::ifstream mountInfo{"/proc/self/mountinfo"};
+    std::string line;
+    while (std::getline(mountInfo, line))
+    {
+        const size_t kSeparator{line.find(" - ")};
+        if (kSeparator == std::string::npos)
+        {
+            continue;
+        }
+        std::stringstream left{line.substr(0, kSeparator)};
+        std::stringstream right{line.substr(kSeparator + 3)};
+        std::string id, parent, device, root, mountPoint, fsType, source, superOptions;
+        if (!(left >> id >> parent >> device >> root >> mountPoint) || !(right >> fsType >> source >> superOptions))
+        {
+            continue;
+        }
+        if (fsType == "cgroup" || fsType == "cgroup2")
+        {
+            mounts.push_back(CgroupMount{root, mountPoint, fsType, superOptions});
+        }
+    }
+    return mounts;
+}
+
+/**
+ * @brief Directory of a cgroup inside a mount: the mount point plus the cgroup path relative to the mount's root.
+ */
+std::string cgroupDirInMount(const CgroupMount &mount, const std::string &cgroupPath)
+{
+    std::string relative{cgroupPath};
+    const bool kUnderRoot{relative.compare(0, mount.root.size(), mount.root) == 0 &&
+                          (relative.size() == mount.root.size() || relative[mount.root.size()] == '/')};
+    if (mount.root != "/" && kUnderRoot)
+    {
+        relative = relative.substr(mount.root.size());
+    }
+    if (relative == "/")
+    {
+        relative.clear();
+    }
+    return mount.mountPoint + relative;
+}
+
+std::string listDir(const std::string &path)
+{
+    DIR *dir = opendir(path.c_str());
+    if (!dir)
+    {
+        return "<cannot open: " + std::string(strerror(errno)) + ">";
+    }
+    std::vector<std::string> names;
+    while (struct dirent *entry = readdir(dir))
+    {
+        const std::string kName{entry->d_name};
+        if (kName != "." && kName != "..")
+        {
+            names.push_back(kName);
+        }
+    }
+    closedir(dir);
+    std::sort(names.begin(), names.end());
+    std::string result;
+    for (const auto &kName : names)
+    {
+        result += (result.empty() ? "" : " ") + kName;
+    }
+    return result.empty() ? "<empty>" : result;
+}
+
+/**
+ * @brief Logs a possibly long text in parts that fit the log message buffer.
+ */
+void logLongText(const char *what, const std::string &text)
+{
+    constexpr size_t kChunk{300};
+    const size_t kParts{std::max<size_t>(1, (text.size() + kChunk - 1) / kChunk)};
+    for (size_t part = 0; part < kParts; ++part)
+    {
+        RIALTO_SERVER_LOG_MIL("WebAudio diagnostics: %s (%zu/%zu): %s", what, part + 1, kParts,
+                              text.substr(part * kChunk, kChunk).c_str());
+    }
 }
 
 /**
@@ -128,8 +260,14 @@ void WebAudioWriteDiagnostics::openCgroupCpuStat()
     std::ifstream cgroupFile{"/proc/self/cgroup"};
     std::string line;
     std::vector<std::string> candidateDirs;
+    std::string cgroupFileContent;
+    std::string cpuCgroupPathV1;
+    std::string cgroupPathV2;
+    bool hasCpuCgroupV1{false};
+    bool hasCgroupV2{false};
     while (std::getline(cgroupFile, line))
     {
+        cgroupFileContent += (cgroupFileContent.empty() ? "" : " | ") + line;
         const size_t kFirstColon{line.find(':')};
         const size_t kSecondColon{line.find(':', kFirstColon + 1)};
         if (kFirstColon == std::string::npos || kSecondColon == std::string::npos)
@@ -138,6 +276,16 @@ void WebAudioWriteDiagnostics::openCgroupCpuStat()
         }
         const std::string kControllers{line.substr(kFirstColon + 1, kSecondColon - kFirstColon - 1)};
         std::string path{line.substr(kSecondColon + 1)};
+        if (kControllers.empty())
+        {
+            cgroupPathV2 = path;
+            hasCgroupV2 = true;
+        }
+        else if (hasCommaSeparatedItem(kControllers, "cpu"))
+        {
+            cpuCgroupPathV1 = path;
+            hasCpuCgroupV1 = true;
+        }
         if (path == "/")
         {
             path.clear();
@@ -165,6 +313,34 @@ void WebAudioWriteDiagnostics::openCgroupCpuStat()
             }
         }
     }
+
+    // Resolve the directory properly from the mounts: inside a container the hierarchy can be mounted elsewhere, or
+    // with a root other than "/"
+    const std::vector<CgroupMount> kMounts{readCgroupMounts()};
+    for (const auto &kMount : kMounts)
+    {
+        if (kMount.fsType == "cgroup" && hasCpuCgroupV1 && hasCommaSeparatedItem(kMount.superOptions, "cpu"))
+        {
+            candidateDirs.push_back(cgroupDirInMount(kMount, cpuCgroupPathV1));
+            candidateDirs.push_back(kMount.mountPoint);
+        }
+        else if (kMount.fsType == "cgroup2" && hasCgroupV2)
+        {
+            candidateDirs.push_back(cgroupDirInMount(kMount, cgroupPathV2));
+            candidateDirs.push_back(kMount.mountPoint);
+        }
+    }
+
+    // Drop duplicates, keeping the order
+    std::vector<std::string> uniqueDirs;
+    for (const auto &kDir : candidateDirs)
+    {
+        if (std::find(uniqueDirs.begin(), uniqueDirs.end(), kDir) == uniqueDirs.end())
+        {
+            uniqueDirs.push_back(kDir);
+        }
+    }
+    candidateDirs.swap(uniqueDirs);
 
     for (const auto &kDir : candidateDirs)
     {
@@ -195,10 +371,35 @@ void WebAudioWriteDiagnostics::openCgroupCpuStat()
                     readSmallFile(kDir + "/cpu.shares") + "'";
         }
         RIALTO_SERVER_LOG_MIL("WebAudio diagnostics: cgroup cpu dir '%s', %s, cpu.stat: %s", kDir.c_str(),
-                              quota.c_str(), readSmallFile(kStatPath).c_str());
+                              quota.c_str(), toSingleLine(readSmallFile(kStatPath)).c_str());
         return;
     }
     RIALTO_SERVER_LOG_MIL("WebAudio diagnostics: cgroup cpu.stat not found, throttling will not be reported");
+
+    // Fallback: log what is there, so that the right place (or the reason it is missing) can be found from the logs
+    logLongText("/proc/self/cgroup", cgroupFileContent.empty() ? "<empty or unreadable>" : cgroupFileContent);
+    std::string mountsText;
+    for (const auto &kMount : kMounts)
+    {
+        mountsText += (mountsText.empty() ? "" : " | ") + kMount.mountPoint + " (" + kMount.fsType + ", root " +
+                      kMount.root + ", " + kMount.superOptions + ")";
+    }
+    logLongText("cgroup mounts", mountsText.empty() ? "<none visible>" : mountsText);
+    std::string triedText;
+    for (const auto &kDir : candidateDirs)
+    {
+        triedText += (triedText.empty() ? "" : " | ") + kDir + (dirExists(kDir) ? " (exists, no cpu.stat)" : " (missing)");
+    }
+    logLongText("cgroup dirs tried", triedText.empty() ? "<none>" : triedText);
+    for (const auto &kDir : candidateDirs)
+    {
+        if (dirExists(kDir) && kDir != "/sys/fs/cgroup")
+        {
+            logLongText(("contents of " + kDir).c_str(), listDir(kDir));
+            break;
+        }
+    }
+    logLongText("contents of /sys/fs/cgroup", listDir("/sys/fs/cgroup"));
 }
 
 bool WebAudioWriteDiagnostics::readWorkerStat(pid_t workerThreadId, Snapshot &snapshot)
