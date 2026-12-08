@@ -105,6 +105,8 @@ message KeyStatusesChangedEvent {
       PENDING = 3;
       INTERNAL_ERROR = 4;
       RELEASED = 5;
+      OUTPUT_DOWNSCALED = 6;
+      USABLE_IN_FUTURE = 7;
   };
 
   message KeyStatusPair {
