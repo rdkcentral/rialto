@@ -83,6 +83,12 @@ protected:
         result.status = CaptureAcquireStatus::NO_NEW_FRAME;
         return result;
     }
+    static CaptureAcquireResult noFrame()
+    {
+        CaptureAcquireResult result;
+        result.status = CaptureAcquireStatus::NO_FRAME;
+        return result;
+    }
 
     std::shared_ptr<VulkanVideoFrameCapture> makeCapture()
     {
@@ -147,30 +153,62 @@ TEST_F(VulkanCaptureTransferTest, ChangedFrameGetsOneAcquireBarrierAndUnchangedN
     second.frame.reset();
 }
 
-TEST_F(VulkanCaptureTransferTest, FailedTransferDoesNotExposeFrameAndDelaysItsReleaseUntilSubmitted)
+TEST_F(VulkanCaptureTransferTest, FailedTransferDoesNotExposeFrameAndReleasesItWithoutReleaseBarrier)
 {
     EXPECT_CALL(*m_ipc, acquireCurrentFrame(kCaptureId))
         .WillOnce(Return(okResult(0, 1)))
         .WillRepeatedly(Return(noNewFrame()));
     auto capture = makeCapture();
 
-    // the acquire barrier cannot be submitted: the frame must not reach the application, now or later
+    // the acquire barrier cannot be submitted: the frame must not reach the application, now or later. The producer
+    // still owns its image, so its release is sent at once, with no release barrier
     m_submitResult = VK_ERROR_DEVICE_LOST;
+    EXPECT_CALL(*m_ipc, releaseFrame(kCaptureId, kPoolId, 0, 1)).WillOnce(Return(true));
     VulkanFrameAcquisition failed = capture->acquireCurrentFrame();
     EXPECT_FALSE(failed.changed);
     EXPECT_EQ(failed.frame, nullptr);
+    ::testing::Mock::VerifyAndClearExpectations(m_ipc.get());
+    EXPECT_CALL(*m_ipc, acquireCurrentFrame(kCaptureId)).WillRepeatedly(Return(noNewFrame()));
     EXPECT_EQ(capture->acquireCurrentFrame().frame, nullptr) << "an unacquired frame was kept as current";
 
-    // its release is not sent while the submissions keep failing
+    // a later working submission has nothing to give back to the producer
+    m_submitResult = VK_SUCCESS;
+    m_barriers.clear();
+    const int kSubmits{m_submits};
+    capture->acquireCurrentFrame();
+    EXPECT_EQ(m_submits, kSubmits) << "a release barrier was recorded for an image that was never acquired";
+    EXPECT_TRUE(m_barriers.empty());
+
+    EXPECT_CALL(*m_ipc, destroyVideoFrameCapture(kCaptureId)).WillOnce(Return(true));
+    capture.reset();
+}
+
+TEST_F(VulkanCaptureTransferTest, FailedReleaseBarrierDelaysTheReleaseUntilSubmitted)
+{
+    // NO_FRAME drops the capture's own reference, so only the application holds the frame
+    EXPECT_CALL(*m_ipc, acquireCurrentFrame(kCaptureId)).WillOnce(Return(okResult(0, 1))).WillRepeatedly(Return(noFrame()));
+    auto capture = makeCapture();
+    VulkanFrameAcquisition first = capture->acquireCurrentFrame();
+    ASSERT_NE(first.frame, nullptr);
+    const VkImage kImage{imageOf(first.frame)};
+    capture->acquireCurrentFrame();
+
+    // the application drops the frame, but its release barrier cannot be submitted: the release must wait for it
     EXPECT_CALL(*m_ipc, releaseFrame(_, _, _, _)).Times(0);
+    first.frame.reset();
+    m_submitResult = VK_ERROR_DEVICE_LOST;
+    capture->acquireCurrentFrame();
     capture->acquireCurrentFrame();
     ::testing::Mock::VerifyAndClearExpectations(m_ipc.get());
 
-    // once a submission works, the release is sent after its barrier
+    // once a submission works, the release barrier runs and then the release is sent
     m_submitResult = VK_SUCCESS;
+    m_barriers.clear();
     EXPECT_CALL(*m_ipc, acquireCurrentFrame(kCaptureId)).WillRepeatedly(Return(noNewFrame()));
     EXPECT_CALL(*m_ipc, releaseFrame(kCaptureId, kPoolId, 0, 1)).WillOnce(Return(true));
     capture->acquireCurrentFrame();
+    ASSERT_EQ(m_barriers.size(), 1U);
+    EXPECT_TRUE(isRelease(m_barriers[0], kImage));
 
     EXPECT_CALL(*m_ipc, destroyVideoFrameCapture(kCaptureId)).WillOnce(Return(true));
     capture.reset();

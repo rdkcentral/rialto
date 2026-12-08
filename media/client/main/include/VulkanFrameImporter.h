@@ -84,6 +84,12 @@ public:
     std::vector<VkDeviceMemory> memories;
     std::shared_ptr<VulkanSamplerEntry> samplerEntry; /**< Keeps the sampler and conversion alive. */
     int releasesInFlight{0}; /**< Deferred releases not yet sent; the import is not destroyed meanwhile. */
+    /**
+     * Whether the application's queue family owns the image: an acquire barrier for it was submitted and no release
+     * barrier since. An image whose acquire barrier was never submitted is still the producer's and gets no release
+     * barrier. Guarded by the importer's m_retiredMutex.
+     */
+    bool acquiredByApplication{false};
 
 private:
     const std::vector<std::uint32_t> m_noTextures;

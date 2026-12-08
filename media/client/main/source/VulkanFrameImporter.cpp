@@ -668,6 +668,12 @@ bool VulkanFrameImporter::deferRelease(const std::shared_ptr<IImportedImage> &im
         return false;
     }
     std::lock_guard<std::mutex> lock{m_retiredMutex};
+    if (!vulkanImage->acquiredByApplication)
+    {
+        // its acquire barrier was never submitted, so the producer still owns it: there is nothing to give back,
+        // and a release barrier from a queue family that does not own the image would be invalid
+        return false;
+    }
     ++vulkanImage->releasesInFlight;
     m_pendingReleases.push_back(PendingRelease{vulkanImage, std::move(sendRelease)});
     return true;
@@ -822,6 +828,14 @@ bool VulkanFrameImporter::submitOwnershipTransfers(const std::shared_ptr<VulkanI
         m_pendingReleases.insert(m_pendingReleases.begin(), std::make_move_iterator(releases.begin()),
                                  std::make_move_iterator(releases.end()));
         return false;
+    }
+    {
+        // later submissions on this queue are ordered after these barriers
+        std::lock_guard<std::mutex> lock{m_retiredMutex};
+        for (const PendingRelease &kRelease : releases)
+            kRelease.image->acquiredByApplication = false;
+        if (acquired)
+            acquired->acquiredByApplication = true;
     }
     m_inFlight[kIndex].busy = true;
     m_inFlight[kIndex].sequence = m_nextSequence++;
