@@ -189,6 +189,8 @@ public:
                          ::google::protobuf::Closure *done) override;
 
 private:
+    bool isSessionOwnedByClient(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &client, int sessionId) const;
+
     service::IMediaPipelineService &m_mediaPipelineService;
     std::map<std::shared_ptr<::firebolt::rialto::ipc::IClient>, std::set<int>> m_clientSessions;
     std::map<int, std::map<int32_t, MediaSourceType>> m_sessionSources;

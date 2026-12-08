@@ -746,6 +746,14 @@ void MediaPipelineModuleService::getDuration(::google::protobuf::RpcController *
     done->Run();
 }
 
+bool MediaPipelineModuleService::isSessionOwnedByClient(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &client,
+                                                        int sessionId) const
+{
+    const auto kClientSessionsIter = m_clientSessions.find(client);
+    return kClientSessionsIter != m_clientSessions.end() &&
+           kClientSessionsIter->second.find(sessionId) != kClientSessionsIter->second.end();
+}
+
 void MediaPipelineModuleService::setCaptureClientLookup(const CaptureClientLookup &lookup)
 {
     m_captureClientLookup = lookup;
@@ -767,9 +775,19 @@ void MediaPipelineModuleService::attachVideoFrameCapture(::google::protobuf::Rpc
         return;
     }
 
+    const auto kClient = ipcController->getClient();
+    if (!isSessionOwnedByClient(kClient, request->session_id()))
+    {
+        RIALTO_SERVER_LOG_ERROR("Attach video frame capture requested for session %d not owned by client",
+                                request->session_id());
+        controller->SetFailed("Operation failed");
+        done->Run();
+        return;
+    }
+
     // the capture must have been created on this connection
-    const std::optional<std::uint64_t> kCaptureClientId =
-        m_captureClientLookup ? m_captureClientLookup(ipcController->getClient()) : std::nullopt;
+    const std::optional<std::uint64_t> kCaptureClientId = m_captureClientLookup ? m_captureClientLookup(kClient)
+                                                                                : std::nullopt;
     if (!kCaptureClientId ||
         !m_mediaPipelineService.attachVideoFrameCapture(request->session_id(), *kCaptureClientId, request->capture_id()))
     {
@@ -787,6 +805,24 @@ void MediaPipelineModuleService::detachVideoFrameCapture(::google::protobuf::Rpc
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
     (void)response;
+    auto ipcController = dynamic_cast<firebolt::rialto::ipc::IController *>(controller);
+    if (!ipcController)
+    {
+        RIALTO_SERVER_LOG_ERROR("ipc library provided incompatible controller object");
+        controller->SetFailed("ipc library provided incompatible controller object");
+        done->Run();
+        return;
+    }
+
+    if (!isSessionOwnedByClient(ipcController->getClient(), request->session_id()))
+    {
+        RIALTO_SERVER_LOG_ERROR("Detach video frame capture requested for session %d not owned by client",
+                                request->session_id());
+        controller->SetFailed("Operation failed");
+        done->Run();
+        return;
+    }
+
     if (!m_mediaPipelineService.detachVideoFrameCapture(request->session_id()))
     {
         RIALTO_SERVER_LOG_ERROR("Detach video frame capture from session %d failed", request->session_id());
