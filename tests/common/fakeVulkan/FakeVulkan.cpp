@@ -35,22 +35,40 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <type_traits>
 
 namespace
 {
 std::mutex g_mutex;
-std::set<std::uintptr_t> g_objects;
-std::uintptr_t g_nextHandle{0x10000};
+std::set<std::uint64_t> g_objects;
+std::uint64_t g_nextHandle{0x10000};
 std::string g_missingCommand;
 std::atomic<int> g_submits{0};
 std::atomic<int> g_barriers{0};
 
+// Vulkan handles are pointers, or uint64_t where non-dispatchable handles are not pointers (32-bit builds)
+template <typename Handle> Handle toHandle(std::uint64_t id)
+{
+    if constexpr (std::is_pointer_v<Handle>)
+        return reinterpret_cast<Handle>(static_cast<std::uintptr_t>(id));
+    else
+        return static_cast<Handle>(id);
+}
+
+template <typename Handle> std::uint64_t toId(Handle handle)
+{
+    if constexpr (std::is_pointer_v<Handle>)
+        return static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(handle));
+    else
+        return static_cast<std::uint64_t>(handle);
+}
+
 template <typename Handle> Handle createObject()
 {
     std::lock_guard<std::mutex> lock{g_mutex};
-    const std::uintptr_t kHandle{g_nextHandle++};
-    g_objects.insert(kHandle);
-    return reinterpret_cast<Handle>(kHandle);
+    const std::uint64_t kId{g_nextHandle++};
+    g_objects.insert(kId);
+    return toHandle<Handle>(kId);
 }
 
 template <typename Handle> void destroyObject(Handle handle)
@@ -58,7 +76,7 @@ template <typename Handle> void destroyObject(Handle handle)
     if (handle == VK_NULL_HANDLE)
         return;
     std::lock_guard<std::mutex> lock{g_mutex};
-    g_objects.erase(reinterpret_cast<std::uintptr_t>(handle));
+    g_objects.erase(toId(handle));
 }
 } // namespace
 

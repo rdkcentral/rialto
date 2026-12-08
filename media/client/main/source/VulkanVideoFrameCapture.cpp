@@ -96,7 +96,14 @@ VulkanFrameAcquisition VulkanVideoFrameCapture::acquireCurrentFrame()
         std::shared_ptr<VulkanImportedImage> acquired;
         if (acquisition.changed && frame && frame->import())
             acquired = std::dynamic_pointer_cast<VulkanImportedImage>(frame->import()->image());
-        m_importer->submitOwnershipTransfers(acquired);
+        if (!m_importer->submitOwnershipTransfers(acquired) && acquired)
+        {
+            // the frame's acquire barrier never ran: it must not reach the application, now or as the current frame
+            RIALTO_CLIENT_LOG_ERROR("Dropping a captured Vulkan frame whose ownership transfer failed");
+            frame.reset();
+            m_core->discardCurrentFrame();
+            return VulkanFrameAcquisition{false, nullptr};
+        }
     }
     return VulkanFrameAcquisition{acquisition.changed, frame};
 }

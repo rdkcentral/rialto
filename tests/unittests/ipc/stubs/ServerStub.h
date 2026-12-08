@@ -24,6 +24,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 
@@ -49,8 +50,10 @@ public:
     bool sendEvent(const std::shared_ptr<google::protobuf::Message> &event);
 
 private:
+    std::shared_ptr<::firebolt::rialto::ipc::IClient> waitForClient();
+
     std::shared_ptr<::firebolt::rialto::ipc::IServer> m_server;
-    std::shared_ptr<::firebolt::rialto::ipc::IClient> m_client;
+    std::shared_ptr<::firebolt::rialto::ipc::IClient> m_client; // guarded by m_clientConnectMutex
     std::thread m_serverThread;
     std::atomic<bool> m_running;
     std::shared_ptr<::firebolt::rialto::TestModule> m_testMock;

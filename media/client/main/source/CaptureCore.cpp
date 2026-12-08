@@ -101,6 +101,12 @@ CaptureFrameAcquisition CaptureCore::acquireLocked()
     return CaptureFrameAcquisition{false, nullptr};
 }
 
+void CaptureCore::discardCurrentFrame()
+{
+    std::lock_guard<std::mutex> lock{m_acquireMutex};
+    m_currentFrame.reset();
+}
+
 std::size_t CaptureCore::cacheSize()
 {
     std::lock_guard<std::mutex> lock{m_acquireMutex};

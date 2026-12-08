@@ -83,6 +83,9 @@ public:
      */
     CaptureFrameAcquisition acquireFrame();
 
+    /** Forgets the retained current frame, so it is not handed out again by an acquisition reporting no change. */
+    void discardCurrentFrame();
+
     /** Number of reusable imports kept, for tests and diagnostics. */
     std::size_t cacheSize();
 

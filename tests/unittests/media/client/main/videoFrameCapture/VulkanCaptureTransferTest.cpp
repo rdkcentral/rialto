@@ -59,7 +59,7 @@ protected:
                     EXPECT_EQ(queue, reinterpret_cast<VkQueue>(0x30));
                     EXPECT_EQ(std::this_thread::get_id(), m_queueThread) << "submitted on a releasing thread";
                     ++m_submits;
-                    return VK_SUCCESS;
+                    return m_submitResult;
                 }));
         ON_CALL(*m_api, getFenceStatus(_, _))
             .WillByDefault(Invoke([this](VkDevice, VkFence) { return m_fenceSignalled ? VK_SUCCESS : VK_NOT_READY; }));
@@ -115,6 +115,7 @@ protected:
     std::shared_ptr<StrictMock<VideoFrameCaptureIpcMock>> m_ipc{std::make_shared<StrictMock<VideoFrameCaptureIpcMock>>()};
     std::vector<VkImageMemoryBarrier> m_barriers;
     int m_submits{0};
+    VkResult m_submitResult{VK_SUCCESS};
     bool m_fenceSignalled{true};
     std::thread::id m_queueThread{std::this_thread::get_id()};
 };
@@ -144,6 +145,35 @@ TEST_F(VulkanCaptureTransferTest, ChangedFrameGetsOneAcquireBarrierAndUnchangedN
     capture.reset();
     first.frame.reset();
     second.frame.reset();
+}
+
+TEST_F(VulkanCaptureTransferTest, FailedTransferDoesNotExposeFrameAndDelaysItsReleaseUntilSubmitted)
+{
+    EXPECT_CALL(*m_ipc, acquireCurrentFrame(kCaptureId))
+        .WillOnce(Return(okResult(0, 1)))
+        .WillRepeatedly(Return(noNewFrame()));
+    auto capture = makeCapture();
+
+    // the acquire barrier cannot be submitted: the frame must not reach the application, now or later
+    m_submitResult = VK_ERROR_DEVICE_LOST;
+    VulkanFrameAcquisition failed = capture->acquireCurrentFrame();
+    EXPECT_FALSE(failed.changed);
+    EXPECT_EQ(failed.frame, nullptr);
+    EXPECT_EQ(capture->acquireCurrentFrame().frame, nullptr) << "an unacquired frame was kept as current";
+
+    // its release is not sent while the submissions keep failing
+    EXPECT_CALL(*m_ipc, releaseFrame(_, _, _, _)).Times(0);
+    capture->acquireCurrentFrame();
+    ::testing::Mock::VerifyAndClearExpectations(m_ipc.get());
+
+    // once a submission works, the release is sent after its barrier
+    m_submitResult = VK_SUCCESS;
+    EXPECT_CALL(*m_ipc, acquireCurrentFrame(kCaptureId)).WillRepeatedly(Return(noNewFrame()));
+    EXPECT_CALL(*m_ipc, releaseFrame(kCaptureId, kPoolId, 0, 1)).WillOnce(Return(true));
+    capture->acquireCurrentFrame();
+
+    EXPECT_CALL(*m_ipc, destroyVideoFrameCapture(kCaptureId)).WillOnce(Return(true));
+    capture.reset();
 }
 
 TEST_F(VulkanCaptureTransferTest, ReleaseIsSentOnlyAfterItsBarrierFenceSignals)

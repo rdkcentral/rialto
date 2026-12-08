@@ -24,7 +24,10 @@
 #include "IpcModule.h"
 #include "videoframecapturemodule.pb.h"
 
+#include <atomic>
+#include <cstdint>
 #include <memory>
+#include <optional>
 
 namespace firebolt::rialto::client
 {
@@ -53,7 +56,11 @@ private:
     bool createRpcStubs(const std::shared_ptr<ipc::IChannel> &ipcChannel) override;
     bool subscribeToEvents(const std::shared_ptr<ipc::IChannel> &ipcChannel) override { return true; }
 
+    bool reattachForRegisteredCapture();
+
     std::unique_ptr<::firebolt::rialto::VideoFrameCaptureModule_Stub> m_videoFrameCaptureStub;
+    std::atomic<std::uint64_t> m_connectionGeneration{0};
+    std::optional<std::uint64_t> m_registeredGeneration;
 };
 } // namespace firebolt::rialto::client
 

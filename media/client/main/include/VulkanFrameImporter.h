@@ -132,8 +132,11 @@ public:
      * One command buffer holds, first, a release barrier (requiredImageLayout to GENERAL, app family to FOREIGN)
      * for each frame released since the last call, then, if \a acquired is set, its acquire barrier (FOREIGN to the
      * app family, GENERAL to requiredImageLayout). Nothing is submitted when there is nothing to record.
+     *
+     * @retval false if the transfers could not be submitted: \a acquired was not acquired from the producer and
+     *         must not be used, and the pending releases are kept for the next call.
      */
-    void submitOwnershipTransfers(const std::shared_ptr<VulkanImportedImage> &acquired);
+    bool submitOwnershipTransfers(const std::shared_ptr<VulkanImportedImage> &acquired);
 
 private:
     /**

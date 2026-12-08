@@ -730,7 +730,7 @@ void VulkanFrameImporter::renewFence(VulkanDeviceContext::Submission &submission
     }
 }
 
-void VulkanFrameImporter::submitOwnershipTransfers(const std::shared_ptr<VulkanImportedImage> &acquired)
+bool VulkanFrameImporter::submitOwnershipTransfers(const std::shared_ptr<VulkanImportedImage> &acquired)
 {
     pollSubmissions();
     std::vector<PendingRelease> releases;
@@ -740,7 +740,7 @@ void VulkanFrameImporter::submitOwnershipTransfers(const std::shared_ptr<VulkanI
     }
     if (releases.empty() && !acquired)
     {
-        return;
+        return true;
     }
 
     IVulkanApi &api{m_context->api()};
@@ -816,12 +816,17 @@ void VulkanFrameImporter::submitOwnershipTransfers(const std::shared_ptr<VulkanI
     if (!submitted)
     {
         RIALTO_CLIENT_LOG_ERROR("Cannot submit Vulkan queue-family transfers for video frame capture");
-        sendReleases(releases); // the slots must not stay locked; the producer may see the images early
-        return;
+        // Keep the releases for the next attempt: sending them now would let the producer reuse the buffers while
+        // this queue family still owns the images. They are sent at the latest when the importer is torn down.
+        std::lock_guard<std::mutex> lock{m_retiredMutex};
+        m_pendingReleases.insert(m_pendingReleases.begin(), std::make_move_iterator(releases.begin()),
+                                 std::make_move_iterator(releases.end()));
+        return false;
     }
     m_inFlight[kIndex].busy = true;
     m_inFlight[kIndex].sequence = m_nextSequence++;
     m_inFlight[kIndex].releases = std::move(releases);
     pollSubmissions();
+    return true;
 }
 } // namespace firebolt::rialto::client

@@ -130,6 +130,7 @@ VideoFrameCaptureIpc::~VideoFrameCaptureIpc()
 bool VideoFrameCaptureIpc::createRpcStubs(const std::shared_ptr<ipc::IChannel> &ipcChannel)
 {
     m_videoFrameCaptureStub = std::make_unique<::firebolt::rialto::VideoFrameCaptureModule_Stub>(ipcChannel.get());
+    ++m_connectionGeneration;
     return m_videoFrameCaptureStub != nullptr;
 }
 
@@ -163,14 +164,31 @@ bool VideoFrameCaptureIpc::createVideoFrameCapture(GraphicsAPIType api, std::uin
         return false;
     }
     captureId = response.capture_id();
+    m_registeredGeneration = m_connectionGeneration;
+    return true;
+}
+
+bool VideoFrameCaptureIpc::reattachForRegisteredCapture()
+{
+    if (!reattachChannelIfRequired())
+    {
+        RIALTO_CLIENT_LOG_ERROR("Reattachment of the ipc channel failed, ipc disconnected");
+        return false;
+    }
+    // capture ids are scoped to a connection and restart on a new one: an id registered on an earlier
+    // connection must never reach the server, where it could name another client's new capture
+    if (m_registeredGeneration && *m_registeredGeneration != m_connectionGeneration)
+    {
+        RIALTO_CLIENT_LOG_WARN("The video frame capture was registered on a connection that has been lost");
+        return false;
+    }
     return true;
 }
 
 bool VideoFrameCaptureIpc::destroyVideoFrameCapture(std::uint32_t captureId)
 {
-    if (!reattachChannelIfRequired())
+    if (!reattachForRegisteredCapture())
     {
-        RIALTO_CLIENT_LOG_ERROR("Reattachment of the ipc channel failed, ipc disconnected");
         return false;
     }
 
@@ -194,9 +212,8 @@ bool VideoFrameCaptureIpc::destroyVideoFrameCapture(std::uint32_t captureId)
 CaptureAcquireResult VideoFrameCaptureIpc::acquireCurrentFrame(std::uint32_t captureId)
 {
     CaptureAcquireResult result;
-    if (!reattachChannelIfRequired())
+    if (!reattachForRegisteredCapture())
     {
-        RIALTO_CLIENT_LOG_ERROR("Reattachment of the ipc channel failed, ipc disconnected");
         return result;
     }
 
@@ -219,6 +236,16 @@ CaptureAcquireResult VideoFrameCaptureIpc::acquireCurrentFrame(std::uint32_t cap
     if (result.status != CaptureAcquireStatus::OK)
     {
         closeReceivedFds(response); // a non-OK reply carries none, but never leak what arrived
+        return result;
+    }
+
+    // the slot lock is identified by these; with any of them missing the frame could never be released
+    if (!response.has_pool_id() || !response.has_slot_index() || !response.has_acquisition_token() ||
+        !response.has_frame_metadata() || !response.has_visible_region())
+    {
+        RIALTO_CLIENT_LOG_ERROR("The server's acquired video frame reply is incomplete");
+        closeReceivedFds(response);
+        result.status = CaptureAcquireStatus::FATAL_ERROR;
         return result;
     }
 
@@ -263,9 +290,8 @@ CaptureAcquireResult VideoFrameCaptureIpc::acquireCurrentFrame(std::uint32_t cap
 bool VideoFrameCaptureIpc::releaseFrame(std::uint32_t captureId, std::uint32_t poolId, std::uint32_t slotIndex,
                                         std::uint64_t acquisitionToken)
 {
-    if (!reattachChannelIfRequired())
+    if (!reattachForRegisteredCapture())
     {
-        RIALTO_CLIENT_LOG_ERROR("Reattachment of the ipc channel failed, ipc disconnected");
         return false;
     }
 
@@ -290,9 +316,8 @@ bool VideoFrameCaptureIpc::releaseFrame(std::uint32_t captureId, std::uint32_t p
 
 bool VideoFrameCaptureIpc::getPool(std::uint32_t captureId, CapturePoolDescription &pool)
 {
-    if (!reattachChannelIfRequired())
+    if (!reattachForRegisteredCapture())
     {
-        RIALTO_CLIENT_LOG_ERROR("Reattachment of the ipc channel failed, ipc disconnected");
         return false;
     }
 
@@ -316,9 +341,8 @@ bool VideoFrameCaptureIpc::getPool(std::uint32_t captureId, CapturePoolDescripti
 VideoFrameCaptureStatus VideoFrameCaptureIpc::getCapabilities(std::uint32_t captureId, GraphicsAPIType api,
                                                               CaptureCapabilitiesReply &reply)
 {
-    if (!reattachChannelIfRequired())
+    if (!reattachForRegisteredCapture())
     {
-        RIALTO_CLIENT_LOG_ERROR("Reattachment of the ipc channel failed, ipc disconnected");
         return VideoFrameCaptureStatus::FATAL_ERROR;
     }
 

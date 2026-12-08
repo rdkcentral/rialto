@@ -21,6 +21,7 @@
 #include "IpcModuleBase.h"
 #include <gtest/gtest.h>
 
+#include <fcntl.h>
 #include <sys/mman.h>
 #include <unistd.h>
 
@@ -123,6 +124,24 @@ TEST_F(VideoFrameCaptureIpcTest, ShouldFailDestroyWhenCallFails)
     EXPECT_FALSE(m_sut->destroyVideoFrameCapture(7));
 }
 
+TEST_F(VideoFrameCaptureIpcTest, ShouldNotSendRequestsForCaptureRegisteredOnLostConnection)
+{
+    createVideoFrameCaptureIpc();
+    expectIpcApiCallSuccess();
+    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("createVideoFrameCapture"), m_controllerMock.get(), _, _,
+                                           m_blockingClosureMock.get()))
+        .WillOnce(WithArgs<3>(
+            Invoke([this](google::protobuf::Message *response)
+                   { setCreateResponse(response, firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK, true); })));
+    std::uint32_t captureId{0};
+    ASSERT_TRUE(m_sut->createVideoFrameCapture(firebolt::rialto::GraphicsAPIType::GL, captureId));
+
+    // the channel is replaced; the id belongs to the old connection and must not reach the new one
+    EXPECT_CALL(*m_channelMock, isConnected()).InSequence(m_isConnectedSeq).WillOnce(Return(false)).RetiresOnSaturation();
+    expectAttachChannel();
+    EXPECT_FALSE(m_sut->destroyVideoFrameCapture(captureId));
+}
+
 namespace
 {
 void fillFrame(google::protobuf::Message *message, int fd)
@@ -192,6 +211,26 @@ TEST_F(VideoFrameCaptureIpcTest, ShouldTranslateAcquiredFrame)
     ASSERT_TRUE(kResult.pool.has_value());
     EXPECT_EQ(kResult.pool->slotCount, 3u);
     close(kFd);
+}
+
+TEST_F(VideoFrameCaptureIpcTest, ShouldRejectAcquiredFrameWithoutAcquisitionTokenAndCloseItsFd)
+{
+    createVideoFrameCaptureIpc();
+    expectIpcApiCallSuccess();
+    const int kFd = memfd_create("ipc-test", MFD_CLOEXEC);
+    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("acquireCurrentFrame"), m_controllerMock.get(), _, _,
+                                           m_blockingClosureMock.get()))
+        .WillOnce(WithArgs<3>(Invoke(
+            [&](google::protobuf::Message *response)
+            {
+                fillFrame(response, kFd);
+                dynamic_cast<firebolt::rialto::AcquireCurrentVideoFrameResponse *>(response)->clear_acquisition_token();
+            })));
+
+    const CaptureAcquireResult kResult = m_sut->acquireCurrentFrame(7);
+    EXPECT_EQ(kResult.status, CaptureAcquireStatus::FATAL_ERROR);
+    EXPECT_TRUE(kResult.fds.empty());
+    EXPECT_EQ(fcntl(kFd, F_GETFD), -1) << "the received descriptor was not closed";
 }
 
 TEST_F(VideoFrameCaptureIpcTest, ShouldMapAcquireStatuses)
