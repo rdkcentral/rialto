@@ -19,19 +19,6 @@
 
 include( GNUInstallDirs )
 
-# The SoC capture HAL interface. Header only: vendors build their capture library against it,
-# and the server loads that library at run time.
-add_library(
-        RialtoCaptureHal
-        INTERFACE
-        )
-
-target_include_directories(
-        RialtoCaptureHal
-        INTERFACE
-        include
-        )
-
 # Rialto's server-side capture code, built on the HAL interface.
 add_library(
         RialtoServerCapture

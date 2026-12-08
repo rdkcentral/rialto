@@ -22,6 +22,18 @@ set( CMAKE_CXX_STANDARD 17 )
 set( CMAKE_CXX_STANDARD_REQUIRED ON )
 include( CheckCXXCompilerFlag )
 
+# The header-only capture HAL is also used by wrappers in client-only builds.
+add_library(
+        RialtoCaptureHal
+        INTERFACE
+        )
+
+target_include_directories(
+        RialtoCaptureHal
+        INTERFACE
+        ${CMAKE_CURRENT_SOURCE_DIR}/server/capture/include
+        )
+
 add_subdirectory(public)
 add_subdirectory(common)
 add_subdirectory(client)

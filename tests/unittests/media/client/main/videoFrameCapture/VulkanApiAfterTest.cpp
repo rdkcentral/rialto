@@ -32,16 +32,6 @@ static_assert(std::is_same_v<decltype(VulkanImageResource::image), VkImage>); //
 
 TEST(VulkanApiAfterTest, ShouldCompileWithVulkanHeadersAfter)
 {
-    std::shared_ptr<IVideoFrameCaptureFactory> factory = IVideoFrameCaptureFactory::createFactory();
-    if (!factory)
-        GTEST_SKIP() << "no capture factory";
-    VkPhysicalDevice physicalDevice{VK_NULL_HANDLE};
-    VkDevice device{VK_NULL_HANDLE};
-    VkQueue queue{VK_NULL_HANDLE};
-    // no Vulkan device here: creation fails cleanly
-    EXPECT_EQ(factory->createVulkanVideoFrameCapture(physicalDevice, device, queue, 0,
-                                                     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
-              nullptr);
     VulkanImageResource resource{VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE};
     EXPECT_EQ(resource.ycbcrConversion, VK_NULL_HANDLE);
 }

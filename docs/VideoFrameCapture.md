@@ -172,7 +172,7 @@ Capture needs two vendor components: the SoC **capture HAL library**, and a **we
   ```cpp
   extern "C" firebolt::rialto::capture::ICaptureSession *createCaptureSession();
   ```
-  Each session has four methods: `getCapabilities()`, `createPool(slotCount, outPool)`, `acquireCurrentFrame(outFrame)` and `releaseFrame(frame)`. The value types are plain structs (`CapturePool`, `CapturedFrame`, `FramePlane`, `ExportedDmaBuf`, ...). Vendors build against the header-only pkg-config package **`RialtoCaptureHal`**, which installs the header under `include/rialto/capture`.
+  Each session has four methods: `getCapabilities()`, `createPool(slotCount, outPool)`, `acquireCurrentFrame(outFrame)` and `releaseFrame(frame)`. The value types are plain structs (`CapturePool`, `CapturedFrame`, `FramePlane`, `ExportedDmaBuf`, ...). Vendors build against the header-only pkg-config package **`RialtoCaptureHal`**, which installs the header under `${CMAKE_INSTALL_INCLUDEDIR}/rialto/capture` (normally `include/rialto/capture`). Its pkg-config include path follows the configured install directory. The HAL interface target is available even with `ENABLE_SERVER=OFF`, because client-side wrappers also use it.
 - **Loading** (`wrappers/source/CaptureHalLibrary.cpp`):
   1. The library is loaded lazily, the first time a capture is needed, not at server start.
   2. The name is `lib_capture_hal.so`, unless the environment variable **`RDK_CAPTURE_LIBRARY`** gives another name or path.
