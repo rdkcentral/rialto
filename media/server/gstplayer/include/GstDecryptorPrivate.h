@@ -25,6 +25,7 @@
 #include "IGlibWrapper.h"
 #include "IGstProtectionMetadataHelper.h"
 #include "IGstWrapper.h"
+#include <atomic>
 #include <condition_variable>
 #include <functional>
 #include <gst/gst.h>
@@ -134,14 +135,15 @@ protected:
      * @brief Decrypts with the retries, waiting for the usable key when subscribed for its status changes.
      *
      * Retries OUTPUT_RESTRICTED up to the max decryption retries and KEY_NOT_USABLE until the key becomes usable.
-     * Posts the HDCP output restricted and restored messages. The decryption service shall be set.
+     * Posts the HDCP output restricted and restored messages.
      *
+     * @param[in] decryptionService   : The service used for the decryption.
      * @param[in] keyStatusSubscribed : True if subscribed for the current key status changes.
      * @param[in] decryptFunction     : The function that performs a single decryption attempt.
      *
      * @retval the decryption result.
      */
-    DecryptResult decryptWithRetries(bool keyStatusSubscribed,
+    DecryptResult decryptWithRetries(IDecryptionService &decryptionService, bool keyStatusSubscribed,
                                      const std::function<firebolt::rialto::wrappers::DecryptionStatus()> &decryptFunction);
 
     /**
@@ -231,12 +233,12 @@ private:
     /**
      * @brief The flag indicating if the state change to NULL was requested or we are shutting down
      */
-    bool m_stopping{false};
+    std::atomic<bool> m_stopping{false};
 
     /**
      * @brief The flag indicating if we are flushing
      */
-    bool m_flushing{false};
+    std::atomic<bool> m_flushing{false};
 };
 }; // namespace firebolt::rialto::server
 
