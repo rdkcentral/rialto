@@ -38,6 +38,11 @@ void ControlService::addControl(int controlId, const std::shared_ptr<IControlCli
     auto controlServerInternal{
         m_controlServerInternalFactory->createControlServerInternal(m_mainThreadFactory->createMainThread(), controlId,
                                                                     client)};
+    if (!controlServerInternal)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to create Control with id: %d", controlId);
+        return;
+    }
     std::unique_lock<std::mutex> lock{m_mutex};
     controlServerInternal->setApplicationState(m_currentState);
     m_controls.emplace(controlId, controlServerInternal);

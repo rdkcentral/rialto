@@ -42,7 +42,17 @@ std::shared_ptr<IMainThreadFactory> IMainThreadFactory::createFactory()
 
 std::shared_ptr<IMainThread> MainThreadFactory::createMainThread() const
 {
-    return std::make_shared<MainThread>();
+    std::shared_ptr<IMainThread> mainThread;
+    try
+    {
+        mainThread = std::make_shared<MainThread>();
+    }
+    catch (const std::exception &e)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to create the main thread, reason: %s", e.what());
+    }
+
+    return mainThread;
 }
 
 MainThread::MainThread() : m_isMainThreadRunning{true}, m_mainThreadClientId{0}, m_nextClientId{1}
