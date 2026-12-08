@@ -235,21 +235,23 @@ GstRialtoDecryptorPrivate::DecryptResult GstRialtoDecryptorPrivate::decryptWithR
             }
             if (m_keyStates[m_currentKey].first != KeyStatus::OUTPUT_RESTRICTED)
             {
-                m_keyStateCv.wait(lock,
-                                  [&]
-                                  {
-                                      return m_stopping || m_flushing ||
-                                             (KeyStatus::EXPIRED != m_keyStates[m_currentKey].first &&
-                                              KeyStatus::PENDING != m_keyStates[m_currentKey].first);
-                                  });
+                while (!m_stopping && !m_flushing &&
+                       (KeyStatus::EXPIRED == m_keyStates[m_currentKey].first ||
+                        KeyStatus::PENDING == m_keyStates[m_currentKey].first))
+                {
+                    m_keyStateCv.wait(lock);
+                }
             }
             else
             {
-                m_keyStateCv.wait_for(lock, decryptionService.getDecryptionWaitTime(),
-                                      [&] {
-                                          return m_stopping || m_flushing ||
-                                                 KeyStatus::OUTPUT_RESTRICTED != m_keyStates[m_currentKey].first;
-                                      });
+                const auto kDeadline{std::chrono::steady_clock::now() + decryptionService.getDecryptionWaitTime()};
+                while (!m_stopping && !m_flushing && KeyStatus::OUTPUT_RESTRICTED == m_keyStates[m_currentKey].first)
+                {
+                    if (std::cv_status::timeout == m_keyStateCv.wait_until(lock, kDeadline))
+                    {
+                        break;
+                    }
+                }
             }
             shouldContinueDecrypt = !m_stopping && !m_flushing;
             if (kWaitNeeded)

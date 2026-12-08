@@ -25,7 +25,7 @@
 #include "IGlibWrapper.h"
 #include "IGstProtectionMetadataHelper.h"
 #include "IGstWrapper.h"
-#include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <gst/gst.h>
@@ -233,12 +233,12 @@ private:
     /**
      * @brief The flag indicating if the state change to NULL was requested or we are shutting down
      */
-    std::atomic<bool> m_stopping{false};
+    bool m_stopping{false};
 
     /**
      * @brief The flag indicating if we are flushing
      */
-    std::atomic<bool> m_flushing{false};
+    bool m_flushing{false};
 };
 }; // namespace firebolt::rialto::server
 
