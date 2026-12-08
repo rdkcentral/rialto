@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -243,6 +244,12 @@ public:
                  GDestroyNotify destroyData),
                 (override));
     MOCK_METHOD(void, gstPadRemoveProbe, (GstPad * pad, gulong id), (override));
+    MOCK_METHOD(GstFlowReturn, gstPadPush, (GstPad * pad, GstBuffer *buffer), (override));
+    MOCK_METHOD(gboolean, gstPadSetCaps, (GstPad * pad, GstCaps *caps), (override));
+    MOCK_METHOD(gboolean, gstPadEventDefault, (GstPad * pad, GstObject *parent, GstEvent *event), (override));
+    MOCK_METHOD(void, gstEventParseCaps, (GstEvent * event, GstCaps **caps), (override));
+    MOCK_METHOD(void, gstEventUnref, (GstEvent * event), (override));
+    MOCK_METHOD(gboolean, gstCapsReplace, (GstCaps * *oldCaps, GstCaps *newCaps), (override));
 
     GstCaps *gstCapsNewSimple(const char *media_type, const char *fieldname, ...) const override
     {

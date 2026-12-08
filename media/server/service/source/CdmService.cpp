@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -30,10 +31,11 @@
 namespace firebolt::rialto::server::service
 {
 CdmService::CdmService(std::shared_ptr<IMediaKeysServerInternalFactory> &&mediaKeysFactory,
-                       std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory)
+                       std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory,
+                       std::shared_ptr<firebolt::rialto::wrappers::IOcdmFactory> &&ocdmFactory)
     : m_mediaKeysFactory{std::move(mediaKeysFactory)},
-      m_mediaKeysCapabilitiesFactory{std::move(mediaKeysCapabilitiesFactory)}, m_isActive{false},
-      m_decryptionWaitTime{std::chrono::milliseconds{150}}, m_decryptionMaxRetries{6}
+      m_mediaKeysCapabilitiesFactory{std::move(mediaKeysCapabilitiesFactory)}, m_ocdmFactory{std::move(ocdmFactory)},
+      m_isActive{false}, m_decryptionWaitTime{std::chrono::milliseconds{150}}, m_decryptionMaxRetries{6}
 {
     RIALTO_SERVER_LOG_DEBUG("CdmService is constructed");
 }
@@ -543,6 +545,21 @@ wrappers::DecryptionStatus CdmService::decrypt(int32_t keySessionId, GstBuffer *
     return m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->decrypt(keySessionId, encrypted, caps);
 }
 
+wrappers::DecryptionStatus CdmService::decryptMulti(int32_t keySessionId, std::vector<GstBuffer *> &bufferVec,
+                                                    GstCaps *caps)
+{
+    RIALTO_SERVER_LOG_DEBUG("CdmService requested to decrypt multi, key session id: %d", keySessionId);
+
+    std::lock_guard<std::mutex> lock{m_mediaKeysMutex};
+    auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
+    if (mediaKeysHandleIter == m_sessionInfo.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
+        return wrappers::DecryptionStatus::FAIL;
+    }
+    return m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->decryptMulti(keySessionId, bufferVec, caps);
+}
+
 bool CdmService::isExtendedInterfaceUsed(int32_t keySessionId)
 {
     RIALTO_SERVER_LOG_DEBUG("CdmService requested to check if extended interface is used, key session id: %d",
@@ -556,6 +573,19 @@ bool CdmService::isExtendedInterfaceUsed(int32_t keySessionId)
         return false;
     }
     return mediaKeysHandleIter->second.isExtendedInterfaceUsed;
+}
+
+bool CdmService::isBatchDecryptionSupported()
+{
+    RIALTO_SERVER_LOG_DEBUG("CdmService requested to check if batch decryption is supported");
+
+    std::shared_ptr<firebolt::rialto::wrappers::IOcdm> ocdm{m_ocdmFactory ? m_ocdmFactory->getOcdm() : nullptr};
+    if (!ocdm)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to get the ocdm instance");
+        return false;
+    }
+    return ocdm->isBatchDecryptionSupported();
 }
 
 MediaKeyErrorStatus CdmService::selectKeyId(int32_t keySessionId, const std::vector<uint8_t> &keyId)
