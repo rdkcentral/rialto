@@ -18,6 +18,8 @@
  */
 
 #include <cinttypes>
+#include <sys/syscall.h>
+#include <unistd.h>
 
 #include "IGstWrapper.h"
 #include "RialtoServerLogging.h"
@@ -44,7 +46,17 @@ void WriteBuffer::execute() const
 {
     RIALTO_SERVER_LOG_DEBUG("Executing WriteBuffer");
 
+    // Diagnostics: time each step, so that a slow write can be attributed (see GstWebAudioPlayer::writeBuffer)
+    WriteBufferTiming timing;
+    timing.taskStart = std::chrono::steady_clock::now();
+    timing.levelQueried = timing.allocated = timing.filled = timing.pushed = timing.taskStart;
+    if (0 == m_context.workerThreadId.load())
+    {
+        m_context.workerThreadId = static_cast<pid_t>(syscall(SYS_gettid));
+    }
+
     uint64_t freeBytes = kMaxWebAudioBytes - m_gstWrapper->gstAppSrcGetCurrentLevelBytes(GST_APP_SRC(m_context.source));
+    timing.levelQueried = timing.allocated = timing.filled = timing.pushed = std::chrono::steady_clock::now();
     uint64_t maxBytesToWrite = std::min(freeBytes, m_mainLength + m_wrapLength);
     uint64_t bytesToWrite = maxBytesToWrite - (maxBytesToWrite % m_context.bytesPerSample);
     uint64_t bytesWritten = 0;
@@ -52,6 +64,7 @@ void WriteBuffer::execute() const
     if (bytesToWrite > 0)
     {
         GstBuffer *gstBuffer = m_gstWrapper->gstBufferNewAllocate(nullptr, bytesToWrite, nullptr);
+        timing.allocated = timing.filled = timing.pushed = std::chrono::steady_clock::now();
         if (gstBuffer)
         {
             if (bytesToWrite == m_mainLength + m_wrapLength)
@@ -73,6 +86,8 @@ void WriteBuffer::execute() const
                 bytesWritten += m_gstWrapper->gstBufferFill(gstBuffer, 0, m_mainPtr, bytesToWrite);
             }
 
+            timing.filled = timing.pushed = std::chrono::steady_clock::now();
+
             if (bytesWritten != bytesToWrite)
             {
                 RIALTO_SERVER_LOG_WARN("Did not write the correct number of bytes! expected %" PRIu64
@@ -86,6 +101,7 @@ void WriteBuffer::execute() const
                 m_gstWrapper->gstBufferUnref(gstBuffer);
                 bytesWritten = 0;
             }
+            timing.pushed = std::chrono::steady_clock::now();
 
             RIALTO_SERVER_LOG_INFO("%" PRIu64 "bytes written to gstreamer", bytesWritten);
         }
@@ -102,6 +118,8 @@ void WriteBuffer::execute() const
     {
         std::unique_lock<std::mutex> lock(m_context.writeBufferMutex);
         m_context.lastBytesWritten = bytesWritten;
+        timing.notified = std::chrono::steady_clock::now();
+        m_context.lastWriteBufferTiming = timing;
         ++m_context.writeCompletionCounter;
     }
     m_context.writeBufferCond.notify_one();

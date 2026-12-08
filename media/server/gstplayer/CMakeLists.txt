@@ -106,6 +106,7 @@ add_library(
         source/GstTextTrackSink.cpp
         source/GstWebAudioPlayer.cpp
         source/Utils.cpp
+        source/WebAudioWriteDiagnostics.cpp
         source/WorkerThread.cpp
         )
 

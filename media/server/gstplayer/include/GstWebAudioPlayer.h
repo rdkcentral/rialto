@@ -30,6 +30,7 @@
 #include "IGstWrapper.h"
 #include "IWorkerThread.h"
 #include "WebAudioPlayerContext.h"
+#include "WebAudioWriteDiagnostics.h"
 #include "tasks/IPlayerTask.h"
 #include "tasks/IWebAudioPlayerTaskFactory.h"
 #include <memory>
@@ -173,6 +174,11 @@ private:
      * @brief Thread for handling player tasks.
      */
     std::unique_ptr<IWorkerThread> m_workerThread;
+
+    /**
+     * @brief Diagnostics for slow writes. Used only by writeBuffer(), which is called on the webaudio main thread.
+     */
+    WebAudioWriteDiagnostics m_writeDiagnostics;
 
     /**
      * @brief Thread for handling gst bus callbacks

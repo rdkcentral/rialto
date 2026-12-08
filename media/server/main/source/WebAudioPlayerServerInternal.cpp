@@ -350,8 +350,17 @@ bool WebAudioPlayerServerInternal::writeBufferInternal(const uint32_t numberOfFr
     // Cancel timer
     if (m_writeDataTimer && (m_writeDataTimer->isActive()))
     {
+        // Diagnostics: report a slow timer cancellation, so that it is not mistaken for a slow write
+        const auto kCancelStart = std::chrono::steady_clock::now();
         m_writeDataTimer->cancel();
         m_writeDataTimer = nullptr;
+        const auto kCancelMs =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - kCancelStart)
+                .count();
+        if (kCancelMs >= 5)
+        {
+            RIALTO_SERVER_LOG_MIL("WebAudio write timer cancellation took %lld ms", static_cast<long long>(kCancelMs));
+        }
     }
 
     // Write stored frames first

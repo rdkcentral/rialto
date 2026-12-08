@@ -23,6 +23,10 @@
 #include <gst/gst.h>
 #include <gst/pbutils/pbutils.h>
 
+#include <sys/types.h>
+
+#include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <list>
 #include <memory>
@@ -33,6 +37,20 @@
 namespace firebolt::rialto::server
 {
 constexpr uint32_t kMaxWebAudioBytes{10 * 1024};
+
+/**
+ * @brief Diagnostics: when each step of the last WriteBuffer task finished. Written by the worker thread under
+ *        writeBufferMutex, read by the writing thread after the write completes.
+ */
+struct WriteBufferTiming
+{
+    std::chrono::steady_clock::time_point taskStart{};
+    std::chrono::steady_clock::time_point levelQueried{};
+    std::chrono::steady_clock::time_point allocated{};
+    std::chrono::steady_clock::time_point filled{};
+    std::chrono::steady_clock::time_point pushed{};
+    std::chrono::steady_clock::time_point notified{};
+};
 
 struct WebAudioPlayerContext
 {
@@ -80,6 +98,16 @@ struct WebAudioPlayerContext
      * @brief Pointer to the gstreamer volume element
      */
     GstStreamVolume *gstVolumeElement{nullptr};
+
+    /**
+     * @brief Diagnostics: step timing of the last completed WriteBuffer task (protected by writeBufferMutex).
+     */
+    WriteBufferTiming lastWriteBufferTiming{};
+
+    /**
+     * @brief Diagnostics: kernel thread id of the worker thread, recorded by the first WriteBuffer task (0 until then).
+     */
+    std::atomic<pid_t> workerThreadId{0};
 };
 } // namespace firebolt::rialto::server
 

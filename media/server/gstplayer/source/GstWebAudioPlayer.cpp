@@ -419,6 +419,9 @@ bool GstWebAudioPlayer::getVolume(double &volume)
 
 uint32_t GstWebAudioPlayer::writeBuffer(uint8_t *mainPtr, uint32_t mainLength, uint8_t *wrapPtr, uint32_t wrapLength)
 {
+    // Diagnostics: sample the worker's scheduling statistics and the cgroup CPU counters around the hand-off
+    const WebAudioWriteDiagnostics::Snapshot kBefore{m_writeDiagnostics.take(m_context.workerThreadId.load())};
+
     // Must block and wait for the data to be written from the shared buffer.
     std::unique_lock<std::mutex> lock(m_context.writeBufferMutex);
     const uint32_t initialCompletionCounter = m_context.writeCompletionCounter;
@@ -427,15 +430,19 @@ uint32_t GstWebAudioPlayer::writeBuffer(uint8_t *mainPtr, uint32_t mainLength, u
         m_context.writeBufferCond.wait_for(lock, std::chrono::milliseconds(kMaxWriteBufferTimeoutMs),
                                            [this, initialCompletionCounter]()
                                            { return m_context.writeCompletionCounter != initialCompletionCounter; });
+    const uint32_t kBytesWritten{success ? m_context.lastBytesWritten : 0};
+    const WriteBufferTiming kTiming{m_context.lastWriteBufferTiming};
+    lock.unlock();
+
+    const WebAudioWriteDiagnostics::Snapshot kAfter{m_writeDiagnostics.take(m_context.workerThreadId.load())};
+    m_writeDiagnostics.logIfSlow(kBefore, kAfter, kTiming, success, mainLength + wrapLength, kBytesWritten);
+
     if (!success)
     {
         RIALTO_SERVER_LOG_ERROR("Timed out writing to the gstreamer buffers");
         return 0;
     }
-    else
-    {
-        return m_context.lastBytesWritten;
-    }
+    return kBytesWritten;
 }
 
 void GstWebAudioPlayer::setEos()
