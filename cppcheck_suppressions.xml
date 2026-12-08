@@ -27,6 +27,10 @@
         <symbolName>gst_rialto_batch_decryptor_init</symbolName>
     </suppress>
     <suppress>
+        <id>unusedFunction</id>
+        <symbolName>getDecryptorDebugCategory</symbolName>
+    </suppress>
+    <suppress>
         <id>ctuOneDefinitionRuleViolation</id>
         <fileName>tests/unittests/media/client/main/mediaPipeline/base/MediaPipelineTestBase.h</fileName>
     </suppress>
