@@ -24,6 +24,11 @@
 #include <gst/gst.h>
 #include <stdexcept>
 
+namespace
+{
+constexpr uint32_t kClientZeroDurationFadeMs{1};
+} // namespace
+
 namespace firebolt::rialto::server::tasks::generic
 {
 SetVolume::SetVolume(GenericPlayerContext &context, IGstGenericPlayerPrivate &player,
@@ -97,7 +102,15 @@ void SetVolume::execute() const
             break;
         }
 
-        snprintf(reinterpret_cast<gchar *>(fadeStr), sizeof(fadeStr), "%u,%u,%s", scaledTarget, m_volumeDuration,
+        uint32_t fadeDuration{m_volumeDuration};
+        if (kClientZeroDurationFadeMs == fadeDuration)
+        {
+            fadeDuration = 0;
+            RIALTO_SERVER_LOG_MIL("Audio fade to %u%% requested with %u ms, applied with 0 ms (zero-duration fade)",
+                                  scaledTarget, m_volumeDuration);
+        }
+
+        snprintf(reinterpret_cast<gchar *>(fadeStr), sizeof(fadeStr), "%u,%u,%s", scaledTarget, fadeDuration,
                  easeString.c_str());
         RIALTO_SERVER_LOG_DEBUG("Fade String: %s", fadeStr);
 
