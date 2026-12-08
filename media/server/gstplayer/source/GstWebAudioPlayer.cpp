@@ -350,6 +350,7 @@ bool GstWebAudioPlayer::linkElementsToSrc(GstElement *sink)
             status = false;
         }
         m_context.gstVolumeElement = GST_STREAM_VOLUME(volume);
+        m_context.queue = queue;
     }
 
     if (!status)

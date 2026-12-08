@@ -181,6 +181,7 @@ void SetCaps::setBytesPerSample() const
     if (m_audioMimeType == "audio/x-raw")
     {
         m_context.bytesPerSample = m_config.pcm.channels * (m_config.pcm.sampleSize / CHAR_BIT);
+        m_context.sampleRate = m_config.pcm.rate;
     }
     else
     {

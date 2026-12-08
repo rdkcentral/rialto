@@ -57,6 +57,12 @@ void HandleBusMessage::execute() const
                                   m_gstWrapper->gstElementStateGetName(newState),
                                   m_gstWrapper->gstElementStateGetName(pending));
 
+            if (newState == GST_STATE_READY || newState == GST_STATE_NULL)
+            {
+                // Diagnostics: the pipeline's time restarts, so restart the cushion measurement
+                m_context.cushionState = WebAudioCushionState{};
+            }
+
             std::string filename = std::string(m_gstWrapper->gstElementStateGetName(oldState)) + "-" +
                                    std::string(m_gstWrapper->gstElementStateGetName(newState));
             m_gstWrapper->gstDebugBinToDotFileWithTs(GST_BIN(m_context.pipeline), GST_DEBUG_GRAPH_SHOW_ALL,
@@ -113,6 +119,8 @@ void HandleBusMessage::execute() const
             {
                 RIALTO_SERVER_LOG_ERROR("Failed to flush the pipeline");
             }
+            // Diagnostics: the flush resets the pipeline's time, so restart the cushion measurement
+            m_context.cushionState = WebAudioCushionState{};
         }
         break;
     }

@@ -20,6 +20,7 @@
 #ifndef FIREBOLT_RIALTO_SERVER_TASKS_WEBAUDIO_WRITE_BUFFER_H_
 #define FIREBOLT_RIALTO_SERVER_TASKS_WEBAUDIO_WRITE_BUFFER_H_
 
+#include "IGlibWrapper.h"
 #include "IGstWebAudioPlayerPrivate.h"
 #include "IGstWrapper.h"
 #include "IPlayerTask.h"
@@ -34,13 +35,15 @@ class WriteBuffer : public IPlayerTask
 public:
     WriteBuffer(WebAudioPlayerContext &context,
                 const std::shared_ptr<firebolt::rialto::wrappers::IGstWrapper> &gstWrapper, uint8_t *mainPtr,
-                uint32_t mainLength, uint8_t *wrapPtr, uint32_t wrapLength);
+                uint32_t mainLength, uint8_t *wrapPtr, uint32_t wrapLength,
+                const std::shared_ptr<firebolt::rialto::wrappers::IGlibWrapper> &glibWrapper = nullptr);
     ~WriteBuffer() override;
     void execute() const override;
 
 private:
     WebAudioPlayerContext &m_context;
     std::shared_ptr<firebolt::rialto::wrappers::IGstWrapper> m_gstWrapper;
+    std::shared_ptr<firebolt::rialto::wrappers::IGlibWrapper> m_glibWrapper;
     const uint8_t *m_mainPtr;
     const uint64_t m_mainLength;
     const uint8_t *m_wrapPtr;

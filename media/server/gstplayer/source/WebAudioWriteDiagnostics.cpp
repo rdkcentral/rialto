@@ -298,8 +298,8 @@ void WebAudioWriteDiagnostics::logIfSlow(const Snapshot &before, const Snapshot 
     }
 
     RIALTO_SERVER_LOG_MIL("WebAudio write stall: %.1f ms (requested %u bytes, wrote %u). Task started %.1f ms after "
-                          "the request and ran %.1f ms (level query %.1f, alloc %.1f, copy %.1f, push %.1f); writer "
-                          "woke %.1f ms after the task finished. Worker during the call: %s. Cgroup during the call: %s",
+                          "the request and ran %.1f ms (position and level query %.1f, alloc %.1f, copy %.1f, push "
+                          "%.1f); writer woke %.1f ms after the task finished. Worker during the call: %s. Cgroup during the call: %s",
                           kTotalMs, requestedBytes, writtenBytes, toMs(timing.taskStart - before.time),
                           toMs(timing.notified - timing.taskStart), toMs(timing.levelQueried - timing.taskStart),
                           toMs(timing.allocated - timing.levelQueried), toMs(timing.filled - timing.allocated),

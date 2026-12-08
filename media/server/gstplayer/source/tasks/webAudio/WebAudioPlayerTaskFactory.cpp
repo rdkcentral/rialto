@@ -79,7 +79,7 @@ std::unique_ptr<IPlayerTask> WebAudioPlayerTaskFactory::createWriteBuffer(WebAud
                                                                           uint8_t *wrapPtr, uint32_t wrapLength) const
 {
     return std::make_unique<tasks::webaudio::WriteBuffer>(context, m_gstWrapper, mainPtr, mainLength, wrapPtr,
-                                                          wrapLength);
+                                                          wrapLength, m_glibWrapper);
 }
 
 std::unique_ptr<IPlayerTask> WebAudioPlayerTaskFactory::createHandleBusMessage(WebAudioPlayerContext &context,
