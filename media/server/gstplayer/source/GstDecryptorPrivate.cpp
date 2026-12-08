@@ -23,8 +23,20 @@
 #include "RialtoServerLogging.h"
 #include <stdexcept>
 
-GST_DEBUG_CATEGORY_EXTERN(gst_rialto_decryptor_debug_category);
-#define GST_CAT_DEFAULT gst_rialto_decryptor_debug_category
+namespace
+{
+inline GstDebugCategory *getDecryptorDebugCategory()
+{
+    static GstDebugCategory *category = []()
+    {
+        GstDebugCategory *result{nullptr};
+        GST_DEBUG_CATEGORY_INIT(result, "rialtodecryptor", 0, "Decryptor for Rialto");
+        return result;
+    }();
+    return category;
+}
+} // namespace
+#define GST_CAT_DEFAULT getDecryptorDebugCategory()
 
 namespace firebolt::rialto::server
 {
