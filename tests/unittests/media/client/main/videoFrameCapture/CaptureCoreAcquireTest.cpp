@@ -84,3 +84,17 @@ TEST_F(CaptureCoreAcquireTest, FatalErrorClearsCurrentFrame)
     EXPECT_EQ(kAfterFatal.frame, nullptr);
     EXPECT_EQ(m_core->acquireCurrentFrame().frame, nullptr); // stays cleared
 }
+
+TEST_F(CaptureCoreAcquireTest, ConnectionLostClearsCurrentFrame)
+{
+    // the server released the frame on the disconnect: handing it out again would expose reusable memory
+    EXPECT_CALL(*m_ipc, acquireCurrentFrame(kCaptureId))
+        .WillOnce(Return(okResult(0, 1)))
+        .WillOnce(Return(statusResult(CaptureAcquireStatus::CONNECTION_LOST)));
+    expectImport();
+
+    m_core->acquireCurrentFrame();
+    const GLFrameAcquisition kAfterLoss = m_core->acquireCurrentFrame();
+    EXPECT_FALSE(kAfterLoss.changed);
+    EXPECT_EQ(kAfterLoss.frame, nullptr);
+}

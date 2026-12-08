@@ -214,6 +214,8 @@ CaptureAcquireResult VideoFrameCaptureIpc::acquireCurrentFrame(std::uint32_t cap
     CaptureAcquireResult result;
     if (!reattachForRegisteredCapture())
     {
+        // the connection was lost, so the server released every frame lock of this capture on the disconnect
+        result.status = CaptureAcquireStatus::CONNECTION_LOST;
         return result;
     }
 

@@ -95,6 +95,7 @@ CaptureFrameAcquisition CaptureCore::acquireLocked()
     case CaptureAcquireStatus::UNSUPPORTED:
     case CaptureAcquireStatus::INVALID_ARGUMENT:
     case CaptureAcquireStatus::FATAL_ERROR:
+    case CaptureAcquireStatus::CONNECTION_LOST: // the server released the current frame: never hand it out again
         break;
     }
     m_currentFrame.reset();

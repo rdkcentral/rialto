@@ -131,7 +131,8 @@ enum class CaptureAcquireStatus
     INVALID_ARGUMENT,
     NO_RESOURCES,
     FATAL_ERROR,
-    IPC_FAILURE /**< The call itself failed (server gone, channel down). */
+    IPC_FAILURE,    /**< The call itself failed (server gone, channel down). */
+    CONNECTION_LOST /**< The connection the capture was registered on is gone: the server released its frames. */
 };
 
 /**
@@ -207,6 +208,8 @@ public:
      *
      * For OK the result carries the frame description, one received descriptor per distinct object (owned by the
      * caller), and the updated pool description if the server sent one. IPC_FAILURE means the call itself failed.
+     * CONNECTION_LOST means the connection the capture was registered on has been lost, so the server has released
+     * every frame lock of the capture and the capture can no longer be used.
      */
     virtual CaptureAcquireResult acquireCurrentFrame(std::uint32_t captureId) = 0;
 

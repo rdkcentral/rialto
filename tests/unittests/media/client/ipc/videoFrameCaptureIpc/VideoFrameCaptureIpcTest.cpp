@@ -142,6 +142,24 @@ TEST_F(VideoFrameCaptureIpcTest, ShouldNotSendRequestsForCaptureRegisteredOnLost
     EXPECT_FALSE(m_sut->destroyVideoFrameCapture(captureId));
 }
 
+TEST_F(VideoFrameCaptureIpcTest, ShouldReportConnectionLostForAcquireOnCaptureRegisteredOnLostConnection)
+{
+    createVideoFrameCaptureIpc();
+    expectIpcApiCallSuccess();
+    EXPECT_CALL(*m_channelMock, CallMethod(methodMatcher("createVideoFrameCapture"), m_controllerMock.get(), _, _,
+                                           m_blockingClosureMock.get()))
+        .WillOnce(WithArgs<3>(
+            Invoke([this](google::protobuf::Message *response)
+                   { setCreateResponse(response, firebolt::rialto::VIDEO_FRAME_CAPTURE_WIRE_STATUS_OK, true); })));
+    std::uint32_t captureId{0};
+    ASSERT_TRUE(m_sut->createVideoFrameCapture(firebolt::rialto::GraphicsAPIType::GL, captureId));
+
+    // the server released the capture's frames on the disconnect: the acquisition must say so, not ask the new one
+    EXPECT_CALL(*m_channelMock, isConnected()).InSequence(m_isConnectedSeq).WillOnce(Return(false)).RetiresOnSaturation();
+    expectAttachChannel();
+    EXPECT_EQ(m_sut->acquireCurrentFrame(captureId).status, CaptureAcquireStatus::CONNECTION_LOST);
+}
+
 namespace
 {
 void fillFrame(google::protobuf::Message *message, int fd)
