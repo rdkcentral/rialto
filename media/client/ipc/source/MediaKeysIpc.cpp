@@ -896,7 +896,7 @@ void MediaKeysIpc::onLicenseRenewal(const std::shared_ptr<firebolt::rialto::Lice
     {
         std::vector<unsigned char> messageVector = std::vector<unsigned char>{event->license_renewal_message().begin(),
                                                                               event->license_renewal_message().end()};
-        mediaKeysIpcClient->onLicenseRenewal(event->key_session_id(), messageVector);
+        mediaKeysIpcClient->onLicenseRenewal(event->key_session_id(), messageVector, event->url());
     }
 }
 
