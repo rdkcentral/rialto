@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -28,6 +29,8 @@
 #include "MediaKeysClientMock.h"
 #include "MediaKeysServerInternalFactoryMock.h"
 #include "MediaKeysServerInternalMock.h"
+#include "OcdmFactoryMock.h"
+#include "OcdmMock.h"
 #include "SharedMemoryBufferFactoryMock.h"
 #include "SharedMemoryBufferMock.h"
 #include <gtest/gtest.h>
@@ -63,6 +66,7 @@ public:
     void mediaKeysWillGetDrmTimeWithStatus(firebolt::rialto::MediaKeyErrorStatus status);
     void mediaKeysWillReleaseKeySessionWithStatus(firebolt::rialto::MediaKeyErrorStatus status);
     void mediaKeysWillDecryptWithStatus(firebolt::rialto::wrappers::DecryptionStatus status);
+    void mediaKeysWillDecryptMultiWithStatus(firebolt::rialto::wrappers::DecryptionStatus status);
     void mediaKeysWillSelectKeyIdWithStatus(firebolt::rialto::MediaKeyErrorStatus status);
     void mediaKeysWillPing();
     void mediaKeysWillGetMetricSystemDataWithStatus(firebolt::rialto::MediaKeyErrorStatus status);
@@ -99,6 +103,7 @@ public:
     void removeKeySessionShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status);
     void getCdmKeySessionIdShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status);
     void decryptShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus status);
+    void decryptMultiShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus status);
     void selectKeyIdShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status);
     void containsKeyShouldReturn(bool result);
     void setDrmHeaderShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status);
@@ -125,6 +130,10 @@ public:
     void supportsServerCertificateReturnFalse();
     void getSupportedRobustnessLevelsShouldSucceed();
     void getSupportedRobustnessLevelsShouldFail();
+    void ocdmFactoryWillReturnOcdm();
+    void ocdmFactoryWillReturnNullptr();
+    void ocdmWillReturnBatchDecryptionSupported(bool isSupported);
+    void isBatchDecryptionSupportedShouldReturn(bool result);
     void subscribeForKeyStatusChangeShouldSucceed();
     void subscribeForKeyStatusChangeShouldFail();
 
@@ -137,6 +146,8 @@ private:
     StrictMock<firebolt::rialto::MediaKeysCapabilitiesMock> &m_mediaKeysCapabilitiesMock;
     std::shared_ptr<StrictMock<firebolt::rialto::MediaKeysClientMock>> m_mediaKeysClientMock;
     std::shared_ptr<StrictMock<firebolt::rialto::server::HeartbeatProcedureMock>> m_heartbeatProcedureMock;
+    std::shared_ptr<StrictMock<firebolt::rialto::wrappers::OcdmFactoryMock>> m_ocdmFactoryMock;
+    std::shared_ptr<StrictMock<firebolt::rialto::wrappers::OcdmMock>> m_ocdmMock;
     firebolt::rialto::server::DecryptionServiceClientMock m_decryptionServiceClientMock;
     firebolt::rialto::server::service::CdmService m_sut;
 };
