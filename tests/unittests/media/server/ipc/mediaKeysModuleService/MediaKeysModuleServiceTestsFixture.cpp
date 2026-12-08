@@ -429,8 +429,10 @@ void MediaKeysModuleServiceTests::createKeyStatusVector()
 {
     std::vector<firebolt::rialto::KeyStatus> possibleKeyStatuses = {firebolt::rialto::KeyStatus::USABLE,
                                                                     firebolt::rialto::KeyStatus::EXPIRED,
-                                                                    firebolt::rialto::KeyStatus::OUTPUT_RESTRICTED};
-    for (uint32_t i = 0; i < 3; i++)
+                                                                    firebolt::rialto::KeyStatus::OUTPUT_RESTRICTED,
+                                                                    firebolt::rialto::KeyStatus::OUTPUT_DOWNSCALED,
+                                                                    firebolt::rialto::KeyStatus::USABLE_IN_FUTURE};
+    for (uint32_t i = 0; i < possibleKeyStatuses.size(); i++)
     {
         std::vector<unsigned char> keyVector = std::vector<unsigned char>{(unsigned char)i};
         m_keyStatuses.push_back(std::make_pair(keyVector, possibleKeyStatuses[i % possibleKeyStatuses.size()]));
