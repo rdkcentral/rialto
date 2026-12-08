@@ -32,14 +32,9 @@ protected:
 
     void addPairsToKeyStatusVector(uint32_t numPairs)
     {
-        std::vector<KeyStatus> keyStatuses = {KeyStatus::USABLE,
-                                              KeyStatus::EXPIRED,
-                                              KeyStatus::OUTPUT_RESTRICTED,
-                                              KeyStatus::PENDING,
-                                              KeyStatus::INTERNAL_ERROR,
-                                              KeyStatus::RELEASED,
-                                              KeyStatus::OUTPUT_DOWNSCALED,
-                                              KeyStatus::USABLE_IN_FUTURE};
+        std::vector<KeyStatus> keyStatuses =
+            {KeyStatus::USABLE,         KeyStatus::EXPIRED,  KeyStatus::OUTPUT_RESTRICTED, KeyStatus::PENDING,
+             KeyStatus::INTERNAL_ERROR, KeyStatus::RELEASED, KeyStatus::OUTPUT_DOWNSCALED, KeyStatus::USABLE_IN_FUTURE};
         for (uint32_t i = 0; i < numPairs; i++)
         {
             std::vector<unsigned char> keyVector = std::vector<unsigned char>{(unsigned char)i};
