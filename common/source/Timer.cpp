@@ -68,6 +68,8 @@ private:
 
     std::mutex m_mutex;
     std::condition_variable m_cv;
+    std::condition_variable m_callbackFinishedCv;
+    std::uint64_t m_runningTaskId{0};
 
     std::thread m_worker;
     std::atomic<bool> m_running{true};
@@ -123,7 +125,7 @@ public:
 
     void cancel(std::uint64_t id)
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::unique_lock<std::mutex> lock(m_mutex);
 
         auto it = m_activeTasks.find(id);
 
@@ -134,6 +136,13 @@ public:
         }
 
         m_cv.notify_one();
+
+        // The callback may use its owner's state, so the owner must not be freed while it is running.
+        // Not waiting when cancelled from the callback itself avoids a self-deadlock.
+        if (id != 0 && std::this_thread::get_id() != m_worker.get_id())
+        {
+            m_callbackFinishedCv.wait(lock, [this, id]() { return m_runningTaskId != id; });
+        }
     }
 
     bool isActive(std::uint64_t id)
@@ -178,6 +187,7 @@ private:
             if (!task->repeat)
                 m_activeTasks.erase(task->id);
 
+            m_runningTaskId = task->id;
             lock.unlock();
 
             try
@@ -190,6 +200,8 @@ private:
             }
 
             lock.lock();
+            m_runningTaskId = 0;
+            m_callbackFinishedCv.notify_all();
 
             if (m_running && task->repeat && !task->cancelled)
             {
