@@ -91,6 +91,14 @@ firebolt::rialto::KeyStatus convertKeyStatus(const firebolt::rialto::KeyStatuses
     {
         return firebolt::rialto::KeyStatus::RELEASED;
     }
+    case firebolt::rialto::KeyStatusesChangedEvent_KeyStatus_OUTPUT_DOWNSCALED:
+    {
+        return firebolt::rialto::KeyStatus::OUTPUT_DOWNSCALED;
+    }
+    case firebolt::rialto::KeyStatusesChangedEvent_KeyStatus_USABLE_IN_FUTURE:
+    {
+        return firebolt::rialto::KeyStatus::USABLE_IN_FUTURE;
+    }
     }
     return firebolt::rialto::KeyStatus::INTERNAL_ERROR;
 }

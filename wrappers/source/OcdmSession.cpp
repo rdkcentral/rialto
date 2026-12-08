@@ -97,6 +97,9 @@ firebolt::rialto::KeyStatus convertKeyStatus(const KeyStatus &ocdmKeyStatus)
         return firebolt::rialto::KeyStatus::PENDING;
     }
     case OutputDownscaled:
+    {
+        return firebolt::rialto::KeyStatus::OUTPUT_DOWNSCALED;
+    }
     case InternalError:
     case HWError:
     default:
