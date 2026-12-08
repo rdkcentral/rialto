@@ -167,9 +167,6 @@ protected:
 
     void expectSuccessfulKeyIdSelection()
     {
-        EXPECT_CALL(*m_gstWrapperMock, gstBufferMap(&m_key, _, GST_MAP_READ))
-            .WillOnce(DoAll(SetArgPointee<1>(m_keyMap), Return(TRUE)));
-        EXPECT_CALL(*m_gstWrapperMock, gstBufferUnmap(&m_key, _));
         EXPECT_CALL(*m_decryptionServiceMock, selectKeyId(m_keySessionId, m_keyVector));
         EXPECT_CALL(*m_gstWrapperMock, gstBufferUnref(&m_key));
         EXPECT_CALL(*m_gstWrapperMock, gstBufferNew()).WillOnce(Return(&m_key));

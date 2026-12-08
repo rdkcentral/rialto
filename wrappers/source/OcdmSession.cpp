@@ -207,11 +207,11 @@ MediaKeyErrorStatus OcdmSession::update(const uint8_t response[], uint32_t respo
     return convertOpenCdmError(status);
 }
 
-MediaKeyErrorStatus OcdmSession::decryptBuffer(GstBuffer *encrypted, GstCaps *caps)
+DecryptionStatus OcdmSession::decryptBuffer(GstBuffer *encrypted, GstCaps *caps)
 {
     if (!m_session)
     {
-        return MediaKeyErrorStatus::FAIL;
+        return DecryptionStatus::FAIL;
     }
 
     if (m_ocdmGstSessionDecryptBufferOnce)
@@ -245,7 +245,11 @@ MediaKeyErrorStatus OcdmSession::decryptBuffer(GstBuffer *encrypted, GstCaps *ca
                 opencdm_session_status(m_session, keyId.data(), static_cast<uint8_t>(keyId.size()));
             if (preStatus == OutputRestricted || preStatus == OutputRestrictedHDCP22)
             {
-                return MediaKeyErrorStatus::OUTPUT_RESTRICTED;
+                return DecryptionStatus::OUTPUT_RESTRICTED;
+            }
+            else if (preStatus == ::KeyStatus::Expired || preStatus == ::KeyStatus::StatusPending)
+            {
+                return DecryptionStatus::KEY_NOT_USABLE;
             }
         }
 
@@ -259,23 +263,27 @@ MediaKeyErrorStatus OcdmSession::decryptBuffer(GstBuffer *encrypted, GstCaps *ca
                 opencdm_session_status(m_session, keyId.data(), static_cast<uint8_t>(keyId.size()));
             if (postStatus == OutputRestricted || postStatus == OutputRestrictedHDCP22)
             {
-                return MediaKeyErrorStatus::OUTPUT_RESTRICTED;
+                return DecryptionStatus::OUTPUT_RESTRICTED;
+            }
+            else if (postStatus == ::KeyStatus::Expired || postStatus == ::KeyStatus::StatusPending)
+            {
+                return DecryptionStatus::KEY_NOT_USABLE;
             }
         }
 
-        return convertOpenCdmError(result);
+        return convertDecryptionStatus(result);
     }
 
     // Fallback: adapter without _once handles retries internally.
     OpenCDMError status = opencdm_gstreamer_session_decrypt_buffer(m_session, encrypted, caps);
-    return convertOpenCdmError(status);
+    return convertDecryptionStatus(status);
 }
 
-MediaKeyErrorStatus OcdmSession::decryptBufferMulti(std::vector<GstBuffer *> &bufferVec, GstCaps *caps)
+DecryptionStatus OcdmSession::decryptBufferMulti(std::vector<GstBuffer *> &bufferVec, GstCaps *caps)
 {
     if (!m_session || (!m_ocdmGstSessionDecryptMultiOnce && !m_ocdmGstSessionDecryptMulti))
     {
-        return MediaKeyErrorStatus::FAIL;
+        return DecryptionStatus::FAIL;
     }
 
     OpenCDMError result{ERROR_NONE};
@@ -314,7 +322,11 @@ MediaKeyErrorStatus OcdmSession::decryptBufferMulti(std::vector<GstBuffer *> &bu
                 opencdm_session_status(m_session, keyId.data(), static_cast<uint8_t>(keyId.size()));
             if (preStatus == OutputRestricted || preStatus == OutputRestrictedHDCP22)
             {
-                return MediaKeyErrorStatus::OUTPUT_RESTRICTED;
+                return DecryptionStatus::OUTPUT_RESTRICTED;
+            }
+            else if (preStatus == ::KeyStatus::Expired || preStatus == ::KeyStatus::StatusPending)
+            {
+                return DecryptionStatus::KEY_NOT_USABLE;
             }
         }
 
@@ -328,7 +340,11 @@ MediaKeyErrorStatus OcdmSession::decryptBufferMulti(std::vector<GstBuffer *> &bu
                 opencdm_session_status(m_session, keyId.data(), static_cast<uint8_t>(keyId.size()));
             if (postStatus == OutputRestricted || postStatus == OutputRestrictedHDCP22)
             {
-                return MediaKeyErrorStatus::OUTPUT_RESTRICTED;
+                return DecryptionStatus::OUTPUT_RESTRICTED;
+            }
+            else if (postStatus == ::KeyStatus::Expired || postStatus == ::KeyStatus::StatusPending)
+            {
+                return DecryptionStatus::KEY_NOT_USABLE;
             }
         }
     }
@@ -337,7 +353,7 @@ MediaKeyErrorStatus OcdmSession::decryptBufferMulti(std::vector<GstBuffer *> &bu
         result = m_ocdmGstSessionDecryptMulti(m_session, bufferVec.data(), bufferVec.size(), caps);
     }
 
-    return convertOpenCdmError(result);
+    return convertDecryptionStatus(result);
 }
 
 MediaKeyErrorStatus OcdmSession::remove()

@@ -192,9 +192,9 @@ protected:
 
         EXPECT_CALL(*m_decryptionServiceMock, isExtendedInterfaceUsed(m_keySessionId)).Times(2).WillRepeatedly(Return(false));
         EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer), &m_caps))
-            .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+            .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
         EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer2), &m_caps))
-            .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+            .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
         expectRemoveProtectionMetadata();
     }
 
@@ -224,8 +224,8 @@ protected:
             .WillOnce(Return(TRUE));
     }
 
-    void expectDecryptBySessions(firebolt::rialto::MediaKeyErrorStatus firstStatus,
-                                 firebolt::rialto::MediaKeyErrorStatus secondStatus)
+    void expectDecryptBySessions(firebolt::rialto::wrappers::DecryptionStatus firstStatus,
+                                 firebolt::rialto::wrappers::DecryptionStatus secondStatus)
     {
         m_protectionData2.keySessionId = m_keySessionId2;
         expectBothBuffersEncrypted();
@@ -238,7 +238,7 @@ protected:
         expectRemoveProtectionMetadata();
     }
 
-    void expectDecryptMulti(firebolt::rialto::MediaKeyErrorStatus status)
+    void expectDecryptMulti(firebolt::rialto::wrappers::DecryptionStatus status)
     {
         expectExtendedInterfaceUsed(m_keySessionId, false);
         EXPECT_CALL(*m_decryptionServiceMock,
@@ -265,7 +265,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, SuccessClear)
 TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, SuccessEncrypted)
 {
     expectBothBuffersEncrypted();
-    expectDecryptMulti(firebolt::rialto::MediaKeyErrorStatus::OK);
+    expectDecryptMulti(firebolt::rialto::wrappers::DecryptionStatus::OK);
     expectRemoveProtectionMetadata();
 
     EXPECT_EQ(kNoneDropped, decryptMulti());
@@ -283,7 +283,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, SuccessClearAndEncrypted)
     expectKeyMapping(1);
     expectExtendedInterfaceUsed(m_keySessionId, false);
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer2), &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
     expectRemoveProtectionMetadata();
 
     EXPECT_EQ(kNoneDropped, decryptMulti());
@@ -295,7 +295,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, SuccessClearAndEncrypted)
 TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DecryptionServiceDecryptFailure)
 {
     expectBothBuffersEncrypted();
-    expectDecryptMulti(firebolt::rialto::MediaKeyErrorStatus::FAIL);
+    expectDecryptMulti(firebolt::rialto::wrappers::DecryptionStatus::FAIL);
     expectRemoveProtectionMetadata();
     expectDecryptWarning();
 
@@ -314,7 +314,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, KeepClearSampleWhenDecrypti
     expectKeyMapping(1);
     expectExtendedInterfaceUsed(m_keySessionId, false);
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer2), &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::FAIL));
+        .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::FAIL));
     expectRemoveProtectionMetadata();
     expectDecryptWarning();
 
@@ -328,7 +328,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, KeepClearSampleWhenDecrypti
 TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestricted)
 {
     expectBothBuffersEncrypted();
-    expectDecryptMulti(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED);
+    expectDecryptMulti(firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED);
     expectRemoveProtectionMetadata();
     expectHdcpOutputRestricted();
 
@@ -341,8 +341,8 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestricted)
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedReportedOncePerRestriction)
 {
-    expectDecryptBySessions(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED,
-                            firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED);
+    expectDecryptBySessions(firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED,
+                            firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED);
     expectHdcpOutputRestricted();
 
     EXPECT_EQ(kBothDropped, decryptMulti());
@@ -354,8 +354,8 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedReportedOnc
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedReportedOnNextSuccessfulDecryption)
 {
-    expectDecryptBySessions(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED,
-                            firebolt::rialto::MediaKeyErrorStatus::OK);
+    expectDecryptBySessions(firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED,
+                            firebolt::rialto::wrappers::DecryptionStatus::OK);
     {
         ::testing::InSequence s;
         expectHdcpOutputRestricted();
@@ -371,8 +371,8 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedReportedOnN
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedFollowedByDecryptionFailure)
 {
-    expectDecryptBySessions(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED,
-                            firebolt::rialto::MediaKeyErrorStatus::FAIL);
+    expectDecryptBySessions(firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED,
+                            firebolt::rialto::wrappers::DecryptionStatus::FAIL);
     expectHdcpOutputRestricted();
     expectDecryptWarning();
 
@@ -385,8 +385,8 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedFollowedByD
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, OutputRestrictedAfterSuccessfulDecryption)
 {
-    expectDecryptBySessions(firebolt::rialto::MediaKeyErrorStatus::OK,
-                            firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED);
+    expectDecryptBySessions(firebolt::rialto::wrappers::DecryptionStatus::OK,
+                            firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED);
     expectHdcpOutputRestricted();
 
     EXPECT_EQ(kSecondDropped, decryptMulti());
@@ -432,9 +432,9 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentKeySessions)
     expectExtendedInterfaceUsed(m_keySessionId, false);
     expectExtendedInterfaceUsed(m_keySessionId2, false);
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer), &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId2, ::testing::ElementsAre(&m_buffer2), &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
     expectRemoveProtectionMetadata();
 
     EXPECT_EQ(kNoneDropped, decryptMulti());
@@ -452,9 +452,9 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentKeySessionsFirstFa
     expectExtendedInterfaceUsed(m_keySessionId, false);
     expectExtendedInterfaceUsed(m_keySessionId2, false);
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer), &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::FAIL));
+        .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::FAIL));
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId2, ::testing::ElementsAre(&m_buffer2), &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
     expectRemoveProtectionMetadata();
     expectDecryptWarning();
 
@@ -473,9 +473,9 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, DifferentKeySessionsSecondF
     expectExtendedInterfaceUsed(m_keySessionId, false);
     expectExtendedInterfaceUsed(m_keySessionId2, false);
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer), &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId2, ::testing::ElementsAre(&m_buffer2), &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::FAIL));
+        .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::FAIL));
     expectRemoveProtectionMetadata();
     expectDecryptWarning();
 
@@ -493,7 +493,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, SuccessWithKeyIdSelection)
         .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
     EXPECT_CALL(*m_decryptionServiceMock,
                 decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer, &m_buffer2), &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
     expectRemoveProtectionMetadata();
 
     EXPECT_EQ(kNoneDropped, decryptMulti());
@@ -510,7 +510,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptMultiTest, SuccessWhenKeyMappingFails)
     expectAddProtectionMeta(&m_buffer, &m_protectionMeta);
     expectKeyMappingFailure();
     EXPECT_CALL(*m_decryptionServiceMock, decryptMulti(m_keySessionId, ::testing::ElementsAre(&m_buffer), &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        .WillOnce(Return(firebolt::rialto::wrappers::DecryptionStatus::OK));
     expectRemoveProtectionMetadata();
 
     EXPECT_EQ(kNoneDropped, decryptMulti());

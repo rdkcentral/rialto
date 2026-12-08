@@ -41,9 +41,10 @@ TEST_F(RialtoServerMediaKeySessionDecryptMultiTest, Success)
 {
     createKeySession(kWidevineKeySystem);
 
-    EXPECT_CALL(*m_ocdmSessionMock, decryptBufferMulti(m_bufferVec, &m_caps)).WillOnce(Return(MediaKeyErrorStatus::OK));
+    EXPECT_CALL(*m_ocdmSessionMock, decryptBufferMulti(m_bufferVec, &m_caps))
+        .WillOnce(Return(wrappers::DecryptionStatus::OK));
 
-    EXPECT_EQ(MediaKeyErrorStatus::OK, m_mediaKeySession->decryptMulti(m_bufferVec, &m_caps));
+    EXPECT_EQ(wrappers::DecryptionStatus::OK, m_mediaKeySession->decryptMulti(m_bufferVec, &m_caps));
 }
 
 /**
@@ -53,10 +54,11 @@ TEST_F(RialtoServerMediaKeySessionDecryptMultiTest, OcdmSessionFailure)
 {
     createKeySession(kWidevineKeySystem);
 
-    EXPECT_CALL(*m_ocdmSessionMock, decryptBufferMulti(m_bufferVec, &m_caps)).WillOnce(Return(MediaKeyErrorStatus::FAIL));
+    EXPECT_CALL(*m_ocdmSessionMock, decryptBufferMulti(m_bufferVec, &m_caps))
+        .WillOnce(Return(wrappers::DecryptionStatus::FAIL));
     EXPECT_CALL(*m_ocdmSessionMock, getLastDrmError(_)).WillOnce(Return(MediaKeyErrorStatus::OK));
 
-    EXPECT_EQ(MediaKeyErrorStatus::FAIL, m_mediaKeySession->decryptMulti(m_bufferVec, &m_caps));
+    EXPECT_EQ(wrappers::DecryptionStatus::FAIL, m_mediaKeySession->decryptMulti(m_bufferVec, &m_caps));
 }
 
 /**
@@ -68,11 +70,12 @@ TEST_F(RialtoServerMediaKeySessionDecryptMultiTest, OcdmSessionOutputRestricted)
 
     createKeySession(kWidevineKeySystem);
 
-    EXPECT_CALL(*m_ocdmSessionMock, decryptBufferMulti(m_bufferVec, &m_caps)).WillOnce(Return(MediaKeyErrorStatus::FAIL));
+    EXPECT_CALL(*m_ocdmSessionMock, decryptBufferMulti(m_bufferVec, &m_caps))
+        .WillOnce(Return(wrappers::DecryptionStatus::FAIL));
     EXPECT_CALL(*m_ocdmSessionMock, getLastDrmError(_))
         .WillOnce(DoAll(SetArgReferee<0>(kHdcpOutputProtectionFailure), Return(MediaKeyErrorStatus::OK)));
 
-    EXPECT_EQ(MediaKeyErrorStatus::OUTPUT_RESTRICTED, m_mediaKeySession->decryptMulti(m_bufferVec, &m_caps));
+    EXPECT_EQ(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, m_mediaKeySession->decryptMulti(m_bufferVec, &m_caps));
 }
 
 /**
@@ -83,9 +86,9 @@ TEST_F(RialtoServerMediaKeySessionDecryptMultiTest, OcdmSessionDirectOutputRestr
     createKeySession(kWidevineKeySystem);
 
     EXPECT_CALL(*m_ocdmSessionMock, decryptBufferMulti(m_bufferVec, &m_caps))
-        .WillOnce(Return(MediaKeyErrorStatus::OUTPUT_RESTRICTED));
+        .WillOnce(Return(wrappers::DecryptionStatus::OUTPUT_RESTRICTED));
 
-    EXPECT_EQ(MediaKeyErrorStatus::OUTPUT_RESTRICTED, m_mediaKeySession->decryptMulti(m_bufferVec, &m_caps));
+    EXPECT_EQ(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, m_mediaKeySession->decryptMulti(m_bufferVec, &m_caps));
 }
 
 /**
@@ -100,8 +103,8 @@ TEST_F(RialtoServerMediaKeySessionDecryptMultiTest, OnErrorFailure)
             [this](std::vector<GstBuffer *> &bufferVec, GstCaps *caps)
             {
                 m_mediaKeySession->onError("Failure");
-                return MediaKeyErrorStatus::OK;
+                return wrappers::DecryptionStatus::OK;
             }));
 
-    EXPECT_EQ(MediaKeyErrorStatus::FAIL, m_mediaKeySession->decryptMulti(m_bufferVec, &m_caps));
+    EXPECT_EQ(wrappers::DecryptionStatus::FAIL, m_mediaKeySession->decryptMulti(m_bufferVec, &m_caps));
 }

@@ -75,6 +75,7 @@ add_gtests (
         mediaKeys/PingTest.cpp
         mediaKeys/ReleaseKeySessionTest.cpp
         mediaKeys/GetMetricSystemDataTest.cpp
+        mediaKeys/SubscribeForKeyStatusChangeTest.cpp
 
         mediaKeysCapabilities/CreateTest.cpp
         mediaKeysCapabilities/KeySystemsTest.cpp

@@ -42,9 +42,9 @@ protected:
 TEST_F(RialtoServerMediaKeysDecryptMultiTest, Success)
 {
     mainThreadWillEnqueueTaskAndWait();
-    EXPECT_CALL(*m_mediaKeySessionMock, decryptMulti(m_bufferVec, &m_caps)).WillOnce(Return(MediaKeyErrorStatus::OK));
+    EXPECT_CALL(*m_mediaKeySessionMock, decryptMulti(m_bufferVec, &m_caps)).WillOnce(Return(wrappers::DecryptionStatus::OK));
 
-    EXPECT_EQ(MediaKeyErrorStatus::OK, m_mediaKeys->decryptMulti(m_kKeySessionId, m_bufferVec, &m_caps));
+    EXPECT_EQ(wrappers::DecryptionStatus::OK, m_mediaKeys->decryptMulti(m_kKeySessionId, m_bufferVec, &m_caps));
 }
 
 /**
@@ -53,7 +53,8 @@ TEST_F(RialtoServerMediaKeysDecryptMultiTest, Success)
 TEST_F(RialtoServerMediaKeysDecryptMultiTest, SessionDoesNotExistFailure)
 {
     mainThreadWillEnqueueTaskAndWait();
-    EXPECT_EQ(MediaKeyErrorStatus::BAD_SESSION_ID, m_mediaKeys->decryptMulti(m_kKeySessionId + 1, m_bufferVec, &m_caps));
+    EXPECT_EQ(wrappers::DecryptionStatus::INVALID_SESSION,
+              m_mediaKeys->decryptMulti(m_kKeySessionId + 1, m_bufferVec, &m_caps));
 }
 
 /**
@@ -63,7 +64,7 @@ TEST_F(RialtoServerMediaKeysDecryptMultiTest, DecryptFailure)
 {
     mainThreadWillEnqueueTaskAndWait();
     EXPECT_CALL(*m_mediaKeySessionMock, decryptMulti(m_bufferVec, &m_caps))
-        .WillOnce(Return(MediaKeyErrorStatus::INVALID_STATE));
+        .WillOnce(Return(wrappers::DecryptionStatus::FAIL));
 
-    EXPECT_EQ(MediaKeyErrorStatus::INVALID_STATE, m_mediaKeys->decryptMulti(m_kKeySessionId, m_bufferVec, &m_caps));
+    EXPECT_EQ(wrappers::DecryptionStatus::FAIL, m_mediaKeys->decryptMulti(m_kKeySessionId, m_bufferVec, &m_caps));
 }

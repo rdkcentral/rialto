@@ -22,6 +22,7 @@
 #define CDM_SERVICE_TESTS_FIXTURE_H_
 
 #include "CdmService.h"
+#include "DecryptionServiceMock.h"
 #include "HeartbeatProcedureMock.h"
 #include "MediaKeysCapabilitiesFactoryMock.h"
 #include "MediaKeysCapabilitiesMock.h"
@@ -64,8 +65,8 @@ public:
     void mediaKeysWillGetLastDrmErrorWithStatus(firebolt::rialto::MediaKeyErrorStatus status);
     void mediaKeysWillGetDrmTimeWithStatus(firebolt::rialto::MediaKeyErrorStatus status);
     void mediaKeysWillReleaseKeySessionWithStatus(firebolt::rialto::MediaKeyErrorStatus status);
-    void mediaKeysWillDecryptWithStatus(firebolt::rialto::MediaKeyErrorStatus status);
-    void mediaKeysWillDecryptMultiWithStatus(firebolt::rialto::MediaKeyErrorStatus status);
+    void mediaKeysWillDecryptWithStatus(firebolt::rialto::wrappers::DecryptionStatus status);
+    void mediaKeysWillDecryptMultiWithStatus(firebolt::rialto::wrappers::DecryptionStatus status);
     void mediaKeysWillSelectKeyIdWithStatus(firebolt::rialto::MediaKeyErrorStatus status);
     void mediaKeysWillPing();
     void mediaKeysWillGetMetricSystemDataWithStatus(firebolt::rialto::MediaKeyErrorStatus status);
@@ -79,9 +80,13 @@ public:
     void supportsServerCertificateWillReturnTrue();
     void getSupportedRobustnessLevelsWillSucceed();
     void getSupportedRobustnessLevelsWillFail();
+    void willSubscribeForKeyStatusChange();
+    void willUnsubscribeFromKeyStatusChange();
 
     void triggerSwitchToActiveSuccess();
     void triggerSwitchToInactive();
+    void triggerSetDecryptionRetryParams(std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries);
+    void decryptionRetryParamsShouldBe(std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries);
     void triggerPing();
 
     void createMediaKeysShouldSucceed();
@@ -97,8 +102,8 @@ public:
     void closeKeySessionShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status);
     void removeKeySessionShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status);
     void getCdmKeySessionIdShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status);
-    void decryptShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status);
-    void decryptMultiShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status);
+    void decryptShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus status);
+    void decryptMultiShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus status);
     void selectKeyIdShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status);
     void containsKeyShouldReturn(bool result);
     void setDrmHeaderShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status);
@@ -129,6 +134,8 @@ public:
     void ocdmFactoryWillReturnNullptr();
     void ocdmWillReturnBatchDecryptionSupported(bool isSupported);
     void isBatchDecryptionSupportedShouldReturn(bool result);
+    void subscribeForKeyStatusChangeShouldSucceed();
+    void subscribeForKeyStatusChangeShouldFail();
 
 private:
     std::shared_ptr<StrictMock<firebolt::rialto::server::MediaKeysServerInternalFactoryMock>> m_mediaKeysFactoryMock;
@@ -141,6 +148,7 @@ private:
     std::shared_ptr<StrictMock<firebolt::rialto::server::HeartbeatProcedureMock>> m_heartbeatProcedureMock;
     std::shared_ptr<StrictMock<firebolt::rialto::wrappers::OcdmFactoryMock>> m_ocdmFactoryMock;
     std::shared_ptr<StrictMock<firebolt::rialto::wrappers::OcdmMock>> m_ocdmMock;
+    firebolt::rialto::server::DecryptionServiceClientMock m_decryptionServiceClientMock;
     firebolt::rialto::server::service::CdmService m_sut;
 };
 

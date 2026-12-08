@@ -112,8 +112,8 @@ add_gtests(RialtoServerGstPlayerUnitTests
     decryptor/BatchDecryptorTest.cpp
     decryptor/CreateTest.cpp
     decryptor/DecryptMultiTest.cpp
-    decryptor/DecryptorElementTest.cpp
     decryptor/DecryptTest.cpp
+    decryptor/ElementTest.cpp
 
     #ProtectionMetadata unittests
     protectionMetadata/ProtectionMetadataTest.cpp

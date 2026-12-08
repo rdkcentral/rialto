@@ -19,12 +19,62 @@
  */
 #include "DecryptorPrivateTestBase.h"
 #include "GstDecryptorPrivate.h"
+#include <chrono>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <vector>
 
 using ::testing::InSequence;
+using ::testing::Invoke;
+using ::testing::SetArgReferee;
 
 class RialtoServerDecryptorPrivateDecryptTest : public RialtoServerDecryptorPrivateTestBase<GstRialtoDecryptorPrivate>
 {
 protected:
+    const unsigned int m_kNumOfRetries{3};
+    const std::chrono::milliseconds m_kDecryptWaitTime{100};
+    bool m_subscribedForKeyStatusChange{false};
+    std::mutex m_mutex;
+    std::condition_variable m_cv;
+
+    void expectKeyUsable()
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstBufferMap(&m_key, _, GST_MAP_READ))
+            .WillOnce(DoAll(SetArgPointee<1>(m_keyMap), Return(TRUE)));
+        EXPECT_CALL(*m_gstWrapperMock, gstBufferUnmap(&m_key, _));
+        EXPECT_CALL(*m_decryptionServiceMock, subscribeForKeyStatusChange(m_keySessionId, m_keyVector, _, _))
+            .WillOnce(DoAll(SetArgReferee<3>(KeyStatus::USABLE),
+                            Return(std::make_unique<DecryptionServiceSubscriptionMock>())));
+    }
+
+    void expectKeyCheckWithoutSubscription()
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstBufferMap(&m_key, _, GST_MAP_READ))
+            .WillOnce(DoAll(SetArgPointee<1>(m_keyMap), Return(TRUE)));
+        EXPECT_CALL(*m_gstWrapperMock, gstBufferUnmap(&m_key, _));
+    }
+
+    void expectKeyPending()
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstBufferMap(&m_key, _, GST_MAP_READ))
+            .WillOnce(DoAll(SetArgPointee<1>(m_keyMap), Return(TRUE)));
+        EXPECT_CALL(*m_gstWrapperMock, gstBufferUnmap(&m_key, _));
+        EXPECT_CALL(*m_decryptionServiceMock, subscribeForKeyStatusChange(m_keySessionId, m_keyVector, _, _))
+            .WillOnce(Invoke(
+                [&](int32_t, const std::vector<uint8_t> &, IDecryptionServiceClient *, KeyStatus &currentState)
+                {
+                    currentState = KeyStatus::PENDING;
+                    {
+                        std::unique_lock<std::mutex> lock{m_mutex};
+                        m_subscribedForKeyStatusChange = true;
+                    }
+                    m_cv.notify_one();
+                    return std::make_unique<DecryptionServiceSubscriptionMock>();
+                }));
+    }
+
     void expectPostOutputRestrictedMessage(gboolean postResult = TRUE)
     {
         EXPECT_CALL(*m_gstWrapperMock, gstStructureNewStringStub(StrEq("HDCPOutputRestricted"), StrEq("message"),
@@ -49,15 +99,53 @@ protected:
             .WillOnce(Return(postResult));
     }
 
-    void decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus status, GstFlowReturn expectedResult)
+    void expectKeyCheck()
+    {
+        // The key status subscription is created on the first decrypt only and cached afterwards
+        if (m_keyStatusSubscribed)
+        {
+            expectKeyCheckWithoutSubscription();
+        }
+        else
+        {
+            expectKeyUsable();
+            m_keyStatusSubscribed = true;
+        }
+    }
+
+    void expectDecryptRetryConfig()
+    {
+        EXPECT_CALL(*m_decryptionServiceMock, getDecryptionWaitTime()).WillRepeatedly(Return(m_kDecryptWaitTime));
+        EXPECT_CALL(*m_decryptionServiceMock, getDecryptionMaxRetries()).WillRepeatedly(Return(m_kNumOfRetries));
+    }
+
+    void decryptWithStatus(wrappers::DecryptionStatus status, GstFlowReturn expectedResult)
     {
         expectGetInfoFromProtectionMeta();
         expectWidevineKeySystem();
         expectAddGstProtectionMeta(true);
-        EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps)).WillOnce(Return(status));
+        expectKeyCheck();
+        if (wrappers::DecryptionStatus::OUTPUT_RESTRICTED == status)
+        {
+            // OUTPUT_RESTRICTED is retried getDecryptionMaxRetries() times before the frame is dropped
+            expectDecryptRetryConfig();
+            EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
+                .Times(m_kNumOfRetries)
+                .WillRepeatedly(Return(status));
+        }
+        else
+        {
+            if (wrappers::DecryptionStatus::FAIL == status)
+            {
+                expectDecryptWarning();
+            }
+            EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps)).WillOnce(Return(status));
+        }
 
         EXPECT_EQ(expectedResult, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
     }
+
+    bool m_keyStatusSubscribed{false};
 
     GstStructure m_restrictedStructure{};
     GstMessage m_restrictedMessage{};
@@ -73,9 +161,10 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, SuccessEncrypted)
     expectGetInfoFromProtectionMeta();
     expectWidevineKeySystem();
     expectAddGstProtectionMeta(true);
+    expectKeyUsable();
 
     EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        .WillOnce(Return(wrappers::DecryptionStatus::OK));
 
     EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
 }
@@ -90,9 +179,10 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, SuccessEncryptedNoEncryptionPatt
     expectGetInfoFromProtectionMeta();
     expectWidevineKeySystem();
     expectAddGstProtectionMeta(false);
+    expectKeyUsable();
 
     EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        .WillOnce(Return(wrappers::DecryptionStatus::OK));
 
     EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
 }
@@ -105,10 +195,11 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, DecryptionServiceDecryptFailure)
     expectGetInfoFromProtectionMeta();
     expectWidevineKeySystem();
     expectAddGstProtectionMeta(true);
+    expectKeyUsable();
     expectDecryptWarning();
 
     EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::FAIL));
+        .WillOnce(Return(wrappers::DecryptionStatus::FAIL));
 
     EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
 }
@@ -123,14 +214,26 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputRestrictedMessag
     expectPostOutputRestrictedMessage();
     for (int i = 0; i < kRestrictedFrames; ++i)
     {
-        expectGetInfoFromProtectionMeta();
-        expectWidevineKeySystem();
-        expectAddGstProtectionMeta(true);
-        EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-            .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED));
-
-        EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+        decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
     }
+}
+
+/**
+ * Test no HDCP restricted message is posted when OUTPUT_RESTRICTED clears within the retry budget, as no frame is
+ * dropped.
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldNotPostOutputRestrictedMessageWhenRetrySucceeds)
+{
+    expectGetInfoFromProtectionMeta();
+    expectWidevineKeySystem();
+    expectAddGstProtectionMeta(true);
+    expectKeyUsable();
+    expectDecryptRetryConfig();
+    EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
+        .WillOnce(Return(wrappers::DecryptionStatus::OUTPUT_RESTRICTED))
+        .WillOnce(Return(wrappers::DecryptionStatus::OK));
+
+    EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
 }
 
 /**
@@ -144,9 +247,13 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputProtectionMessag
     expectGetInfoFromProtectionMeta();
     expectWidevineKeySystem();
     expectAddGstProtectionMeta(true);
+    expectKeyUsable();
 
+    EXPECT_CALL(*m_decryptionServiceMock, getDecryptionWaitTime()).WillRepeatedly(Return(m_kDecryptWaitTime));
+    EXPECT_CALL(*m_decryptionServiceMock, getDecryptionMaxRetries()).WillRepeatedly(Return(m_kNumOfRetries));
     EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED));
+        .Times(m_kNumOfRetries)
+        .WillRepeatedly(Return(wrappers::DecryptionStatus::OUTPUT_RESTRICTED));
     expectPostOutputRestrictedMessage();
 
     EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
@@ -154,8 +261,9 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputProtectionMessag
     expectGetInfoFromProtectionMeta();
     expectWidevineKeySystem();
     expectAddGstProtectionMeta(true);
+    expectKeyCheckWithoutSubscription();
     EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        .WillOnce(Return(wrappers::DecryptionStatus::OK));
     EXPECT_CALL(*m_gstWrapperMock, gstStructureNewStringStub(StrEq("HDCPProtectionFailure"), StrEq("message"),
                                                              G_TYPE_STRING, StrEq("HDCP Output Protection Error")))
         .WillOnce(Return(&hdcpFailureStructure));
@@ -175,12 +283,12 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldNotRetryOutputProtectionMe
     constexpr int kSuccessfulFrames{3};
 
     expectPostOutputRestrictedMessage();
-    decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
 
     expectPostOutputRestoredMessage(FALSE);
     for (int i = 0; i < kSuccessfulFrames; ++i)
     {
-        decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OK, GST_FLOW_OK);
+        decryptWithStatus(wrappers::DecryptionStatus::OK, GST_FLOW_OK);
     }
 }
 
@@ -194,7 +302,7 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldNotRetryOutputRestrictedMe
     expectPostOutputRestrictedMessage(FALSE);
     for (int i = 0; i < kRestrictedFrames; ++i)
     {
-        decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+        decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
     }
 }
 
@@ -204,10 +312,10 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldNotRetryOutputRestrictedMe
 TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputProtectionMessageAfterFailedRestrictedPost)
 {
     expectPostOutputRestrictedMessage(FALSE);
-    decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
 
     expectPostOutputRestoredMessage();
-    decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OK, GST_FLOW_OK);
+    decryptWithStatus(wrappers::DecryptionStatus::OK, GST_FLOW_OK);
 }
 
 /**
@@ -221,10 +329,10 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputRestrictedMessag
         expectPostOutputRestoredMessage();
         expectPostOutputRestrictedMessage();
     }
-    decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
-    decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OK, GST_FLOW_OK);
-    decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
-    decryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(wrappers::DecryptionStatus::OK, GST_FLOW_OK);
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
 }
 
 /**
@@ -233,25 +341,9 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputRestrictedMessag
 TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldNotRepostOutputRestrictedAfterDecryptFailure)
 {
     expectPostOutputRestrictedMessage();
-    expectGetInfoFromProtectionMeta();
-    expectWidevineKeySystem();
-    expectAddGstProtectionMeta(true);
-    EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED));
-    EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
-    expectGetInfoFromProtectionMeta();
-    expectWidevineKeySystem();
-    expectAddGstProtectionMeta(true);
-    expectDecryptWarning();
-    EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::FAIL));
-    EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
-    expectGetInfoFromProtectionMeta();
-    expectWidevineKeySystem();
-    expectAddGstProtectionMeta(true);
-    EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED));
-    EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(wrappers::DecryptionStatus::FAIL, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
 }
 
 /**
@@ -259,49 +351,121 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldNotRepostOutputRestrictedA
  */
 TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldPostOutputProtectionAfterRestrictedFailureAndRecovery)
 {
-    GstStructure hdcpFailureStructure{};
-    GstMessage hdcpFailureMessage{};
     expectPostOutputRestrictedMessage();
+    decryptWithStatus(wrappers::DecryptionStatus::OUTPUT_RESTRICTED, GST_BASE_TRANSFORM_FLOW_DROPPED);
+    decryptWithStatus(wrappers::DecryptionStatus::FAIL, GST_BASE_TRANSFORM_FLOW_DROPPED);
+
+    expectPostOutputRestoredMessage();
+    decryptWithStatus(wrappers::DecryptionStatus::OK, GST_FLOW_OK);
+}
+
+/**
+ * Test GstRialtoDecryptorPrivate tries to retry decrypt when the license is expired
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldRetryDecryptWhenKeyNotUsable)
+{
     expectGetInfoFromProtectionMeta();
     expectWidevineKeySystem();
     expectAddGstProtectionMeta(true);
+    expectKeyUsable();
+
     EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED));
-    EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
-    expectGetInfoFromProtectionMeta();
-    expectWidevineKeySystem();
-    expectAddGstProtectionMeta(true);
-    expectDecryptWarning();
-    EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::FAIL));
-    EXPECT_EQ(GST_BASE_TRANSFORM_FLOW_DROPPED, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
-    EXPECT_CALL(*m_gstWrapperMock, gstStructureNewStringStub(StrEq("HDCPProtectionFailure"), StrEq("message"),
-                                                             G_TYPE_STRING, StrEq("HDCP Output Protection Error")))
-        .WillOnce(Return(&hdcpFailureStructure));
-    EXPECT_CALL(*m_gstWrapperMock, gstMessageNewApplication(GST_OBJECT_CAST(&m_decryptorElement), &hdcpFailureStructure))
-        .WillOnce(Return(&hdcpFailureMessage));
-    EXPECT_CALL(*m_gstWrapperMock, gstElementPostMessage(GST_ELEMENT_CAST(&m_decryptorElement), &hdcpFailureMessage))
-        .WillOnce(Return(TRUE));
-    expectGetInfoFromProtectionMeta();
-    expectWidevineKeySystem();
-    expectAddGstProtectionMeta(true);
-    EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        .WillOnce(Return(wrappers::DecryptionStatus::KEY_NOT_USABLE))
+        .WillOnce(Return(wrappers::DecryptionStatus::OK));
+
     EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+}
+
+/**
+ * Test GstRialtoDecryptorPrivate waits for the usable key before the decrypt
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldWaitForKeyStatusChangeWhenKeyNotUsable)
+{
+    std::thread notifyThread{[&]()
+                             {
+                                 std::unique_lock<std::mutex> lock{m_mutex};
+                                 m_cv.wait(lock, [&]() { return m_subscribedForKeyStatusChange; });
+                                 std::this_thread::sleep_for(std::chrono::milliseconds{200});
+                                 m_gstRialtoDecryptorPrivate->onKeyStatusChanged(m_keyVector, KeyStatus::USABLE);
+                             }};
+
+    expectGetInfoFromProtectionMeta();
+    expectWidevineKeySystem();
+    expectAddGstProtectionMeta(true);
+    expectKeyPending();
+
+    EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
+        .WillOnce(Return(wrappers::DecryptionStatus::OK));
+
+    EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+
+    notifyThread.join();
+}
+
+/**
+ * Test GstRialtoDecryptorPrivate waits for the state change to NULL before the decrypt if key not usable
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldWaitForStateChangeToNullWhenKeyNotUsable)
+{
+    std::thread notifyThread{[&]()
+                             {
+                                 std::unique_lock<std::mutex> lock{m_mutex};
+                                 m_cv.wait(lock, [&]() { return m_subscribedForKeyStatusChange; });
+                                 std::this_thread::sleep_for(std::chrono::milliseconds{200});
+                                 m_gstRialtoDecryptorPrivate->onStateChangeToNull();
+                             }};
+
+    expectGetInfoFromProtectionMeta();
+    expectWidevineKeySystem();
+    expectAddGstProtectionMeta(true);
+    expectKeyPending();
+    m_gstRialtoDecryptorPrivate->onStateChangeToPaused();
+
+    EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
+        .WillOnce(Return(wrappers::DecryptionStatus::OK));
+
+    EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+
+    notifyThread.join();
+}
+
+/**
+ * Test GstRialtoDecryptorPrivate waits for the flushing state before the decrypt if key not usable
+ */
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, ShouldWaitForFlushingWhenKeyNotUsable)
+{
+    std::thread notifyThread{[&]()
+                             {
+                                 std::unique_lock<std::mutex> lock{m_mutex};
+                                 m_cv.wait(lock, [&]() { return m_subscribedForKeyStatusChange; });
+                                 std::this_thread::sleep_for(std::chrono::milliseconds{200});
+                                 m_gstRialtoDecryptorPrivate->onFlushStart();
+                             }};
+
+    EXPECT_CALL(*m_protectionMetadataWrapperMock, getProtectionMetadataData(&m_buffer)).WillOnce(Return(&m_protectionData));
+    expectWidevineKeySystem();
+    expectAddGstProtectionMeta(true);
+    expectKeyPending();
+    m_gstRialtoDecryptorPrivate->onStateChangeToPaused();
+
+    EXPECT_EQ(GST_FLOW_FLUSHING, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
+
+    m_gstRialtoDecryptorPrivate->onFlushStop();
+
+    notifyThread.join();
 }
 
 /**
  * Test GstRialtoDecryptorPrivate decrypt returns success for a playready encrypted sample with mapping problem.
  */
-TEST_F(RialtoServerDecryptorPrivateDecryptTest, PlayreadySuccessEncrypted)
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, PlayreadySuccessEncryptedMappingFail)
 {
     expectGetInfoFromProtectionMeta();
-    expectPlayreadyKeySystem();
     expectKeyMappingFailure();
     expectAddGstProtectionMeta(true);
 
     EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        .WillOnce(Return(wrappers::DecryptionStatus::OK));
 
     EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
 }
@@ -309,15 +473,16 @@ TEST_F(RialtoServerDecryptorPrivateDecryptTest, PlayreadySuccessEncrypted)
 /**
  * Test GstRialtoDecryptorPrivate decrypt returns success for a playready encrypted sample
  */
-TEST_F(RialtoServerDecryptorPrivateDecryptTest, PlayreadySuccessEncryptedMappingFail)
+TEST_F(RialtoServerDecryptorPrivateDecryptTest, PlayreadySuccessEncrypted)
 {
     expectGetInfoFromProtectionMeta();
     expectPlayreadyKeySystem();
+    expectKeyUsable();
     expectSuccessfulKeyIdSelection();
     expectAddGstProtectionMeta(true);
 
     EXPECT_CALL(*m_decryptionServiceMock, decrypt(m_keySessionId, &m_buffer, &m_caps))
-        .WillOnce(Return(firebolt::rialto::MediaKeyErrorStatus::OK));
+        .WillOnce(Return(wrappers::DecryptionStatus::OK));
 
     EXPECT_EQ(GST_FLOW_OK, m_gstRialtoDecryptorPrivate->decrypt(&m_buffer, &m_caps));
 }

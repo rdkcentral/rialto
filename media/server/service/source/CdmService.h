@@ -25,6 +25,7 @@
 #include "IDecryptionService.h"
 #include "IOcdm.h"
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <map>
@@ -45,6 +46,20 @@ class CdmService : public ICdmService, public IDecryptionService
         bool shouldBeReleased{false};
     };
 
+    class DecryptionServiceSubscription : public IDecryptionServiceSubscription
+    {
+    public:
+        DecryptionServiceSubscription(CdmService &cdmService, int32_t keySessionId, const std::vector<uint8_t> &key,
+                                      IDecryptionServiceClient *client);
+        ~DecryptionServiceSubscription() override;
+
+    private:
+        CdmService &m_cdmService;
+        int32_t m_keySessionId;
+        std::vector<uint8_t> m_key;
+        IDecryptionServiceClient *m_client;
+    };
+
 public:
     CdmService(std::shared_ptr<IMediaKeysServerInternalFactory> &&mediaKeysFactory,
                std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory,
@@ -53,6 +68,8 @@ public:
 
     bool switchToActive() override;
     void switchToInactive() override;
+    void setDecryptionWaitTime(std::chrono::milliseconds decryptionWaitTime) override;
+    void setDecryptionMaxRetries(unsigned int decryptionMaxRetries) override;
 
     bool createMediaKeys(int mediaKeysHandle, std::string keySystem) override;
     bool destroyMediaKeys(int mediaKeysHandle) override;
@@ -87,13 +104,20 @@ public:
     bool getSupportedKeySystemVersion(const std::string &keySystem, std::string &version) override;
     bool isServerCertificateSupported(const std::string &keySystem) override;
     bool getSupportedRobustnessLevels(const std::string &keySystem, std::vector<std::string> &robustnessLevels) override;
-    MediaKeyErrorStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) override;
-    MediaKeyErrorStatus decryptMulti(int32_t keySessionId, std::vector<GstBuffer *> &bufferVec, GstCaps *caps) override;
+    wrappers::DecryptionStatus decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps) override;
+    wrappers::DecryptionStatus decryptMulti(int32_t keySessionId, std::vector<GstBuffer *> &bufferVec,
+                                            GstCaps *caps) override;
     bool isExtendedInterfaceUsed(int32_t keySessionId) override;
     bool isBatchDecryptionSupported() override;
     MediaKeyErrorStatus selectKeyId(int32_t keySessionId, const std::vector<uint8_t> &keyId) override;
     void incrementSessionIdUsageCounter(int32_t keySessionId) override;
     void decrementSessionIdUsageCounter(int32_t keySessionId) override;
+    std::unique_ptr<IDecryptionServiceSubscription> subscribeForKeyStatusChange(int32_t keySessionId,
+                                                                                const std::vector<uint8_t> &key,
+                                                                                IDecryptionServiceClient *client,
+                                                                                KeyStatus &currentState) override;
+    std::chrono::milliseconds getDecryptionWaitTime() const override;
+    unsigned int getDecryptionMaxRetries() const override;
     void ping(const std::shared_ptr<IHeartbeatProcedure> &heartbeatProcedure) override;
 
 private:
@@ -101,12 +125,16 @@ private:
     std::shared_ptr<IMediaKeysCapabilitiesFactory> m_mediaKeysCapabilitiesFactory;
     std::shared_ptr<firebolt::rialto::wrappers::IOcdmFactory> m_ocdmFactory;
     std::atomic<bool> m_isActive;
+    std::atomic<std::chrono::milliseconds> m_decryptionWaitTime;
+    std::atomic<unsigned int> m_decryptionMaxRetries;
     std::map<int, std::unique_ptr<IMediaKeysServerInternal>> m_mediaKeys;
     std::map<int, std::shared_ptr<IMediaKeysClient>> m_mediaKeysClients;
     std::map<int32_t, MediaKeySessionInfo> m_sessionInfo;
     std::mutex m_mediaKeysMutex;
 
     MediaKeyErrorStatus removeKeySessionInternal(int mediaKeysHandle, int32_t keySessionId);
+    void unsubscribeFromKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key,
+                                        IDecryptionServiceClient *client);
 };
 } // namespace firebolt::rialto::server::service
 

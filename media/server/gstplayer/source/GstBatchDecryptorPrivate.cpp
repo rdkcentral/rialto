@@ -231,9 +231,9 @@ std::vector<bool> GstRialtoBatchDecryptorPrivate::decryptMulti(GstCaps *caps)
             {
                 m_decryptionService->selectKeyId(decryptElement.keySessionId, decryptElement.keyId);
             }
-            firebolt::rialto::MediaKeyErrorStatus status =
+            firebolt::rialto::wrappers::DecryptionStatus status =
                 m_decryptionService->decryptMulti(decryptElement.keySessionId, decryptElement.buffers, caps);
-            if (firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED == status)
+            if (firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED == status)
             {
                 // Reported once per restriction, the recovery is reported with the next successfully decrypted frames
                 if (!m_hdcpRestrictedNotified)
@@ -243,7 +243,7 @@ std::vector<bool> GstRialtoBatchDecryptorPrivate::decryptMulti(GstCaps *caps)
                 }
                 m_hdcpOutputRestricted = true;
             }
-            else if (firebolt::rialto::MediaKeyErrorStatus::OK != status)
+            else if (firebolt::rialto::wrappers::DecryptionStatus::OK != status)
             {
                 GST_ERROR_OBJECT(m_decryptorElement, "Failed to decrypt %zu buffers of key session %d",
                                  decryptElement.buffers.size(), decryptElement.keySessionId);

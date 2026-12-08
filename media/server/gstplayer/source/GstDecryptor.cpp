@@ -37,6 +37,10 @@ static GstCaps *gst_rialto_decryptor_transform_caps(GstBaseTransform *, // NOLIN
                                                     GstPadDirection, GstCaps *, GstCaps *);
 static GstFlowReturn gst_rialto_decryptor_transform_ip(GstBaseTransform *base, // NOLINT(build/function_format)
                                                        GstBuffer *buffer);
+static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *element, // NOLINT(build/function_format)
+                                                              GstStateChange transition);
+static gboolean gst_rialto_decryptor_sink_event(GstBaseTransform *base, // NOLINT(build/function_format)
+                                                GstEvent *event);
 
 GstRialtoDecryptorPrivate *gst_rialto_decryptor_get_priv(GstRialtoDecryptor *decryptor) // NOLINT(build/function_format)
 {
@@ -51,6 +55,7 @@ static void gst_rialto_decryptor_class_init(GstRialtoDecryptorClass *klass) // N
     gobject_class->finalize = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_finalize);
 
     GstElementClass *element_class = GST_ELEMENT_CLASS(klass);
+    element_class->change_state = gst_rialto_decryptor_change_state;
     gst_element_class_add_pad_template(element_class, gst_static_pad_template_get(&sinkTemplate));
     gst_element_class_add_pad_template(element_class, gst_static_pad_template_get(&srcTemplate));
     gst_element_class_set_static_metadata(element_class, "Rialto Decryptor", GST_ELEMENT_FACTORY_KLASS_DECRYPTOR,
@@ -62,6 +67,7 @@ static void gst_rialto_decryptor_class_init(GstRialtoDecryptorClass *klass) // N
     base_transform_class->transform_caps = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_transform_caps);
     base_transform_class->transform_ip = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_transform_ip);
     base_transform_class->transform_ip_on_passthrough = FALSE;
+    base_transform_class->sink_event = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_sink_event);
 }
 
 static void gst_rialto_decryptor_init(GstRialtoDecryptor *self) // NOLINT(build/function_format)
@@ -119,4 +125,51 @@ static GstFlowReturn gst_rialto_decryptor_transform_ip(GstBaseTransform *base, /
     gst_object_unref(sink_pad);
 
     return result;
+}
+
+static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *element, // NOLINT(build/function_format)
+                                                              GstStateChange transition)
+{
+    GstRialtoDecryptor *self = GST_RIALTO_DECRYPTOR(element);
+    GstRialtoDecryptorPrivate *priv = gst_rialto_decryptor_get_priv(self);
+
+    if (priv && (GST_STATE_CHANGE_READY_TO_NULL == transition || GST_STATE_CHANGE_PAUSED_TO_READY == transition))
+    {
+        priv->onStateChangeToNull();
+    }
+    else if (priv && GST_STATE_CHANGE_READY_TO_PAUSED == transition)
+    {
+        priv->onStateChangeToPaused();
+    }
+    return GST_ELEMENT_CLASS(parent_class)->change_state(element, transition);
+}
+
+static gboolean gst_rialto_decryptor_sink_event(GstBaseTransform *base, // NOLINT(build/function_format)
+                                                GstEvent *event)
+{
+    GstRialtoDecryptor *self = GST_RIALTO_DECRYPTOR(base);
+    GstRialtoDecryptorPrivate *priv = gst_rialto_decryptor_get_priv(self);
+
+    if (priv)
+    {
+        switch (GST_EVENT_TYPE(event))
+        {
+        case GST_EVENT_FLUSH_START:
+        {
+            GST_DEBUG_OBJECT(self, "Received flush start event");
+            priv->onFlushStart();
+            break;
+        }
+        case GST_EVENT_FLUSH_STOP:
+        {
+            GST_DEBUG_OBJECT(self, "Received flush stop event");
+            priv->onFlushStop();
+            break;
+        }
+        default:
+            break;
+        }
+    }
+
+    return GST_BASE_TRANSFORM_CLASS(parent_class)->sink_event(base, event);
 }
