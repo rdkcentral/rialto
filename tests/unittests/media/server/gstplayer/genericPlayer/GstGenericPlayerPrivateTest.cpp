@@ -19,6 +19,7 @@
 
 #include "GstExpect.h"
 #include "GstGenericPlayerTestCommon.h"
+#include "IRialtoMetrics.h"
 #include "Matchers.h"
 #include "MediaSourceUtil.h"
 #include "PlayerTaskMock.h"
@@ -2225,6 +2226,52 @@ TEST_F(GstGenericPlayerPrivateTest, shouldAddAutoAudioSinkChildSink)
 
     m_sut->addAutoAudioSinkChild(G_OBJECT(m_realElement));
     EXPECT_EQ(context->autoAudioChildSink, m_realElement);
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldUntrackAutoVideoSinkWrapperWhenChildAdded)
+{
+    constexpr int32_t kSessionId{7};
+    constexpr int32_t kSourceId{11};
+    uint32_t sessionId{0};
+    uint32_t sourceId{0};
+    GstElement *wrapper{initRealElement()};
+    // Extra reference for the parent link, so unparenting does not free the fixture's element
+    gst_object_ref(m_realElement);
+    gst_object_set_parent(GST_OBJECT(m_realElement), GST_OBJECT(wrapper));
+    GST_OBJECT_FLAG_SET(GST_OBJECT(m_realElement), GST_ELEMENT_FLAG_SINK);
+    auto *player = dynamic_cast<GstGenericPlayer *>(m_sut.get());
+    ASSERT_NE(nullptr, player);
+    auto mapper = player->getRialtoMetrics()->getElementToSourceMapper();
+    mapper->RegisterElement(wrapper, kSessionId, kSourceId);
+
+    m_sut->addAutoVideoSinkChild(G_OBJECT(m_realElement));
+
+    EXPECT_FALSE(mapper->MapElement(wrapper, sessionId, sourceId));
+    gst_object_unparent(GST_OBJECT(m_realElement));
+    gst_object_unref(wrapper);
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldUntrackAutoAudioSinkWrapperWhenChildAdded)
+{
+    constexpr int32_t kSessionId{7};
+    constexpr int32_t kSourceId{11};
+    uint32_t sessionId{0};
+    uint32_t sourceId{0};
+    GstElement *wrapper{initRealElement()};
+    // Extra reference for the parent link, so unparenting does not free the fixture's element
+    gst_object_ref(m_realElement);
+    gst_object_set_parent(GST_OBJECT(m_realElement), GST_OBJECT(wrapper));
+    GST_OBJECT_FLAG_SET(GST_OBJECT(m_realElement), GST_ELEMENT_FLAG_SINK);
+    auto *player = dynamic_cast<GstGenericPlayer *>(m_sut.get());
+    ASSERT_NE(nullptr, player);
+    auto mapper = player->getRialtoMetrics()->getElementToSourceMapper();
+    mapper->RegisterElement(wrapper, kSessionId, kSourceId);
+
+    m_sut->addAutoAudioSinkChild(G_OBJECT(m_realElement));
+
+    EXPECT_FALSE(mapper->MapElement(wrapper, sessionId, sourceId));
+    gst_object_unparent(GST_OBJECT(m_realElement));
+    gst_object_unref(wrapper);
 }
 
 TEST_F(GstGenericPlayerPrivateTest, shouldNotAddAutoVideoSinkChildIfNotASink)

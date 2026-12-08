@@ -24,12 +24,17 @@
 #include "IGlibWrapper.h"
 #include "IGstProtectionMetadataHelper.h"
 #include "IGstWrapper.h"
+#include <condition_variable>
 #include <gst/gst.h>
+#include <map>
 #include <memory>
+#include <mutex>
+#include <utility>
+#include <vector>
 
 namespace firebolt::rialto::server
 {
-class GstRialtoDecryptorPrivate
+class GstRialtoDecryptorPrivate : public IDecryptionServiceClient
 {
 public:
     /**
@@ -42,6 +47,11 @@ public:
     GstRialtoDecryptorPrivate(GstBaseTransform *parentElement,
                               const std::shared_ptr<firebolt::rialto::wrappers::IGstWrapperFactory> &gstWrapperFactory,
                               const std::shared_ptr<firebolt::rialto::wrappers::IGlibWrapperFactory> &glibWrapperFactory);
+
+    /**
+     * @brief The destructor.
+     */
+    ~GstRialtoDecryptorPrivate() override;
 
     /**
      * @brief Decrypts the gst buffer.
@@ -66,6 +76,44 @@ public:
      * @param[in] metadataWrapper     : The protection metadata object
      */
     void setProtectionMetadataWrapper(std::unique_ptr<IGstProtectionMetadataHelper> &&metadataWrapper);
+
+    /**
+     * @brief Informs GstRialtoDecryptorPrivate that state change to null was requested
+     */
+    void onStateChangeToNull();
+
+    /**
+     * @brief Informs GstRialtoDecryptorPrivate that state change to paused was requested
+     */
+    void onStateChangeToPaused();
+
+    /**
+     * @brief Informs GstRialtoDecryptorPrivate that the flush has started
+     */
+    void onFlushStart();
+
+    /**
+     * @brief Informs GstRialtoDecryptorPrivate that the flush has stopped
+     */
+    void onFlushStop();
+
+    /**
+     * @brief Callback for key status change.
+     *
+     * @param[in] key      : The key that changed the status.
+     * @param[in] status   : The new key status.
+     */
+    void onKeyStatusChanged(const std::vector<uint8_t> &key, KeyStatus status) override;
+
+    /**
+     * @brief Subscribes for a key status change if needed
+     *
+     * @param[in] keySessionId : The session id
+     * @param[in] key          : The key that we need to subscribe for
+     *
+     * @retval true if already subscribed or subscription succeeded
+     */
+    bool subscribeForKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key);
 
 private:
     /**
@@ -97,6 +145,38 @@ private:
      * @brief The flag indicating if the output restricted error occurred in the previous decryption attempt.
      */
     bool m_hdcpOutputRestricted{false};
+    bool m_hdcpRestrictedNotified{false};
+
+    /**
+     * @brief The mutex to synchronize the access to the key state
+     */
+    std::mutex m_keyStateMutex;
+
+    /**
+     * @brief The condition variable to synchronize the access to the key state
+     */
+    std::condition_variable m_keyStateCv;
+
+    /**
+     * @brief The current key used for decryption
+     */
+    std::vector<uint8_t> m_currentKey;
+
+    /**
+     * @brief The state of the key that is currently used for decryption.
+     */
+    KeyStatus m_currentKeyState{KeyStatus::USABLE};
+    std::map<std::vector<uint8_t>, std::pair<KeyStatus, std::unique_ptr<IDecryptionServiceSubscription>>> m_keyStates;
+
+    /**
+     * @brief The flag indicating if the state change to NULL was requested or we are shutting down
+     */
+    bool m_stopping{false};
+
+    /**
+     * @brief The flag indicating if we are flushing
+     */
+    bool m_flushing{false};
 
     /**
      * @brief Creates the protection meta structure.

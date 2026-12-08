@@ -69,6 +69,10 @@ static GstCaps *gst_rialto_decryptor_transform_caps(GstBaseTransform *, // NOLIN
                                                     GstPadDirection, GstCaps *, GstCaps *);
 static GstFlowReturn gst_rialto_decryptor_transform_ip(GstBaseTransform *base, // NOLINT(build/function_format)
                                                        GstBuffer *buffer);
+static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *element, // NOLINT(build/function_format)
+                                                              GstStateChange transition);
+static gboolean gst_rialto_decryptor_sink_event(GstBaseTransform *base, // NOLINT(build/function_format)
+                                                GstEvent *event);
 
 static const char *toString(const firebolt::rialto::CipherMode &cipherMode)
 {
@@ -106,6 +110,7 @@ static void gst_rialto_decryptor_class_init(GstRialtoDecryptorClass *klass) // N
     gobject_class->finalize = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_finalize);
 
     GstElementClass *element_class = GST_ELEMENT_CLASS(klass);
+    element_class->change_state = gst_rialto_decryptor_change_state;
     gst_element_class_add_pad_template(element_class, gst_static_pad_template_get(&sinkTemplate));
     gst_element_class_add_pad_template(element_class, gst_static_pad_template_get(&srcTemplate));
     gst_element_class_set_static_metadata(element_class, "Rialto Decryptor", GST_ELEMENT_FACTORY_KLASS_DECRYPTOR,
@@ -117,6 +122,7 @@ static void gst_rialto_decryptor_class_init(GstRialtoDecryptorClass *klass) // N
     base_transform_class->transform_caps = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_transform_caps);
     base_transform_class->transform_ip = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_transform_ip);
     base_transform_class->transform_ip_on_passthrough = FALSE;
+    base_transform_class->sink_event = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_sink_event);
 }
 
 static void gst_rialto_decryptor_init(GstRialtoDecryptor *self) // NOLINT(build/function_format)
@@ -175,6 +181,54 @@ static GstFlowReturn gst_rialto_decryptor_transform_ip(GstBaseTransform *base, /
     gst_object_unref(sink_pad);
 
     return result;
+}
+
+static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *element, // NOLINT(build/function_format)
+                                                              GstStateChange transition)
+{
+    GstRialtoDecryptor *self = GST_RIALTO_DECRYPTOR(element);
+    GstRialtoDecryptorPrivate *priv =
+        reinterpret_cast<GstRialtoDecryptorPrivate *>(gst_rialto_decryptor_get_instance_private(self));
+    if (priv && (GST_STATE_CHANGE_READY_TO_NULL == transition || GST_STATE_CHANGE_PAUSED_TO_READY == transition))
+    {
+        priv->onStateChangeToNull();
+    }
+    else if (priv && GST_STATE_CHANGE_READY_TO_PAUSED == transition)
+    {
+        priv->onStateChangeToPaused();
+    }
+    return GST_ELEMENT_CLASS(parent_class)->change_state(element, transition);
+}
+
+static gboolean gst_rialto_decryptor_sink_event(GstBaseTransform *base, // NOLINT(build/function_format)
+                                                GstEvent *event)
+{
+    GstRialtoDecryptor *self = GST_RIALTO_DECRYPTOR(base);
+    GstRialtoDecryptorPrivate *priv =
+        reinterpret_cast<GstRialtoDecryptorPrivate *>(gst_rialto_decryptor_get_instance_private(self));
+
+    if (priv)
+    {
+        switch (GST_EVENT_TYPE(event))
+        {
+        case GST_EVENT_FLUSH_START:
+        {
+            GST_DEBUG_OBJECT(self, "Received flush start event");
+            priv->onFlushStart();
+            break;
+        }
+        case GST_EVENT_FLUSH_STOP:
+        {
+            GST_DEBUG_OBJECT(self, "Received flush stop event");
+            priv->onFlushStop();
+            break;
+        }
+        default:
+            break;
+        }
+    }
+
+    return GST_BASE_TRANSFORM_CLASS(parent_class)->sink_event(base, event);
 }
 
 namespace firebolt::rialto::server
@@ -246,6 +300,25 @@ GstRialtoDecryptorPrivate::GstRialtoDecryptorPrivate(
     }
 }
 
+GstRialtoDecryptorPrivate::~GstRialtoDecryptorPrivate()
+{
+    {
+        std::lock_guard<std::mutex> lock(m_keyStateMutex);
+        m_stopping = true;
+    }
+    m_keyStateCv.notify_one();
+    std::vector<std::unique_ptr<IDecryptionServiceSubscription>> subscriptions;
+    {
+        std::lock_guard<std::mutex> lock(m_keyStateMutex);
+        for (auto &entry : m_keyStates)
+        {
+            subscriptions.push_back(std::move(entry.second.second));
+        }
+    }
+    // Unsubscribe outside the lock while callbacks can still safely access the map.
+    subscriptions.clear();
+}
+
 GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *caps)
 {
     GstRialtoDecryptor *self = GST_RIALTO_DECRYPTOR(m_decryptorElement);
@@ -280,20 +353,21 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
                 }
             }
 
-            if (protectionData->key && m_decryptionService->isExtendedInterfaceUsed(protectionData->keySessionId))
+            bool subscribed{false};
+            if (protectionData->key)
             {
                 GstMapInfo keyMap;
                 if (m_gstWrapper->gstBufferMap(protectionData->key, &keyMap, GST_MAP_READ))
                 {
-                    std::vector<uint8_t> playreadyKey(keyMap.data, keyMap.data + keyMap.size);
+                    std::vector<uint8_t> currentKey(keyMap.data, keyMap.data + keyMap.size);
                     m_gstWrapper->gstBufferUnmap(protectionData->key, &keyMap);
-                    m_decryptionService->selectKeyId(protectionData->keySessionId, playreadyKey);
-                    m_gstWrapper->gstBufferUnref(protectionData->key);
-                    protectionData->key = m_gstWrapper->gstBufferNew();
-                }
-                else
-                {
-                    GST_ERROR_OBJECT(self, "Failed to map playready key id");
+                    if (m_decryptionService->isExtendedInterfaceUsed(protectionData->keySessionId))
+                    {
+                        m_decryptionService->selectKeyId(protectionData->keySessionId, currentKey);
+                        m_gstWrapper->gstBufferUnref(protectionData->key);
+                        protectionData->key = m_gstWrapper->gstBufferNew();
+                    }
+                    subscribed = subscribeForKeyStatusChange(protectionData->keySessionId, currentKey);
                 }
             }
 
@@ -306,34 +380,122 @@ GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *cap
             }
             else
             {
-                firebolt::rialto::MediaKeyErrorStatus status =
-                    m_decryptionService->decrypt(protectionData->keySessionId, buffer, caps);
-                if (firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED == status)
+                bool shouldContinueDecrypt{true};
+                unsigned int numOfAttempts{0};
+                while (shouldContinueDecrypt)
                 {
-                    m_hdcpOutputRestricted = true;
-                    m_metadataWrapper->removeProtectionMetadata(buffer);
-                    return GST_BASE_TRANSFORM_FLOW_DROPPED;
-                }
-                else if (firebolt::rialto::MediaKeyErrorStatus::OK != status)
-                {
-                    GST_ERROR_OBJECT(self, "Failed decrypt the buffer");
-                    m_hdcpOutputRestricted = false;
-                }
-                else
-                {
-                    GST_TRACE_OBJECT(self, "Decryption successful");
-                    returnStatus = GST_FLOW_OK;
-
-                    if (m_hdcpOutputRestricted)
+                    if (subscribed)
                     {
-                        GST_WARNING_OBJECT(self, "HDCP output protection failure");
-                        GstStructure *hdcpFailureMsg =
-                            m_gstWrapper->gstStructureNew("HDCPProtectionFailure", "message", G_TYPE_STRING,
-                                                          "HDCP Output Protection Error", NULL);
-                        m_gstWrapper->gstElementPostMessage(GST_ELEMENT_CAST(self),
-                                                            m_gstWrapper->gstMessageNewApplication(GST_OBJECT_CAST(self),
-                                                                                                   hdcpFailureMsg));
-                        m_hdcpOutputRestricted = false;
+                        // Wait for the usable key
+                        std::unique_lock<std::mutex> lock(m_keyStateMutex);
+                        const bool kWaitNeeded{!m_flushing && !m_stopping &&
+                                               (KeyStatus::EXPIRED == m_keyStates[m_currentKey].first ||
+                                                KeyStatus::OUTPUT_RESTRICTED == m_keyStates[m_currentKey].first ||
+                                                KeyStatus::PENDING == m_keyStates[m_currentKey].first)};
+                        if (kWaitNeeded)
+                        {
+                            const char *keyStatusStr =
+                                (KeyStatus::EXPIRED == m_keyStates[m_currentKey].first)
+                                    ? "EXPIRED"
+                                    : ((KeyStatus::OUTPUT_RESTRICTED == m_keyStates[m_currentKey].first)
+                                           ? "OUTPUT_RESTRICTED"
+                                           : "PENDING");
+                            RIALTO_SERVER_LOG_MIL("Waiting for the usable key, current status: %s", keyStatusStr);
+                        }
+                        if (m_keyStates[m_currentKey].first != KeyStatus::OUTPUT_RESTRICTED)
+                        {
+                            m_keyStateCv.wait(lock,
+                                              [&]
+                                              {
+                                                  return m_stopping || m_flushing ||
+                                                         (KeyStatus::EXPIRED != m_keyStates[m_currentKey].first &&
+                                                          KeyStatus::PENDING != m_keyStates[m_currentKey].first);
+                                              });
+                        }
+                        else
+                        {
+                            m_keyStateCv.wait_for(lock, m_decryptionService->getDecryptionWaitTime(),
+                                                  [&] {
+                                                      return m_stopping || m_flushing ||
+                                                             KeyStatus::OUTPUT_RESTRICTED !=
+                                                                 m_keyStates[m_currentKey].first;
+                                                  });
+                        }
+                        shouldContinueDecrypt = !m_stopping && !m_flushing;
+                        if (kWaitNeeded)
+                        {
+                            RIALTO_SERVER_LOG_MIL("Finished waiting for the usable key");
+                        }
+
+                        if (m_flushing)
+                        {
+                            return GST_FLOW_FLUSHING;
+                        }
+                    }
+                    firebolt::rialto::wrappers::DecryptionStatus status =
+                        m_decryptionService->decrypt(protectionData->keySessionId, buffer, caps);
+                    if (firebolt::rialto::wrappers::DecryptionStatus::OUTPUT_RESTRICTED == status)
+                    {
+                        if (++numOfAttempts >= m_decryptionService->getDecryptionMaxRetries())
+                        {
+                            RIALTO_SERVER_LOG_WARN("Decryption failed due to output restriction, dropping frame after "
+                                                   "%d attempts",
+                                                   numOfAttempts);
+                            if (!m_hdcpRestrictedNotified)
+                            {
+                                GST_WARNING_OBJECT(self, "HDCP output restricted, dropping protected frames");
+                                GstStructure *hdcpRestrictedMsg =
+                                    m_gstWrapper->gstStructureNew("HDCPOutputRestricted", "message", G_TYPE_STRING,
+                                                                  "HDCP Output Restricted", NULL);
+                                if (!m_gstWrapper
+                                         ->gstElementPostMessage(GST_ELEMENT_CAST(self),
+                                                                 m_gstWrapper
+                                                                     ->gstMessageNewApplication(GST_OBJECT_CAST(self),
+                                                                                                hdcpRestrictedMsg)))
+                                {
+                                    GST_WARNING_OBJECT(self, "Failed to post HDCP output restricted message");
+                                }
+                                m_hdcpRestrictedNotified = true;
+                            }
+                            m_hdcpOutputRestricted = true;
+                            m_metadataWrapper->removeProtectionMetadata(buffer);
+                            return GST_BASE_TRANSFORM_FLOW_DROPPED;
+                        }
+                        RIALTO_SERVER_LOG_WARN("Decryption failed due to output restriction, retrying (%d/%d)",
+                                               numOfAttempts, m_decryptionService->getDecryptionMaxRetries());
+                    }
+                    else if (firebolt::rialto::wrappers::DecryptionStatus::KEY_NOT_USABLE == status)
+                    {
+                        // We should wait for the key to become usable and try again
+                        GST_WARNING_OBJECT(self, "No key available for decryption");
+                    }
+                    else if (firebolt::rialto::wrappers::DecryptionStatus::OK != status)
+                    {
+                        GST_ERROR_OBJECT(self, "Failed decrypt the buffer");
+                        shouldContinueDecrypt = false;
+                    }
+                    else
+                    {
+                        GST_TRACE_OBJECT(self, "Decryption successful");
+                        returnStatus = GST_FLOW_OK;
+                        shouldContinueDecrypt = false;
+
+                        if (m_hdcpOutputRestricted)
+                        {
+                            GST_WARNING_OBJECT(self, "HDCP output protection restored");
+                            GstStructure *hdcpFailureMsg =
+                                m_gstWrapper->gstStructureNew("HDCPProtectionFailure", "message", G_TYPE_STRING,
+                                                              "HDCP Output Protection Error", NULL);
+                            if (!m_gstWrapper
+                                     ->gstElementPostMessage(GST_ELEMENT_CAST(self),
+                                                             m_gstWrapper->gstMessageNewApplication(GST_OBJECT_CAST(self),
+                                                                                                    hdcpFailureMsg)))
+                            {
+                                GST_WARNING_OBJECT(self, "Failed to post HDCP output protection restored message");
+                            }
+                            m_hdcpOutputRestricted = false;
+                            m_hdcpRestrictedNotified = false;
+                        }
                     }
                 }
             }
@@ -388,4 +550,74 @@ void GstRialtoDecryptorPrivate::setProtectionMetadataWrapper(std::unique_ptr<IGs
     m_metadataWrapper = std::move(metadataWrapper);
 }
 
+void GstRialtoDecryptorPrivate::onKeyStatusChanged(const std::vector<uint8_t> &key, KeyStatus status)
+{
+    std::lock_guard<std::mutex> lock(m_keyStateMutex);
+    m_keyStates[key].first = status;
+    m_keyStateCv.notify_one();
+}
+
+void GstRialtoDecryptorPrivate::onStateChangeToNull()
+{
+    std::lock_guard<std::mutex> lock(m_keyStateMutex);
+    m_stopping = true;
+    m_keyStateCv.notify_one();
+}
+
+void GstRialtoDecryptorPrivate::onStateChangeToPaused()
+{
+    std::lock_guard<std::mutex> lock(m_keyStateMutex);
+    m_stopping = false;
+}
+
+void GstRialtoDecryptorPrivate::onFlushStart()
+{
+    std::lock_guard<std::mutex> lock(m_keyStateMutex);
+    m_flushing = true;
+    m_keyStateCv.notify_one();
+}
+
+void GstRialtoDecryptorPrivate::onFlushStop()
+{
+    std::lock_guard<std::mutex> lock(m_keyStateMutex);
+    m_flushing = false;
+}
+
+bool GstRialtoDecryptorPrivate::subscribeForKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key)
+{
+    // Every subscribe/unsubscribe queues new MainThread task, so we shouldn't do it
+    // for decrypt call due to performance reasons, so it's better to cache subscriptions for all used keys
+    std::unique_lock<std::mutex> lock(m_keyStateMutex);
+    if (m_currentKey == key)
+    {
+        // Already subscribed, key hasn't change since last decrypt
+        return true;
+    }
+    auto keyStatesIt{m_keyStates.find(key)};
+    if (keyStatesIt != m_keyStates.end() && keyStatesIt->second.second)
+    {
+        // Already subscribed
+        m_currentKey = key;
+        return true;
+    }
+    auto &newKeyState = m_keyStates[key];
+    // It is safe to initialise the new key state without lock because:
+    //  - m_keyStates container size changes only in this function and in class destructor (this function is called by
+    //  the gst thread only)
+    //  - this function first initialises the key state and then sets up the subscription, so there will be no double
+    //  write on callback
+    //    (callback is exexuted on the MainThread).
+    //  Unsubscribe will be executed on the subscription object destruction
+    lock.unlock();
+    if (m_decryptionService)
+    {
+        newKeyState.second = m_decryptionService->subscribeForKeyStatusChange(keySessionId, key, this, newKeyState.first);
+    }
+    lock.lock();
+    if (newKeyState.second)
+    {
+        m_currentKey = key;
+    }
+    return static_cast<bool>(newKeyState.second);
+}
 }; // namespace firebolt::rialto::server

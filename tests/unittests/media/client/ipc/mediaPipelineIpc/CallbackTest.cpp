@@ -119,6 +119,48 @@ TEST_F(RialtoClientMediaPipelineIpcCallbackTest, NotifyQos)
 }
 
 /**
+ * Test that a MediaPipelineMetricEvent serialized by the server is parsed and every field is forwarded to the client.
+ */
+TEST_F(RialtoClientMediaPipelineIpcCallbackTest, NotifyMetricEventRoundTripsSerializedProto)
+{
+    firebolt::rialto::MediaPipelineMetricEvent sent;
+    sent.set_session_id(m_sessionId);
+    sent.set_source_id(m_sourceId);
+    sent.set_type(firebolt::rialto::MediaPipelineMetricEvent::VIDEO_FRAME_REPEAT);
+    sent.set_phase(firebolt::rialto::MediaPipelineMetricEvent::EPISODE_RESOLVED);
+    sent.set_pts_ns(9001);
+    sent.set_count(4);
+    sent.set_duration_ns(8000000);
+    sent.set_observed_at_monotonic_ns(42);
+    sent.set_observed_at_unix_ns(1700000000);
+
+    std::string payload;
+    ASSERT_TRUE(sent.SerializeToString(&payload));
+    auto received = std::make_shared<firebolt::rialto::MediaPipelineMetricEvent>();
+    ASSERT_TRUE(received->ParseFromString(payload));
+
+    EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
+    EXPECT_CALL(*m_clientMock, notifyMetric(_))
+        .WillOnce(Invoke(
+            [this](const MetricEvent &metric)
+            {
+                EXPECT_EQ(metric.type, MetricType::VIDEO_FRAME_REPEAT);
+                EXPECT_EQ(metric.phase, MetricPhase::EPISODE_RESOLVED);
+                EXPECT_EQ(metric.sourceId, m_sourceId);
+                ASSERT_TRUE(metric.presentationTimeStampNs.has_value());
+                EXPECT_EQ(*metric.presentationTimeStampNs, 9001);
+                ASSERT_TRUE(metric.count.has_value());
+                EXPECT_EQ(*metric.count, 4u);
+                ASSERT_TRUE(metric.durationNs.has_value());
+                EXPECT_EQ(*metric.durationNs, 8000000u);
+                EXPECT_EQ(metric.observedAtMonotonicNs, 42u);
+                EXPECT_EQ(metric.observedAtUnixNs, 1700000000);
+            }));
+
+    m_metricEventCb(received);
+}
+
+/**
  * Test that if the session id of the event is not the same as the playback session the event will be ignored.
  */
 TEST_F(RialtoClientMediaPipelineIpcCallbackTest, InvalidSessionIdQos)
@@ -193,6 +235,82 @@ TEST_F(RialtoClientMediaPipelineIpcCallbackTest, InvalidSessionIdPlaybackError)
     EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
 
     m_playbackErrorCb(updatePlaybackErrorEvent);
+}
+
+/**
+ * Test that an output protection playback error over IPC is forwarded to the client.
+ */
+TEST_F(RialtoClientMediaPipelineIpcCallbackTest, NotifyPlaybackErrorOutputProtection)
+{
+    auto event = std::make_shared<firebolt::rialto::PlaybackErrorEvent>();
+    event->set_session_id(m_sessionId);
+    event->set_source_id(m_sourceId);
+    event->set_error(firebolt::rialto::PlaybackErrorEvent_PlaybackError_OUTPUT_PROTECTION);
+
+    EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
+    EXPECT_CALL(*m_clientMock, notifyPlaybackError(m_sourceId, PlaybackError::OUTPUT_PROTECTION));
+
+    m_playbackErrorCb(event);
+}
+
+/**
+ * Test that a video media data notification over IPC is forwarded to the client.
+ */
+TEST_F(RialtoClientMediaPipelineIpcCallbackTest, NotifyVideoData)
+{
+    auto event = std::make_shared<firebolt::rialto::MediaDataEvent>();
+    event->set_session_id(m_sessionId);
+    event->set_media_type(firebolt::rialto::MediaDataEvent_MediaType_VIDEO);
+    event->set_data_available(true);
+
+    EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
+    EXPECT_CALL(*m_clientMock, notifyVideoData(true));
+
+    m_mediaDataCb(event);
+}
+
+/**
+ * Test that an audio media data notification over IPC is forwarded to the client.
+ */
+TEST_F(RialtoClientMediaPipelineIpcCallbackTest, NotifyAudioData)
+{
+    auto event = std::make_shared<firebolt::rialto::MediaDataEvent>();
+    event->set_session_id(m_sessionId);
+    event->set_media_type(firebolt::rialto::MediaDataEvent_MediaType_AUDIO);
+    event->set_data_available(false);
+
+    EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
+    EXPECT_CALL(*m_clientMock, notifyAudioData(false));
+
+    m_mediaDataCb(event);
+}
+
+/**
+ * Test that a media data event with an unknown media type is ignored.
+ */
+TEST_F(RialtoClientMediaPipelineIpcCallbackTest, UnknownMediaTypeMediaData)
+{
+    auto event = std::make_shared<firebolt::rialto::MediaDataEvent>();
+    event->set_session_id(m_sessionId);
+    event->set_media_type(firebolt::rialto::MediaDataEvent_MediaType_UNKNOWN);
+
+    EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
+
+    m_mediaDataCb(event);
+}
+
+/**
+ * Test that a media data event for another session is ignored.
+ */
+TEST_F(RialtoClientMediaPipelineIpcCallbackTest, InvalidSessionIdMediaData)
+{
+    auto event = std::make_shared<firebolt::rialto::MediaDataEvent>();
+    event->set_session_id(-1);
+    event->set_media_type(firebolt::rialto::MediaDataEvent_MediaType_VIDEO);
+
+    EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
+
+    m_mediaDataCb(event);
 }
 
 /**

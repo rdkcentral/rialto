@@ -110,6 +110,7 @@ add_gtests(RialtoServerGstPlayerUnitTests
     #Decyptor unittests
     decryptor/CreateTest.cpp
     decryptor/DecryptTest.cpp
+    decryptor/ElementTest.cpp
 
     #ProtectionMetadata unittests
     protectionMetadata/ProtectionMetadataTest.cpp
@@ -133,6 +134,7 @@ target_include_directories(RialtoServerGstPlayerUnitTests
         $<TARGET_PROPERTY:RialtoPlayerPublic,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoLogging,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoServerGstPlayer,INCLUDE_DIRECTORIES>
+        $<TARGET_PROPERTY:RialtoMetrics,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoServerMocks,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:ExternalLibraryMocks,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoUnittestCommonMocks,INTERFACE_INCLUDE_DIRECTORIES>
