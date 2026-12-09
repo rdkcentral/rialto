@@ -1010,9 +1010,8 @@ void ServerImpl::processMethodCall(const std::shared_ptr<ClientImpl> &client, co
 
         if (kExecutor)
         {
-            kExecutor->enqueue(
-                [this, service, kMethod, controller, requestMessage, requestFds, kNoReply]()
-                { callServiceMethod(service, kMethod, controller, requestMessage.get(), kNoReply); });
+            kExecutor->enqueue([this, service, kMethod, controller, requestMessage, requestFds, kNoReply]()
+                               { callServiceMethod(service, kMethod, controller, requestMessage.get(), kNoReply); });
         }
         else
         {
@@ -1049,8 +1048,7 @@ void ServerImpl::callServiceMethod(const std::shared_ptr<google::protobuf::Servi
 
         // this is finally where we call the service implementation to process the request
         service->CallMethod(method, controller, request, responseMessage,
-                            google::protobuf::NewCallback(this, &ServerImpl::handleResponse, controller,
-                                                          responseMessage));
+                            google::protobuf::NewCallback(this, &ServerImpl::handleResponse, controller, responseMessage));
     }
 }
 
