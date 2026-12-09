@@ -280,6 +280,33 @@ private:
     void applyImmediateOutputInElementSetup(GstElement *element);
 
     /**
+     * @brief Sets requested low latency properties on audio decoder and sink. Called by the Gstreamer thread
+     *
+     * @param[in] element   : an element that was added to the playbin hierarchy
+     */
+    void applyLowLatencyAudioInElementSetup(GstElement *element);
+
+    /**
+     * @brief Sets vendor specific low latency properties on audio decoder
+     *
+     * @param[in] decoder        : audio decoder element
+     * @param[in] lowLatency     : low latency value
+     *
+     * @retval true if all properties were found
+     */
+    bool setLowLatencyAudioDecoderProperties(GstElement *decoder, bool lowLatency);
+
+    /**
+     * @brief Sets vendor specific low latency properties on audio sink
+     *
+     * @param[in] sink           : audio sink element
+     * @param[in] lowLatency     : low latency value
+     *
+     * @retval true if all properties were found
+     */
+    bool setLowLatencyAudioSinkProperties(GstElement *sink, bool lowLatency);
+
+    /**
      * @brief Callback on element-setup. Called by the Gstreamer thread
      *
      * @param[in] pipeline  : The pipeline the signal was fired from.

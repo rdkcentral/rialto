@@ -916,6 +916,49 @@ void GenericTasksTestsBase::shouldSetupAudioDecoderElementWithPendingLowLatency(
     expectSetupAudioDecoderElement();
 }
 
+void GenericTasksTestsBase::shouldSkipLowLatencyAlreadyAppliedToAudioDecoderInElementSetup()
+{
+    testContext->m_context.pendingLowLatencyForAudioDecoder = true;
+    testContext->m_context.lowLatencyAudioDecoderAppliedInElementSetup = testContext->m_element;
+    testContext->m_context.lowLatencyAudioDecoderValueAppliedInElementSetup = true;
+    EXPECT_CALL(*testContext->m_glibWrapper, gTypeName(G_OBJECT_TYPE(testContext->m_element)))
+        .WillOnce(Return(kElementTypeName.c_str()));
+    expectSetupAudioDecoderElement();
+}
+
+void GenericTasksTestsBase::shouldSetLowLatencyAudioDecoderWhenElementSetupAppliedDifferentValue()
+{
+    testContext->m_context.pendingLowLatencyForAudioDecoder = true;
+    testContext->m_context.lowLatencyAudioDecoderAppliedInElementSetup = testContext->m_element;
+    testContext->m_context.lowLatencyAudioDecoderValueAppliedInElementSetup = false;
+    EXPECT_CALL(*testContext->m_glibWrapper, gTypeName(G_OBJECT_TYPE(testContext->m_element)))
+        .WillOnce(Return(kElementTypeName.c_str()));
+    EXPECT_CALL(testContext->m_gstPlayer, setLowLatencyAudioDecoder());
+    expectSetupAudioDecoderElement();
+}
+
+void GenericTasksTestsBase::shouldSkipLowLatencyAlreadyAppliedToAudioSinkInElementSetup()
+{
+    testContext->m_context.pendingLowLatencyForAudioSink = true;
+    testContext->m_context.lowLatencyAudioSinkAppliedInElementSetup = testContext->m_element;
+    testContext->m_context.lowLatencyAudioSinkValueAppliedInElementSetup = true;
+    EXPECT_CALL(*testContext->m_glibWrapper, gTypeName(G_OBJECT_TYPE(testContext->m_element)))
+        .WillOnce(Return(kElementTypeName.c_str()));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
+    expectSetupAudioSinkElement();
+}
+
+void GenericTasksTestsBase::checkLowLatencyAudioNotPending()
+{
+    EXPECT_FALSE(testContext->m_context.pendingLowLatencyForAudioDecoder.has_value());
+    EXPECT_FALSE(testContext->m_context.pendingLowLatencyForAudioSink.has_value());
+    EXPECT_EQ(testContext->m_context.lowLatencyAudioDecoderAppliedInElementSetup.load(), nullptr);
+    EXPECT_EQ(testContext->m_context.lowLatencyAudioSinkAppliedInElementSetup.load(), nullptr);
+}
+
 void GenericTasksTestsBase::shouldSetupAudioSinkElementWithPendingSync()
 {
     testContext->m_context.pendingSync = true;
@@ -3914,6 +3957,7 @@ void GenericTasksTestsBase::triggerAudioSetImmediateOutput()
 
     EXPECT_EQ(testContext->m_context.pendingLowLatencyForAudioDecoder, true);
     EXPECT_EQ(testContext->m_context.pendingLowLatencyForAudioSink, true);
+    EXPECT_EQ(testContext->m_context.requestedLowLatencyForAudio.load(), 1);
 }
 
 void GenericTasksTestsBase::shouldSetReportDecodeErrors()

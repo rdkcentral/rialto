@@ -579,6 +579,7 @@ void GstGenericPlayer::setupElement(GstElement *pipeline, GstElement *element, G
     RIALTO_SERVER_LOG_DEBUG("Element %s added to the pipeline", GST_ELEMENT_NAME(element));
 
     self->applyImmediateOutputInElementSetup(element);
+    self->applyLowLatencyAudioInElementSetup(element);
 
     // Track decoder and output elements for ElementToSourceMapper metrics enrichment
     if (self->m_metrics && self->m_metrics->getElementToSourceMapper())
@@ -612,6 +613,35 @@ void GstGenericPlayer::applyImmediateOutputInElementSetup(GstElement *element)
     m_context.immediateOutputValueAppliedInElementSetup = immediateOutput;
     m_context.immediateOutputAppliedInElementSetup = element;
     RIALTO_SERVER_LOG_MIL("Applied immediate-output=%s to '%s' in element-setup", immediateOutput ? "TRUE" : "FALSE",
+                          GST_ELEMENT_NAME(element));
+}
+
+void GstGenericPlayer::applyLowLatencyAudioInElementSetup(GstElement *element)
+{
+    const int requested{m_context.requestedLowLatencyForAudio.load()};
+    if (requested < 0)
+    {
+        return;
+    }
+
+    const bool lowLatency{requested == 1};
+    if (isAudioDecoder(*m_gstWrapper, element))
+    {
+        setLowLatencyAudioDecoderProperties(element, lowLatency);
+        m_context.lowLatencyAudioDecoderValueAppliedInElementSetup = lowLatency;
+        m_context.lowLatencyAudioDecoderAppliedInElementSetup = element;
+    }
+    else if (isAudioSink(*m_gstWrapper, element) && !GST_IS_BIN(element))
+    {
+        setLowLatencyAudioSinkProperties(element, lowLatency);
+        m_context.lowLatencyAudioSinkValueAppliedInElementSetup = lowLatency;
+        m_context.lowLatencyAudioSinkAppliedInElementSetup = element;
+    }
+    else
+    {
+        return;
+    }
+    RIALTO_SERVER_LOG_MIL("Applied low latency=%s to '%s' in element-setup", lowLatency ? "TRUE" : "FALSE",
                           GST_ELEMENT_NAME(element));
 }
 
@@ -2412,44 +2442,7 @@ bool GstGenericPlayer::setLowLatencyAudioDecoder()
         GstElement *decoder = getDecoder(MediaSourceType::AUDIO);
         if (decoder)
         {
-            bool lowLatencyAudioDecoder{m_context.pendingLowLatencyForAudioDecoder.value()};
-            RIALTO_SERVER_LOG_DEBUG("Set low latency properties on audio decoder to %s",
-                                    lowLatencyAudioDecoder ? "TRUE" : "FALSE");
-
-            const auto setDecoderBoolPropertyIfExists = [&](const char *property, bool value, bool &ret)
-            {
-                if (m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(decoder), property))
-                {
-                    gboolean propertyValue{value ? TRUE : FALSE};
-                    m_glibWrapper->gObjectSet(decoder, property, propertyValue, nullptr);
-                }
-                else
-                {
-                    ret = false;
-                }
-            };
-
-            const auto setDecoderIntPropertyIfExists = [&](const char *property, gint value, bool &ret)
-            {
-                if (m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(decoder), property))
-                {
-                    m_glibWrapper->gObjectSet(decoder, property, value, nullptr);
-                }
-                else
-                {
-                    ret = false;
-                }
-            };
-
-            GstElementFactory *factory = m_gstWrapper->gstElementGetFactory(decoder);
-            const std::string decoderName = std::string(m_gstWrapper->gstPluginFeatureGetName(factory));
-
-            if (m_glibWrapper->gStrHasPrefix(decoderName.c_str(), "brcmaudiodecoder"))
-            {
-                setDecoderBoolPropertyIfExists("sync-off", lowLatencyAudioDecoder, result);
-                setDecoderIntPropertyIfExists("stream_sync_mode", lowLatencyAudioDecoder ? 1 : 0, result);
-            }
-
+            result = setLowLatencyAudioDecoderProperties(decoder, m_context.pendingLowLatencyForAudioDecoder.value());
             m_context.pendingLowLatencyForAudioDecoder.reset();
             m_gstWrapper->gstObjectUnref(decoder);
         }
@@ -2469,64 +2462,7 @@ bool GstGenericPlayer::setLowLatencyAudioSink()
         GstElement *sink{getSink(MediaSourceType::AUDIO)};
         if (sink)
         {
-            bool lowLatencyAudioSink{m_context.pendingLowLatencyForAudioSink.value()};
-            RIALTO_SERVER_LOG_DEBUG("Set low latency properties on audio sink to %s",
-                                    lowLatencyAudioSink ? "TRUE" : "FALSE");
-
-            const auto setSinkBoolPropertyIfExists = [&](const char *property, bool value, bool &ret)
-            {
-                if (m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(sink), property))
-                {
-                    gboolean propertyValue{value ? TRUE : FALSE};
-                    m_glibWrapper->gObjectSet(sink, property, propertyValue, nullptr);
-                }
-                else
-                {
-                    ret = false;
-                }
-            };
-
-            const auto setSinkIntPropertyIfExists = [&](const char *property, gint value, bool &ret)
-            {
-                if (m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(sink), property))
-                {
-                    m_glibWrapper->gObjectSet(sink, property, value, nullptr);
-                }
-                else
-                {
-                    ret = false;
-                }
-            };
-
-            GstElementFactory *factory = m_gstWrapper->gstElementGetFactory(sink);
-            const std::string sinkName = std::string(m_gstWrapper->gstPluginFeatureGetName(factory));
-
-            if (m_glibWrapper->gStrHasPrefix(sinkName.c_str(), "brcmaudiosink"))
-            {
-                setSinkBoolPropertyIfExists("low-latency", lowLatencyAudioSink, result);
-                setSinkBoolPropertyIfExists("sync", !lowLatencyAudioSink, result);
-            }
-            else if (m_glibWrapper->gStrHasPrefix(sinkName.c_str(), "rtkaudiosink"))
-            {
-                setSinkBoolPropertyIfExists("media-tunnel", false, result);
-                setSinkBoolPropertyIfExists("audio-service", true, result);
-                setSinkIntPropertyIfExists("lowdelay-sync-mode", lowLatencyAudioSink ? 0 : 1, result);
-                setSinkBoolPropertyIfExists("sync", !lowLatencyAudioSink, result);
-            }
-            else if (m_glibWrapper->gStrHasPrefix(sinkName.c_str(), "amlhalasink"))
-            {
-                setSinkBoolPropertyIfExists("llp-mode", lowLatencyAudioSink, result);
-                setSinkBoolPropertyIfExists("sync", !lowLatencyAudioSink, result);
-            }
-            else if (m_glibWrapper->gStrHasPrefix(sinkName.c_str(), "mtkaudiosink"))
-            {
-                setSinkBoolPropertyIfExists("llp-mode", lowLatencyAudioSink, result);
-            }
-            else
-            {
-                RIALTO_SERVER_LOG_WARN("No low latency vendor mapping applied for sink '%s'", sinkName.c_str());
-            }
-
+            result = setLowLatencyAudioSinkProperties(sink, m_context.pendingLowLatencyForAudioSink.value());
             m_context.pendingLowLatencyForAudioSink.reset();
             m_gstWrapper->gstObjectUnref(sink);
         }
@@ -2534,6 +2470,108 @@ bool GstGenericPlayer::setLowLatencyAudioSink()
         {
             RIALTO_SERVER_LOG_DEBUG("Pending an low latency audio sink, sink is NULL");
         }
+    }
+    return result;
+}
+
+bool GstGenericPlayer::setLowLatencyAudioDecoderProperties(GstElement *decoder, bool lowLatency)
+{
+    bool result{true};
+    RIALTO_SERVER_LOG_DEBUG("Set low latency properties on audio decoder to %s", lowLatency ? "TRUE" : "FALSE");
+
+    const auto setDecoderBoolPropertyIfExists = [&](const char *property, bool value, bool &ret)
+    {
+        if (m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(decoder), property))
+        {
+            gboolean propertyValue{value ? TRUE : FALSE};
+            m_glibWrapper->gObjectSet(decoder, property, propertyValue, nullptr);
+        }
+        else
+        {
+            ret = false;
+        }
+    };
+
+    const auto setDecoderIntPropertyIfExists = [&](const char *property, gint value, bool &ret)
+    {
+        if (m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(decoder), property))
+        {
+            m_glibWrapper->gObjectSet(decoder, property, value, nullptr);
+        }
+        else
+        {
+            ret = false;
+        }
+    };
+
+    GstElementFactory *factory = m_gstWrapper->gstElementGetFactory(decoder);
+    const std::string decoderName = std::string(m_gstWrapper->gstPluginFeatureGetName(factory));
+
+    if (m_glibWrapper->gStrHasPrefix(decoderName.c_str(), "brcmaudiodecoder"))
+    {
+        setDecoderBoolPropertyIfExists("sync-off", lowLatency, result);
+        setDecoderIntPropertyIfExists("stream_sync_mode", lowLatency ? 1 : 0, result);
+    }
+    return result;
+}
+
+bool GstGenericPlayer::setLowLatencyAudioSinkProperties(GstElement *sink, bool lowLatency)
+{
+    bool result{true};
+    RIALTO_SERVER_LOG_DEBUG("Set low latency properties on audio sink to %s", lowLatency ? "TRUE" : "FALSE");
+
+    const auto setSinkBoolPropertyIfExists = [&](const char *property, bool value, bool &ret)
+    {
+        if (m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(sink), property))
+        {
+            gboolean propertyValue{value ? TRUE : FALSE};
+            m_glibWrapper->gObjectSet(sink, property, propertyValue, nullptr);
+        }
+        else
+        {
+            ret = false;
+        }
+    };
+
+    const auto setSinkIntPropertyIfExists = [&](const char *property, gint value, bool &ret)
+    {
+        if (m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(sink), property))
+        {
+            m_glibWrapper->gObjectSet(sink, property, value, nullptr);
+        }
+        else
+        {
+            ret = false;
+        }
+    };
+
+    GstElementFactory *factory = m_gstWrapper->gstElementGetFactory(sink);
+    const std::string sinkName = std::string(m_gstWrapper->gstPluginFeatureGetName(factory));
+
+    if (m_glibWrapper->gStrHasPrefix(sinkName.c_str(), "brcmaudiosink"))
+    {
+        setSinkBoolPropertyIfExists("low-latency", lowLatency, result);
+        setSinkBoolPropertyIfExists("sync", !lowLatency, result);
+    }
+    else if (m_glibWrapper->gStrHasPrefix(sinkName.c_str(), "rtkaudiosink"))
+    {
+        setSinkBoolPropertyIfExists("media-tunnel", false, result);
+        setSinkBoolPropertyIfExists("audio-service", true, result);
+        setSinkIntPropertyIfExists("lowdelay-sync-mode", lowLatency ? 0 : 1, result);
+        setSinkBoolPropertyIfExists("sync", !lowLatency, result);
+    }
+    else if (m_glibWrapper->gStrHasPrefix(sinkName.c_str(), "amlhalasink"))
+    {
+        setSinkBoolPropertyIfExists("llp-mode", lowLatency, result);
+        setSinkBoolPropertyIfExists("sync", !lowLatency, result);
+    }
+    else if (m_glibWrapper->gStrHasPrefix(sinkName.c_str(), "mtkaudiosink"))
+    {
+        setSinkBoolPropertyIfExists("llp-mode", lowLatency, result);
+    }
+    else
+    {
+        RIALTO_SERVER_LOG_WARN("No low latency vendor mapping applied for sink '%s'", sinkName.c_str());
     }
     return result;
 }

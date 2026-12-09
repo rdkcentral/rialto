@@ -43,6 +43,7 @@ void SetImmediateOutput::execute() const
     {
         m_context.pendingLowLatencyForAudioDecoder = m_immediateOutput;
         m_context.pendingLowLatencyForAudioSink = m_immediateOutput;
+        m_context.requestedLowLatencyForAudio = m_immediateOutput ? 1 : 0;
 
         if (m_context.pipeline)
         {

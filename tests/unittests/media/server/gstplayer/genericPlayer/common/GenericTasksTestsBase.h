@@ -100,6 +100,10 @@ protected:
     void shouldSetImmediateOutputWhenElementSetupAppliedDifferentValue();
     void checkImmediateOutputNotPending();
     void checkElementSetupMarkCleared();
+    void shouldSkipLowLatencyAlreadyAppliedToAudioDecoderInElementSetup();
+    void shouldSetLowLatencyAudioDecoderWhenElementSetupAppliedDifferentValue();
+    void shouldSkipLowLatencyAlreadyAppliedToAudioSinkInElementSetup();
+    void checkLowLatencyAudioNotPending();
     void shouldSetupAudioSinkElementWithPendingLowLatency();
     void shouldSetupAudioSinkElementWithPendingLowLatencyAudioSink();
     void shouldSetupAudioDecoderElementWithPendingLowLatency();
