@@ -107,6 +107,10 @@ struct ServerManagerConfig
     SocketPermissions sessionManagementSocketPermissions{}; /* Defines permissions of session management socket */
     unsigned numOfFailedPingsBeforeRecovery{@NUM_OF_PINGS_BEFORE_RECOVERY@};
         /* Defines how many pings have to fail before recovery action will be taken */
+    std::chrono::milliseconds decryptionWaitTime{@DECRYPTION_WAIT_TIME_MS@};
+        /* Time to wait for a usable key before retrying decryption, when output is restricted */
+    unsigned decryptionMaxRetries{@DECRYPTION_MAX_RETRIES@};
+        /* Max number of decryption attempts, when output is restricted, before the frame is dropped */
 };
 
 } // namespace firebolt::rialto::common

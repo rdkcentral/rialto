@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2023 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -380,6 +381,13 @@ MATCHER_P2(setReportDecodeErrorsRequestMatcher, sessionId, sourceId, "")
     return (kRequest->session_id() == sessionId) && (kRequest->source_id() == sourceId);
 }
 
+MATCHER_P2(setBatchDecryptionRequestMatcher, sessionId, batchDecryption, "")
+{
+    const ::firebolt::rialto::SetBatchDecryptionRequest *kRequest =
+        dynamic_cast<const ::firebolt::rialto::SetBatchDecryptionRequest *>(arg);
+    return (kRequest->session_id() == sessionId) && (kRequest->batch_decryption() == batchDecryption);
+}
+
 MATCHER_P2(getQueuedFramesRequestMatcher, sessionId, sourceId, "")
 {
     const ::firebolt::rialto::GetQueuedFramesRequest *kRequest =
@@ -391,6 +399,20 @@ MATCHER_P2(getStatsRequestMatcher, sessionId, sourceId, "")
 {
     const ::firebolt::rialto::GetStatsRequest *kRequest = dynamic_cast<const ::firebolt::rialto::GetStatsRequest *>(arg);
     return (kRequest->session_id() == sessionId) && (kRequest->source_id() == sourceId);
+}
+
+MATCHER_P2(getFrameCountersRequestMatcher, sessionId, sourceId, "")
+{
+    const ::firebolt::rialto::GetFrameCountersRequest *kRequest =
+        dynamic_cast<const ::firebolt::rialto::GetFrameCountersRequest *>(arg);
+    return (kRequest->session_id() == sessionId) && (kRequest->source_id() == sourceId);
+}
+
+MATCHER_P2(setMetricSubscriptionRequestMatcher, sessionId, numTypes, "")
+{
+    const ::firebolt::rialto::SetMediaMetricsRequest *kRequest =
+        dynamic_cast<const ::firebolt::rialto::SetMediaMetricsRequest *>(arg);
+    return (kRequest->session_id() == sessionId) && (kRequest->types_size() == numTypes);
 }
 
 MATCHER_P(getSupportedMimeTypesRequestMatcher, sourceType, "")

@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2023 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -123,6 +124,7 @@ protected:
     void shouldGetBufferingLimit(const uint32_t bufferingLimit);
     void shouldSetUseBuffering(const bool expectedUseBuffering);
     void shouldGetUseBuffering(const bool useBuffering);
+    void shouldSetBatchDecryption(const bool expectedBatchDecryption);
     void shouldSetVideoWindow(const uint32_t expectedX, const uint32_t expectedY, const uint32_t expectedWidth,
                               const uint32_t expectedHeight);
     void shouldRenderFrame();
@@ -179,6 +181,9 @@ protected:
     void shouldNotifyFirstFrameReceivedVideo();
     void shouldNotifyPlaybackErrorAudio();
     void shouldNotifyPlaybackErrorVideo();
+    void shouldNotifyOutputProtectionVideo();
+    void shouldNotifyVideoData();
+    void shouldNotifyAudioData();
     void shouldNotifySourceFlushed();
 
     // MediaPipelineCapabilities Expect methods
@@ -247,6 +252,7 @@ protected:
     void getBufferingLimit(const uint32_t expectedBufferingLimit);
     void setUseBuffering(const bool useBuffering);
     void getUseBuffering(const bool expectedUseBuffering);
+    void setBatchDecryption(const bool batchDecryption);
     void setSetVideoWindow(const uint32_t x, const uint32_t y, const uint32_t width, const uint32_t height);
     void renderFrame();
     void renderFrameFailure();
@@ -257,6 +263,14 @@ protected:
     void setReportDecodeErrors(bool reportDecodeErrors);
     void getQueuedFrames(uint32_t queuedFrames);
     void getStats(uint64_t expectedFrames, uint64_t expectedDropped);
+    void shouldSetMetricSubscription(const std::vector<MetricType> &types);
+    void setMetricSubscription(const std::vector<MetricType> &types);
+    void shouldGetFrameCounters(uint64_t renderedFrames, uint64_t droppedFrames, uint64_t corruptedFrames,
+                                uint64_t timestamp);
+    void getFrameCounters(uint64_t expectedRendered, uint64_t expectedDropped, uint64_t expectedCorrupted,
+                          uint64_t expectedTimestamp);
+    void shouldNotifyMetric();
+    void sendNotifyMetric();
     void createMediaPipelineCapabilitiesObject();
     void destroyMediaPipelineCapabilitiesObject();
     void getSupportedAudioMimeTypes();
@@ -311,6 +325,9 @@ protected:
     void sendNotifyFirstFrameReceivedVideo();
     void sendNotifyPlaybackErrorAudio();
     void sendNotifyPlaybackErrorVideo();
+    void sendNotifyOutputProtectionVideo();
+    void sendNotifyVideoData();
+    void sendNotifyAudioData();
     void sendNotifySourceFlushed();
 
     // Check methods

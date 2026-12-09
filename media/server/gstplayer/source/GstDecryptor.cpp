@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,40 +18,7 @@
  * limitations under the License.
  */
 
-#include "GstDecryptorElementFactory.h"
-#include "GstDecryptorPrivate.h"
-#include "GstProtectionMetadataHelperFactory.h"
-#include "RialtoServerLogging.h"
-#include <stdexcept>
-
-#include <gst/base/gstbasetransform.h>
-#include <gst/gst.h>
-
-G_BEGIN_DECLS
-
-#define GST_RIALTO_DECRYPTOR_TYPE (gst_rialto_decryptor_get_type())
-#define GST_RIALTO_DECRYPTOR(obj) (G_TYPE_CHECK_INSTANCE_CAST((obj), GST_RIALTO_DECRYPTOR_TYPE, GstRialtoDecryptor))
-#define GST_RIALTO_DECRYPTOR_CLASS(klass)                                                                              \
-    (G_TYPE_CHECK_CLASS_CAST((klass), GST_RIALTO_DECRYPTOR_TYPE, GstRialtoDecryptorClass))
-
-typedef struct _GstRialtoDecryptor GstRialtoDecryptor;
-typedef struct _GstRialtoDecryptorClass GstRialtoDecryptorClass;
-typedef struct firebolt::rialto::server::GstRialtoDecryptorPrivate GstRialtoDecryptorPrivate;
-
-GType gst_rialto_decryptor_get_type(void); // NOLINT(build/function_format)
-
-struct _GstRialtoDecryptor
-{
-    GstBaseTransform parent;
-    GstRialtoDecryptorPrivate *priv;
-};
-
-struct _GstRialtoDecryptorClass
-{
-    GstBaseTransformClass parentClass;
-};
-
-G_END_DECLS
+#include "GstDecryptor.h"
 
 static GstStaticPadTemplate sinkTemplate =
     GST_STATIC_PAD_TEMPLATE("sink", GST_PAD_SINK, GST_PAD_ALWAYS, GST_STATIC_CAPS_ANY);
@@ -69,33 +37,14 @@ static GstCaps *gst_rialto_decryptor_transform_caps(GstBaseTransform *, // NOLIN
                                                     GstPadDirection, GstCaps *, GstCaps *);
 static GstFlowReturn gst_rialto_decryptor_transform_ip(GstBaseTransform *base, // NOLINT(build/function_format)
                                                        GstBuffer *buffer);
+static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *element, // NOLINT(build/function_format)
+                                                              GstStateChange transition);
+static gboolean gst_rialto_decryptor_sink_event(GstBaseTransform *base, // NOLINT(build/function_format)
+                                                GstEvent *event);
 
-static const char *toString(const firebolt::rialto::CipherMode &cipherMode)
+GstRialtoDecryptorPrivate *gst_rialto_decryptor_get_priv(GstRialtoDecryptor *decryptor) // NOLINT(build/function_format)
 {
-    switch (cipherMode)
-    {
-    case firebolt::rialto::CipherMode::CBCS:
-    {
-        return "cbcs";
-    }
-    case firebolt::rialto::CipherMode::CENC:
-    {
-        return "cenc";
-    }
-    case firebolt::rialto::CipherMode::CBC1:
-    {
-        return "cbc1";
-    }
-    case firebolt::rialto::CipherMode::CENS:
-    {
-        return "cens";
-    }
-    case firebolt::rialto::CipherMode::UNKNOWN:
-    default:
-    {
-        return "unknown";
-    }
-    }
+    return reinterpret_cast<GstRialtoDecryptorPrivate *>(gst_rialto_decryptor_get_instance_private(decryptor));
 }
 
 static void gst_rialto_decryptor_class_init(GstRialtoDecryptorClass *klass) // NOLINT(build/function_format)
@@ -106,6 +55,7 @@ static void gst_rialto_decryptor_class_init(GstRialtoDecryptorClass *klass) // N
     gobject_class->finalize = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_finalize);
 
     GstElementClass *element_class = GST_ELEMENT_CLASS(klass);
+    element_class->change_state = gst_rialto_decryptor_change_state;
     gst_element_class_add_pad_template(element_class, gst_static_pad_template_get(&sinkTemplate));
     gst_element_class_add_pad_template(element_class, gst_static_pad_template_get(&srcTemplate));
     gst_element_class_set_static_metadata(element_class, "Rialto Decryptor", GST_ELEMENT_FACTORY_KLASS_DECRYPTOR,
@@ -117,16 +67,17 @@ static void gst_rialto_decryptor_class_init(GstRialtoDecryptorClass *klass) // N
     base_transform_class->transform_caps = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_transform_caps);
     base_transform_class->transform_ip = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_transform_ip);
     base_transform_class->transform_ip_on_passthrough = FALSE;
+    base_transform_class->sink_event = GST_DEBUG_FUNCPTR(gst_rialto_decryptor_sink_event);
 }
 
 static void gst_rialto_decryptor_init(GstRialtoDecryptor *self) // NOLINT(build/function_format)
 {
-    GstRialtoDecryptorPrivate *priv =
-        reinterpret_cast<GstRialtoDecryptorPrivate *>(gst_rialto_decryptor_get_instance_private(self));
+    GstRialtoDecryptorPrivate *priv = gst_rialto_decryptor_get_priv(self);
     GstBaseTransform *base = GST_BASE_TRANSFORM(self);
 
-    self->priv = new (priv) GstRialtoDecryptorPrivate(base, firebolt::rialto::wrappers::IGstWrapperFactory::getFactory(),
-                                                      firebolt::rialto::wrappers::IGlibWrapperFactory::getFactory());
+    self->priv = new (priv)
+        GstRialtoDecryptorPrivate(GST_ELEMENT(base), firebolt::rialto::wrappers::IGstWrapperFactory::getFactory(),
+                                  firebolt::rialto::wrappers::IGlibWrapperFactory::getFactory());
 
     gst_base_transform_set_in_place(base, TRUE);
     gst_base_transform_set_passthrough(base, FALSE);
@@ -162,8 +113,7 @@ static GstFlowReturn gst_rialto_decryptor_transform_ip(GstBaseTransform *base, /
                                                        GstBuffer *buffer)
 {
     GstRialtoDecryptor *self = GST_RIALTO_DECRYPTOR(base);
-    GstRialtoDecryptorPrivate *priv =
-        reinterpret_cast<GstRialtoDecryptorPrivate *>(gst_rialto_decryptor_get_instance_private(self));
+    GstRialtoDecryptorPrivate *priv = gst_rialto_decryptor_get_priv(self);
 
     GST_TRACE_OBJECT(self, "Transform in place buf=(%" GST_PTR_FORMAT ")", buffer);
 
@@ -177,215 +127,49 @@ static GstFlowReturn gst_rialto_decryptor_transform_ip(GstBaseTransform *base, /
     return result;
 }
 
-namespace firebolt::rialto::server
+static GstStateChangeReturn gst_rialto_decryptor_change_state(GstElement *element, // NOLINT(build/function_format)
+                                                              GstStateChange transition)
 {
-std::shared_ptr<IGstDecryptorElementFactory> IGstDecryptorElementFactory::createFactory()
-{
-    std::shared_ptr<IGstDecryptorElementFactory> factory;
+    GstRialtoDecryptor *self = GST_RIALTO_DECRYPTOR(element);
+    GstRialtoDecryptorPrivate *priv = gst_rialto_decryptor_get_priv(self);
 
-    try
+    if (priv && (GST_STATE_CHANGE_READY_TO_NULL == transition || GST_STATE_CHANGE_PAUSED_TO_READY == transition))
     {
-        factory = std::make_shared<GstDecryptorElementFactory>();
+        priv->onStateChangeToNull();
     }
-    catch (const std::exception &e)
+    else if (priv && GST_STATE_CHANGE_READY_TO_PAUSED == transition)
     {
-        RIALTO_SERVER_LOG_ERROR("Failed to create the decryptor element factory, reason: %s", e.what());
+        priv->onStateChangeToPaused();
     }
-
-    return factory;
+    return GST_ELEMENT_CLASS(parent_class)->change_state(element, transition);
 }
 
-GstElement *GstDecryptorElementFactory::createDecryptorElement(
-    const gchar *name, firebolt::rialto::server::IDecryptionService *decryptionService,
-    const std::shared_ptr<firebolt::rialto::wrappers::IGstWrapper> &gstWrapper) const
+static gboolean gst_rialto_decryptor_sink_event(GstBaseTransform *base, // NOLINT(build/function_format)
+                                                GstEvent *event)
 {
-    // Bypass the glib wrapper here, this is the only place we can create a proper Decryptor element
-    GstRialtoDecryptor *decryptor = GST_RIALTO_DECRYPTOR(g_object_new(GST_RIALTO_DECRYPTOR_TYPE, nullptr));
-    if (name)
-    {
-        if (!gstWrapper->gstObjectSetName(GST_OBJECT(decryptor), name))
-        {
-            RIALTO_SERVER_LOG_ERROR("Failed to set the decryptor name to %s", name);
-            g_object_unref(GST_OBJECT(decryptor));
-            return nullptr;
-        }
-    }
+    GstRialtoDecryptor *self = GST_RIALTO_DECRYPTOR(base);
+    GstRialtoDecryptorPrivate *priv = gst_rialto_decryptor_get_priv(self);
 
-    GstRialtoDecryptorPrivate *priv =
-        reinterpret_cast<GstRialtoDecryptorPrivate *>(gst_rialto_decryptor_get_instance_private(decryptor));
-    std::shared_ptr<firebolt::rialto::server::IGstProtectionMetadataHelperFactory> metadataFactory =
-        firebolt::rialto::server::IGstProtectionMetadataHelperFactory::createFactory();
     if (priv)
     {
-        priv->setDecryptionService(decryptionService);
-        priv->setProtectionMetadataWrapper(metadataFactory->createProtectionMetadataWrapper(gstWrapper));
-        return GST_ELEMENT(decryptor);
-    }
-    else
-    {
-        RIALTO_SERVER_LOG_ERROR("Failed to create the decryptor element");
-        g_object_unref(GST_OBJECT(decryptor));
-        return nullptr;
-    }
-}
-
-GstRialtoDecryptorPrivate::GstRialtoDecryptorPrivate(
-    GstBaseTransform *parentElement,
-    const std::shared_ptr<firebolt::rialto::wrappers::IGstWrapperFactory> &gstWrapperFactory,
-    const std::shared_ptr<firebolt::rialto::wrappers::IGlibWrapperFactory> &glibWrapperFactory)
-    : m_decryptorElement(parentElement), m_decryptionService(nullptr)
-{
-    if ((!gstWrapperFactory) || (!(m_gstWrapper = gstWrapperFactory->getGstWrapper())))
-    {
-        throw std::runtime_error("Cannot create GstWrapper");
-    }
-
-    if ((!glibWrapperFactory) || (!(m_glibWrapper = glibWrapperFactory->getGlibWrapper())))
-    {
-        throw std::runtime_error("Cannot create GlibWrapper");
-    }
-}
-
-GstFlowReturn GstRialtoDecryptorPrivate::decrypt(GstBuffer *buffer, GstCaps *caps)
-{
-    GstRialtoDecryptor *self = GST_RIALTO_DECRYPTOR(m_decryptorElement);
-    GstRialtoProtectionData *protectionData = m_metadataWrapper->getProtectionMetadataData(buffer);
-    GstFlowReturn returnStatus = GST_BASE_TRANSFORM_FLOW_DROPPED; // By default drop frame on failure
-    if (!protectionData)
-    {
-        GST_TRACE_OBJECT(self, "Clear sample");
-        returnStatus = GST_FLOW_OK;
-    }
-    else
-    {
-        if (!m_decryptionService)
+        switch (GST_EVENT_TYPE(event))
         {
-            GST_ERROR_OBJECT(self, "No decryption service object");
-        }
-        else
+        case GST_EVENT_FLUSH_START:
         {
-            if (protectionData->cipherMode == firebolt::rialto::CipherMode::CBC1 ||
-                protectionData->cipherMode == firebolt::rialto::CipherMode::CENS)
-            {
-                GST_WARNING_OBJECT(self, "Untested cipher mode '%s'", toString(protectionData->cipherMode));
-            }
-
-            if (protectionData->encryptionPatternSet)
-            {
-                if (protectionData->cipherMode == firebolt::rialto::CipherMode::CENC ||
-                    protectionData->cipherMode == firebolt::rialto::CipherMode::CBC1)
-                {
-                    GST_WARNING_OBJECT(self, "Encryption pattern set for non-pattern cipherMode '%s'",
-                                       toString(protectionData->cipherMode));
-                }
-            }
-
-            if (protectionData->key && m_decryptionService->isExtendedInterfaceUsed(protectionData->keySessionId))
-            {
-                GstMapInfo keyMap;
-                if (m_gstWrapper->gstBufferMap(protectionData->key, &keyMap, GST_MAP_READ))
-                {
-                    std::vector<uint8_t> playreadyKey(keyMap.data, keyMap.data + keyMap.size);
-                    m_gstWrapper->gstBufferUnmap(protectionData->key, &keyMap);
-                    m_decryptionService->selectKeyId(protectionData->keySessionId, playreadyKey);
-                    m_gstWrapper->gstBufferUnref(protectionData->key);
-                    protectionData->key = m_gstWrapper->gstBufferNew();
-                }
-                else
-                {
-                    GST_ERROR_OBJECT(self, "Failed to map playready key id");
-                }
-            }
-
-            // Create new GstProtectionMeta decrypt
-            GstStructure *info = createProtectionMetaInfo(protectionData);
-            GstProtectionMeta *meta = m_gstWrapper->gstBufferAddProtectionMeta(buffer, info);
-            if (meta == nullptr)
-            {
-                GST_ERROR_OBJECT(self, "Failed to add protection meta to the buffer");
-            }
-            else
-            {
-                firebolt::rialto::MediaKeyErrorStatus status =
-                    m_decryptionService->decrypt(protectionData->keySessionId, buffer, caps);
-                if (firebolt::rialto::MediaKeyErrorStatus::OUTPUT_RESTRICTED == status)
-                {
-                    m_hdcpOutputRestricted = true;
-                    m_metadataWrapper->removeProtectionMetadata(buffer);
-                    return GST_BASE_TRANSFORM_FLOW_DROPPED;
-                }
-                else if (firebolt::rialto::MediaKeyErrorStatus::OK != status)
-                {
-                    GST_ERROR_OBJECT(self, "Failed decrypt the buffer");
-                    m_hdcpOutputRestricted = false;
-                }
-                else
-                {
-                    GST_TRACE_OBJECT(self, "Decryption successful");
-                    returnStatus = GST_FLOW_OK;
-
-                    if (m_hdcpOutputRestricted)
-                    {
-                        GST_WARNING_OBJECT(self, "HDCP output protection failure");
-                        GstStructure *hdcpFailureMsg =
-                            m_gstWrapper->gstStructureNew("HDCPProtectionFailure", "message", G_TYPE_STRING,
-                                                          "HDCP Output Protection Error", NULL);
-                        m_gstWrapper->gstElementPostMessage(GST_ELEMENT_CAST(self),
-                                                            m_gstWrapper->gstMessageNewApplication(GST_OBJECT_CAST(self),
-                                                                                                   hdcpFailureMsg));
-                        m_hdcpOutputRestricted = false;
-                    }
-                }
-            }
+            GST_DEBUG_OBJECT(self, "Received flush start event");
+            priv->onFlushStart();
+            break;
         }
-
-        m_metadataWrapper->removeProtectionMetadata(buffer);
-    }
-
-    if (GST_BASE_TRANSFORM_FLOW_DROPPED == returnStatus)
-    {
-        // Notify dropped frame upstream as a non-fatal message
-        std::string message = "Failed to decrypt buffer, dropping frame and continuing";
-        GError *gError{m_glibWrapper->gErrorNewLiteral(GST_STREAM_ERROR, GST_STREAM_ERROR_DECRYPT, message.c_str())};
-        gboolean result =
-            m_gstWrapper->gstElementPostMessage(GST_ELEMENT_CAST(self),
-                                                m_gstWrapper->gstMessageNewWarning(GST_OBJECT_CAST(self), gError,
-                                                                                   message.c_str()));
-        if (!result)
+        case GST_EVENT_FLUSH_STOP:
         {
-            GST_WARNING_OBJECT(self, "Could not post decrypt warning");
+            GST_DEBUG_OBJECT(self, "Received flush stop event");
+            priv->onFlushStop();
+            break;
         }
-        m_glibWrapper->gErrorFree(gError);
+        default:
+            break;
+        }
     }
-    return returnStatus;
+
+    return GST_BASE_TRANSFORM_CLASS(parent_class)->sink_event(base, event);
 }
-
-GstStructure *GstRialtoDecryptorPrivate::createProtectionMetaInfo(GstRialtoProtectionData *protectionData)
-{
-    GstStructure *info = m_gstWrapper->gstStructureNew("application/x-cenc", "kid", GST_TYPE_BUFFER,
-                                                       protectionData->key, "iv", GST_TYPE_BUFFER, protectionData->iv,
-                                                       "subsample_count", G_TYPE_UINT, protectionData->subsampleCount,
-                                                       "subsamples", GST_TYPE_BUFFER, protectionData->subsamples,
-                                                       "encryption_scheme", G_TYPE_UINT, 0, "init_with_last_15",
-                                                       G_TYPE_UINT, protectionData->initWithLast15, "cipher-mode",
-                                                       G_TYPE_STRING, toString(protectionData->cipherMode), NULL);
-
-    if (protectionData->encryptionPatternSet)
-    {
-        m_gstWrapper->gstStructureSet(info, "crypt_byte_block", G_TYPE_UINT, protectionData->crypt, NULL);
-        m_gstWrapper->gstStructureSet(info, "skip_byte_block", G_TYPE_UINT, protectionData->skip, NULL);
-    }
-    return info;
-}
-
-void GstRialtoDecryptorPrivate::setDecryptionService(IDecryptionService *decryptionService)
-{
-    m_decryptionService = decryptionService;
-}
-
-void GstRialtoDecryptorPrivate::setProtectionMetadataWrapper(std::unique_ptr<IGstProtectionMetadataHelper> &&metadataWrapper)
-{
-    m_metadataWrapper = std::move(metadataWrapper);
-}
-
-}; // namespace firebolt::rialto::server

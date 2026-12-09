@@ -579,16 +579,16 @@ private:
  *  Step 11: Get Stream Sync Mode
  *   Will get the StreamSyncMode property of the decoder on the Rialto Server
  *
- *  Step 12: Set Buffering Limit
+ *  Step 12: Set Use Buffering
+ *   Rialto client sends SetUseBuffering request and wait for response.
+ *   the property should be cached by the RialtoServer.
+ *
+ *  Step 13: Set Buffering Limit
  *   Rialto client sends SetBufferingLimit request and wait for response.
  *   the property should be set by the RialtoServer.
  *
- *  Step 13: Get Buffering Limit
+ *  Step 14: Get Buffering Limit
  *   Will get the BufferingLimit property of the decoder on the Rialto Server
- *
- *  Step 14: Set Use Buffering
- *   Rialto client sends SetUseBuffering request and wait for response.
- *   the property should be cached by the RialtoServer.
  *
  *  Step 15: Get Use Buffering
  *   Will get the UseBuffering property of the decodebin on the Rialto Server
@@ -674,16 +674,18 @@ TEST_F(PipelinePropertyTest, pipelinePropertyGetAndSetSuccess)
     willGetDecoderProperty(GST_ELEMENT_FACTORY_TYPE_MEDIA_AUDIO, "stream-sync-mode", kStreamSyncMode);
     getStreamSyncMode();
 
-    // Step 12: Set Buffering Limit
+    // Step 12: Set Use Buffering
+    // SetUseBuffering is queued on the worker thread without any mock call to wait on, so it is
+    // sent before SetBufferingLimit, whose waitWorker() guarantees the earlier task has executed.
+    setUseBuffering();
+
+    // Step 13: Set Buffering Limit
     willSetDecoderProperty(GST_ELEMENT_FACTORY_TYPE_MEDIA_AUDIO, "limit-buffering-ms", kBufferingLimit);
     setBufferingLimit();
 
-    // Step 13: Get Buffering Limit
+    // Step 14: Get Buffering Limit
     willGetDecoderProperty(GST_ELEMENT_FACTORY_TYPE_MEDIA_AUDIO, "limit-buffering-ms", kBufferingLimit);
     getBufferingLimit();
-
-    // Step 14: Set Use Buffering
-    setUseBuffering();
 
     // Step 15: Get Use Buffering
     getUseBuffering();

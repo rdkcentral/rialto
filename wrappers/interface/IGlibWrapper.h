@@ -332,6 +332,37 @@ public:
     virtual GValue *gValueInit(GValue *value, GType type) const = 0;
 
     /**
+     * @brief Checks if the value holds a value of the given type (see G_VALUE_HOLDS).
+     *
+     * @param[in] value : The value to check.
+     * @param[in] type  : The type to check against.
+     *
+     * @retval TRUE if the value holds the type.
+     */
+    virtual gboolean gValueHolds(const GValue *value, GType type) const = 0;
+
+    /**
+     * @brief Gets the guint contained in the value (see g_value_get_uint).
+     *
+     * @param[in] value : The value to get.
+     */
+    virtual guint gValueGetUint(const GValue *value) const = 0;
+
+    /**
+     * @brief Gets the gint64 contained in the value (see g_value_get_int64).
+     *
+     * @param[in] value : The value to get.
+     */
+    virtual gint64 gValueGetInt64(const GValue *value) const = 0;
+
+    /**
+     * @brief Gets the guint64 contained in the value (see g_value_get_uint64).
+     *
+     * @param[in] value : The value to get.
+     */
+    virtual guint64 gValueGetUint64(const GValue *value) const = 0;
+
+    /**
      * @brief Stops all currently unused threads. This does not change the maximal number of unused threads.
      */
     virtual void gThreadPoolStopUnusedThreads() const = 0;
