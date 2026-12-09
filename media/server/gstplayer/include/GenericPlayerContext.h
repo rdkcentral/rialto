@@ -220,6 +220,11 @@ struct GenericPlayerContext
     std::atomic<bool> lowLatencyAudioSinkValueAppliedInElementSetup{false};
 
     /**
+     * @brief Attached audio source is 6 channel PCM
+     */
+    std::atomic<bool> isSixChannelPcmAudio{false};
+
+    /**
      * @brief Pending report decode errors for MediaSourceType::VIDEO
      */
     std::optional<bool> pendingReportDecodeErrorsForVideo{};

@@ -951,6 +951,42 @@ void GenericTasksTestsBase::shouldSkipLowLatencyAlreadyAppliedToAudioSinkInEleme
     expectSetupAudioSinkElement();
 }
 
+void GenericTasksTestsBase::shouldSetLowLatencyAudioDecoderAfterPendingSyncOff()
+{
+    testContext->m_context.pendingSyncOff = false;
+    testContext->m_context.pendingLowLatencyForAudioDecoder = true;
+    testContext->m_context.lowLatencyAudioDecoderAppliedInElementSetup = testContext->m_element;
+    testContext->m_context.lowLatencyAudioDecoderValueAppliedInElementSetup = true;
+    EXPECT_CALL(*testContext->m_glibWrapper, gTypeName(G_OBJECT_TYPE(testContext->m_element)))
+        .WillOnce(Return(kElementTypeName.c_str()));
+    {
+        testing::InSequence seq;
+        EXPECT_CALL(testContext->m_gstPlayer, setSyncOff());
+        EXPECT_CALL(testContext->m_gstPlayer, setLowLatencyAudioDecoder());
+    }
+    expectSetupAudioDecoderElement();
+}
+
+void GenericTasksTestsBase::shouldSetLowLatencyAudioSinkAfterPendingLowLatency()
+{
+    testContext->m_context.pendingLowLatency = false;
+    testContext->m_context.pendingLowLatencyForAudioSink = true;
+    testContext->m_context.lowLatencyAudioSinkAppliedInElementSetup = testContext->m_element;
+    testContext->m_context.lowLatencyAudioSinkValueAppliedInElementSetup = true;
+    EXPECT_CALL(*testContext->m_glibWrapper, gTypeName(G_OBJECT_TYPE(testContext->m_element)))
+        .WillOnce(Return(kElementTypeName.c_str()));
+    {
+        testing::InSequence seq;
+        EXPECT_CALL(testContext->m_gstPlayer, setLowLatency());
+        EXPECT_CALL(testContext->m_gstPlayer, setLowLatencyAudioSink());
+    }
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
+    expectSetupAudioSinkElement();
+}
+
 void GenericTasksTestsBase::checkLowLatencyAudioNotPending()
 {
     EXPECT_FALSE(testContext->m_context.pendingLowLatencyForAudioDecoder.has_value());
@@ -1957,6 +1993,37 @@ void GenericTasksTestsBase::triggerAttachBwavAudioSource()
                                                                 testContext->m_gstPlayer,
                                                                 source};
     task.execute();
+}
+
+void GenericTasksTestsBase::shouldAttachSixChannelBwavAudioSource()
+{
+    EXPECT_CALL(*testContext->m_gstWrapper, gstCapsNewEmptySimple(StrEq("audio/b-wav")))
+        .WillOnce(Return(&testContext->m_gstCaps1));
+    EXPECT_CALL(*testContext->m_gstWrapper,
+                gstCapsSetSimpleIntStub(&testContext->m_gstCaps1, StrEq("channels"), G_TYPE_INT, 6));
+    EXPECT_CALL(*testContext->m_gstWrapper,
+                gstCapsSetSimpleIntStub(&testContext->m_gstCaps1, StrEq("rate"), G_TYPE_INT, kSampleRate));
+    expectAddRawAudioDataToCaps();
+    expectSetCaps();
+}
+
+void GenericTasksTestsBase::triggerAttachSixChannelBwavAudioSource()
+{
+    firebolt::rialto::AudioConfig audioConfig{6, kSampleRate, {}, kFormat, kLayout, kChannelMask};
+    std::unique_ptr<firebolt::rialto::IMediaPipeline::MediaSource> source =
+        std::make_unique<firebolt::rialto::IMediaPipeline::MediaSourceAudio>("audio/b-wav", true, audioConfig);
+    firebolt::rialto::server::tasks::generic::AttachSource task{testContext->m_context,
+                                                                testContext->m_gstWrapper,
+                                                                testContext->m_glibWrapper,
+                                                                testContext->m_gstTextTrackSinkFactoryMock,
+                                                                testContext->m_gstPlayer,
+                                                                source};
+    task.execute();
+}
+
+void GenericTasksTestsBase::checkSixChannelPcmAudio(bool expected)
+{
+    EXPECT_EQ(testContext->m_context.isSixChannelPcmAudio.load(), expected);
 }
 
 void GenericTasksTestsBase::shouldAttachXrawAudioSource()

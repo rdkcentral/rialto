@@ -49,6 +49,15 @@ TEST_F(AttachSourceTest, shouldAttachBwavAudioSource)
     shouldAttachBwavAudioSource();
     triggerAttachBwavAudioSource();
     checkAudioSourceAttachedWithDrm();
+    checkSixChannelPcmAudio(false);
+}
+
+TEST_F(AttachSourceTest, shouldMarkSixChannelBwavAudioSource)
+{
+    shouldAttachSixChannelBwavAudioSource();
+    triggerAttachSixChannelBwavAudioSource();
+    checkAudioSourceAttachedWithDrm();
+    checkSixChannelPcmAudio(true);
 }
 
 TEST_F(AttachSourceTest, shouldAttachXrawAudioSource)
