@@ -74,6 +74,10 @@ SessionManagementServer::SessionManagementServer(
         {
             m_ipcServer->addServiceExecutor(m_mediaPipelineModule->GetDescriptor()->full_name(), "rlt-pipe-ipc");
         }
+        if (m_mediaKeysModule)
+        {
+            m_ipcServer->addServiceExecutor(m_mediaKeysModule->GetDescriptor()->full_name(), "rlt-cdm-ipc");
+        }
     }
 }
 
