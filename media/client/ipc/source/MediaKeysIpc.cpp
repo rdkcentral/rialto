@@ -91,6 +91,14 @@ firebolt::rialto::KeyStatus convertKeyStatus(const firebolt::rialto::KeyStatuses
     {
         return firebolt::rialto::KeyStatus::RELEASED;
     }
+    case firebolt::rialto::KeyStatusesChangedEvent_KeyStatus_OUTPUT_DOWNSCALED:
+    {
+        return firebolt::rialto::KeyStatus::OUTPUT_DOWNSCALED;
+    }
+    case firebolt::rialto::KeyStatusesChangedEvent_KeyStatus_USABLE_IN_FUTURE:
+    {
+        return firebolt::rialto::KeyStatus::USABLE_IN_FUTURE;
+    }
     }
     return firebolt::rialto::KeyStatus::INTERNAL_ERROR;
 }
@@ -227,6 +235,13 @@ bool MediaKeysIpc::subscribeToEvents(const std::shared_ptr<ipc::IChannel> &ipcCh
     eventTag = ipcChannel->subscribe<firebolt::rialto::LicenseRenewalEvent>(
         [this](const std::shared_ptr<firebolt::rialto::LicenseRenewalEvent> &event)
         { m_eventThread->add(&MediaKeysIpc::onLicenseRenewal, this, event); });
+    if (eventTag < 0)
+        return false;
+    m_eventTags.push_back(eventTag);
+
+    eventTag = ipcChannel->subscribe<firebolt::rialto::LicenseReleaseEvent>(
+        [this](const std::shared_ptr<firebolt::rialto::LicenseReleaseEvent> &event)
+        { m_eventThread->add(&MediaKeysIpc::onLicenseRelease, this, event); });
     if (eventTag < 0)
         return false;
     m_eventTags.push_back(eventTag);
@@ -889,7 +904,20 @@ void MediaKeysIpc::onLicenseRenewal(const std::shared_ptr<firebolt::rialto::Lice
     {
         std::vector<unsigned char> messageVector = std::vector<unsigned char>{event->license_renewal_message().begin(),
                                                                               event->license_renewal_message().end()};
-        mediaKeysIpcClient->onLicenseRenewal(event->key_session_id(), messageVector);
+        mediaKeysIpcClient->onLicenseRenewal(event->key_session_id(), messageVector, event->url());
+    }
+}
+
+void MediaKeysIpc::onLicenseRelease(const std::shared_ptr<firebolt::rialto::LicenseReleaseEvent> &event)
+{
+    std::shared_ptr<IMediaKeysClient> mediaKeysIpcClient = m_mediaKeysIpcClient.lock();
+
+    /* Ignore event if not for this session or no client */
+    if ((event->media_keys_handle() == m_mediaKeysHandle) && (mediaKeysIpcClient))
+    {
+        std::vector<unsigned char> messageVector = std::vector<unsigned char>{event->license_release_message().begin(),
+                                                                              event->license_release_message().end()};
+        mediaKeysIpcClient->onLicenseRelease(event->key_session_id(), messageVector, event->url());
     }
 }
 

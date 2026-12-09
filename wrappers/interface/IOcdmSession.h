@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -20,11 +21,13 @@
 #ifndef FIREBOLT_RIALTO_WRAPPERS_I_OCDM_SESSION_H_
 #define FIREBOLT_RIALTO_WRAPPERS_I_OCDM_SESSION_H_
 
+#include "DecryptionStatus.h"
 #include <MediaCommon.h>
 #include <gst/gst.h>
 #include <memory>
 #include <stdint.h>
 #include <string>
+#include <vector>
 
 namespace firebolt::rialto::wrappers
 {
@@ -105,7 +108,18 @@ public:
      *
      * @retval the return status.
      */
-    virtual MediaKeyErrorStatus decryptBuffer(GstBuffer *encrypted, GstCaps *caps) = 0;
+    virtual DecryptionStatus decryptBuffer(GstBuffer *encrypted, GstCaps *caps) = 0;
+
+    /**
+     * @brief Decrypts the buffer.
+     *
+     * @param[in]  bufferVec        : Vector of gstreamer buffers containing encrypted data and related meta data. If
+     * applicable, decrypted data will be stored here after this call returns.
+     * @param[in] caps              : The gst caps shared by all buffers.
+     *
+     * @retval the return status.
+     */
+    virtual DecryptionStatus decryptBufferMulti(std::vector<GstBuffer *> &bufferVec, GstCaps *caps) = 0;
 
     /**
      * @brief Removes all data related to a session.

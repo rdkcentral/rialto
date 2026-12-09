@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -134,11 +135,17 @@ public:
 
     bool setReportDecodeErrors(int32_t sourceId, bool reportDecodeErrors) override;
 
+    bool setMetricSubscription(const std::vector<MetricType> &types) override;
+
     bool getQueuedFrames(int32_t sourceId, uint32_t &queuedFrames) override;
 
     bool getImmediateOutput(int32_t sourceId, bool &immediateOutput) override;
 
     bool getStats(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames) override;
+
+    bool getFrameCounters(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
+                          uint64_t &corruptedFrames, uint64_t &timestamp) override;
+
     bool setVideoWindow(uint32_t x, uint32_t y, uint32_t width, uint32_t height) override;
 
     bool haveData(MediaSourceStatus status, uint32_t needDataRequestId) override;
@@ -158,11 +165,17 @@ public:
 
     void notifyQos(int32_t sourceId, const QosInfo &qosInfo) override;
 
+    void notifyMetric(const MetricEvent &metric) override;
+
     void notifyBufferUnderflow(int32_t sourceId) override;
 
     void notifyFirstFrameReceived(int32_t sourceId) override;
 
     void notifyPlaybackError(int32_t sourceId, PlaybackError error) override;
+
+    void notifyVideoData(bool hasData) override;
+
+    void notifyAudioData(bool hasData) override;
 
     void notifySourceFlushed(int32_t sourceId) override;
 
@@ -212,6 +225,8 @@ public:
     bool setUseBuffering(bool useBuffering) override;
 
     bool getUseBuffering(bool &useBuffering) override;
+
+    bool setBatchDecryption(bool batchDecryption) override;
 
     bool switchSource(const std::unique_ptr<MediaSource> &source) override;
 

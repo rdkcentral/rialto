@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -348,6 +349,22 @@ TEST_F(MediaPipelineModuleServiceTests, shouldFailToSetReportDecodeErrors)
     sendSetReportDecodeErrorsRequestAndReceiveFail();
 }
 
+TEST_F(MediaPipelineModuleServiceTests, shouldSetBatchDecryption)
+{
+    mediaPipelineServiceWillCreateSession();
+    sendCreateSessionRequestAndReceiveResponse();
+    mediaPipelineServiceWillSetBatchDecryption();
+    sendSetBatchDecryptionRequestAndReceiveResponse();
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToSetBatchDecryption)
+{
+    mediaPipelineServiceWillCreateSession();
+    sendCreateSessionRequestAndReceiveResponse();
+    mediaPipelineServiceWillFailToSetBatchDecryption();
+    sendSetBatchDecryptionRequestAndReceiveFail();
+}
+
 TEST_F(MediaPipelineModuleServiceTests, shouldGetQueuedFrames)
 {
     mediaPipelineServiceWillCreateSession();
@@ -378,6 +395,56 @@ TEST_F(MediaPipelineModuleServiceTests, shouldFailToGetStats)
     sendCreateSessionRequestAndReceiveResponse();
     mediaPipelineServiceWillFailToGetStats();
     sendGetStatsRequestAndReceiveResponseWithoutStatsMatch();
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldGetFrameCounters)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    mediaPipelineServiceWillGetFrameCounters(sessionId);
+    sendGetFrameCountersRequestAndReceiveResponse(sessionId);
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToGetFrameCounters)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    mediaPipelineServiceWillFailToGetFrameCounters(sessionId);
+    sendGetFrameCountersRequestAndReceiveFail(sessionId);
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToGetFrameCountersWhenSessionNotOwnedByClient)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    EXPECT_CALL(*m_controllerMock, getClient()).WillOnce(Return(m_clientMock));
+    expectRequestFailure();
+    sendGetFrameCountersRequestAndReceiveFail(sessionId + 1);
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldSetMetricSubscription)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    mediaPipelineServiceWillSetMetricSubscription(sessionId);
+    sendSetMetricSubscriptionRequestAndReceiveResponse(sessionId);
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToSetMetricSubscription)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    mediaPipelineServiceWillFailToSetMetricSubscription(sessionId);
+    sendSetMetricSubscriptionRequestAndReceiveFail(sessionId);
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailToSetMetricSubscriptionWhenSessionNotOwnedByClient)
+{
+    mediaPipelineServiceWillCreateSession();
+    const int sessionId = sendCreateSessionRequestAndReceiveResponse();
+    EXPECT_CALL(*m_controllerMock, getClient()).WillOnce(Return(m_clientMock));
+    expectRequestFailure();
+    sendSetMetricSubscriptionRequestAndReceiveFail(sessionId + 1);
 }
 
 TEST_F(MediaPipelineModuleServiceTests, shouldSendPlaybackStateChangedEvent)
@@ -426,6 +493,14 @@ TEST_F(MediaPipelineModuleServiceTests, shouldSendPlaybackErrorEvent)
     sendCreateSessionRequestAndReceiveResponse();
     mediaClientWillSendPlaybackErrorEvent();
     sendPlaybackErrorEvent();
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldSendMediaDataEvents)
+{
+    mediaPipelineServiceWillCreateSession();
+    sendCreateSessionRequestAndReceiveResponse();
+    mediaClientWillSendMediaDataEvents();
+    sendMediaDataEvents();
 }
 
 TEST_F(MediaPipelineModuleServiceTests, shouldSendFirstFrameReceivedEvent)

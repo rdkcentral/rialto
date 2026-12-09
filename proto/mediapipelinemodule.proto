@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -714,6 +715,22 @@ message SetReportDecodeErrorsRequest {
 message SetReportDecodeErrorsResponse {
 }
 
+/**
+ * @fn bool setMetricSubscription(int session_id, MetricType types[])
+ * @brief Replaces the set of metric types the client is notified about. An empty list disables notifications.
+ *
+ * @param[in] session_id  The id of the A/V session.
+ * @param[in] types       The metric types to subscribe to.
+ */
+message SetMediaMetricsRequest {
+    required int32 session_id = 1;
+    repeated MediaPipelineMetricEvent.MetricType types = 2;
+}
+
+message SetMediaMetricsResponse {
+    required bool result = 1;
+}
+
 
 /**
  * @fn void getImmediateOutput(int session_id, int source_id, bool &immediate_output)
@@ -768,6 +785,18 @@ message GetStatsRequest {
 message GetStatsResponse {
     optional int64 rendered_frames = 1 [default = -1];
     optional int64 dropped_frames = 2 [default = -1];
+}
+
+message GetFrameCountersRequest {
+    optional int32 session_id = 1 [default = -1];
+    optional int32 source_id = 2 [default = -1];
+}
+
+message GetFrameCountersResponse {
+    optional uint64 rendered_frames = 1 [default = 0];
+    optional uint64 dropped_frames = 2 [default = 0];
+    optional uint64 corrupted_frames = 3 [default = 0];
+    optional uint64 timestamp = 4 [default = 0]; // Server monotonic timestamp in nanoseconds.
 }
 
 /**
@@ -862,6 +891,24 @@ message GetUseBufferingRequest {
 }
 message GetUseBufferingResponse {
     optional bool use_buffering = 1 [default = false];
+}
+
+/**
+ * @fn void setBatchDecryption(bool batchDecryption)
+ * @brief Enables/disables batch decryption
+ *
+ * @param[in] session_id        The id of the A/V session.
+ * @param[in] batch_decryption  true if batch decryption enabled.
+ *
+ * This method selects the decryptor element used for encrypted sources.
+ * Must be called before all sources are attached.
+ *
+ */
+message SetBatchDecryptionRequest {
+    optional int32 session_id = 1 [default = -1];
+    optional bool batch_decryption = 2 [default = false];
+}
+message SetBatchDecryptionResponse {
 }
 
 /**
@@ -977,6 +1024,43 @@ message QosEvent {
 }
 
 /**
+ * @brief Media pipeline metric event, enriched with the source id before serialization.
+ *
+ * The enums are nested so that their values stay scoped to this message and do not clash with the public
+ * firebolt::rialto::MetricType and MetricPhase types. The numeric values match those of the public types.
+ * Optional fields are only set when the value is known.
+ */
+message MediaPipelineMetricEvent {
+    enum MetricType {
+        METRIC_TYPE_UNKNOWN = 0;
+        VIDEO_FRAME_DROP = 1;
+        AUDIO_FRAME_DROP = 2;
+        VIDEO_DECODE_ERROR = 3;
+        AUDIO_DECODE_ERROR = 4;
+        VIDEO_FRAME_REPEAT = 5;
+        AUDIO_GAP = 6;
+        BUFFER_UNDERFLOW = 7;
+    }
+
+    enum MetricPhase {
+        METRIC_PHASE_UNKNOWN = 0;
+        OCCURRENCE = 1;
+        EPISODE_STARTED = 2;
+        EPISODE_RESOLVED = 3;
+    }
+
+    required MetricType type = 1;
+    required MetricPhase phase = 2;
+    required int32 source_id = 3;
+    optional int64 pts_ns = 4;
+    optional uint64 count = 5;
+    optional uint64 duration_ns = 6;
+    required uint64 observed_at_monotonic_ns = 7;
+    required int64 observed_at_unix_ns = 8;
+    optional uint32 session_id = 9;
+}
+
+/**
  * @brief Event sent by the server when a buffer underflow has been raised.
  *
  * @param session_id        The id of the A/V session the request is for.
@@ -1003,6 +1087,28 @@ message FirstFrameReceivedEvent {
 }
 
 /**
+ * @brief Event sent by the server when audio or video data becomes available or unavailable.
+ *
+ * Currently sent with data_available = true when output protection (e.g. HDCP) is restored after a restriction
+ * reported by PlaybackErrorEvent OUTPUT_PROTECTION.
+ *
+ * @param session_id        The id of the A/V session the event is for.
+ * @param media_type        The media type of the data.
+ * @param data_available    True if data is available.
+ */
+message MediaDataEvent {
+    enum MediaType {
+        UNKNOWN = 0;
+        AUDIO = 1;
+        VIDEO = 2;
+    }
+
+    optional int32      session_id = 1 [default = -1];
+    optional MediaType  media_type = 2;
+    optional bool       data_available = 3 [default = false];
+}
+
+/**
  * @brief Event sent by the server when a non-fatal error has occurred in the player.
  *
  * @param session_id        The id of the A/V session the request is for.
@@ -1013,7 +1119,7 @@ message PlaybackErrorEvent {
     enum PlaybackError {
         UNKNOWN = 0;            ///< An unknown or undefined network state.
         DECRYPTION = 1;         ///< Player failed to decrypt a buffer and the frame has been dropped.
-        OUTPUT_PROTECTION = 2;  ///< HDCP output protection failure - triggers retune.
+        OUTPUT_PROTECTION = 2;  ///< Output protection (HDCP) lost; sent once, protected frames are dropped until it is restored.
     }
 
     optional int32 session_id = 1 [default = -1];
@@ -1155,6 +1261,13 @@ service MediaPipelineModule {
     }
 
     /**
+     * @brief Replaces the set of metric types the client is notified about.
+     * @see SetMediaMetricsRequest
+     */
+    rpc setMetricSubscription(SetMediaMetricsRequest) returns (SetMediaMetricsResponse) {
+    }
+
+    /**
      * @brief Gets the "Immediate Output" property for this source.
      * @see GetImmediateOutputRequest
      */
@@ -1173,6 +1286,13 @@ service MediaPipelineModule {
      * @see GetStatsRequest
      */
     rpc getStats(GetStatsRequest) returns (GetStatsResponse) {
+    }
+
+    /**
+     * @brief Gets the latest frame-counter snapshot for a source.
+     * @see GetFrameCountersRequest
+     */
+    rpc getFrameCounters(GetFrameCountersRequest) returns (GetFrameCountersResponse) {
     }
 
     /**
@@ -1342,6 +1462,13 @@ service MediaPipelineModule {
      * @see GetDurationRequest
      */
     rpc getDuration(GetDurationRequest) returns (GetDurationResponse) {
+    }
+
+    /**
+     * @brief Enables/disables batch decryption
+     * @see SetBatchDecryptionRequest
+     */
+    rpc setBatchDecryption(SetBatchDecryptionRequest) returns (SetBatchDecryptionResponse) {
     }
 
 }

@@ -76,6 +76,43 @@ public:
      * @param[in] keyStatuses   : Vector of key ID/key status pairs
      */
     virtual void onKeyStatusesChanged(int32_t keySessionId, const KeyStatusVector &keyStatuses) = 0;
+
+    /**
+     * @brief Notification that a license has been released
+     *
+     * @param[in] keySessionId  : The idea of the session triggering the callback
+     * @param[in] licenseReleaseMessage : The license release message blob
+     * @param[in] url                   : URL to which the message should be sent or empty string
+     *
+     * The default implementation discards the release message. Clients that need to send it
+     * to the license server must override this method.
+     */
+    virtual void onLicenseRelease(int32_t keySessionId, const std::vector<unsigned char> &licenseReleaseMessage,
+                                  const std::string &url)
+    {
+        static_cast<void>(keySessionId);
+        static_cast<void>(licenseReleaseMessage);
+        static_cast<void>(url);
+    }
+
+    /**
+     * @brief Notification that a license renewal is required, with the URL to send the renewal message to
+     *
+     * Rialto calls this method. The default implementation drops the URL and calls the two-argument
+     * onLicenseRenewal(), so clients that only implement that method keep working. Clients that override only
+     * one of the two methods can add "using IMediaKeysClient::onLicenseRenewal;" to avoid -Woverloaded-virtual
+     * warnings.
+     *
+     * @param[in] keySessionId          : The id of the session triggering the callback
+     * @param[in] licenseRenewalMessage : The license renewal message blob
+     * @param[in] url                   : URL to which the message should be sent or empty string
+     */
+    virtual void onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage,
+                                  const std::string &url)
+    {
+        static_cast<void>(url);
+        onLicenseRenewal(keySessionId, licenseRenewalMessage);
+    }
 };
 
 }; // namespace firebolt::rialto
