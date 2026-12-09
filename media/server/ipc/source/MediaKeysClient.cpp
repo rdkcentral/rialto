@@ -52,6 +52,14 @@ firebolt::rialto::KeyStatusesChangedEvent_KeyStatus convertKeyStatus(const fireb
     {
         return firebolt::rialto::KeyStatusesChangedEvent_KeyStatus_RELEASED;
     }
+    case firebolt::rialto::KeyStatus::OUTPUT_DOWNSCALED:
+    {
+        return firebolt::rialto::KeyStatusesChangedEvent_KeyStatus_OUTPUT_DOWNSCALED;
+    }
+    case firebolt::rialto::KeyStatus::USABLE_IN_FUTURE:
+    {
+        return firebolt::rialto::KeyStatusesChangedEvent_KeyStatus_USABLE_IN_FUTURE;
+    }
     }
     return firebolt::rialto::KeyStatusesChangedEvent_KeyStatus_INTERNAL_ERROR;
 }
@@ -85,6 +93,12 @@ void MediaKeysClient::onLicenseRequest(int32_t keySessionId, const std::vector<u
 
 void MediaKeysClient::onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage)
 {
+    onLicenseRenewal(keySessionId, licenseRenewalMessage, std::string{});
+}
+
+void MediaKeysClient::onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage,
+                                       const std::string &url)
+{
     RIALTO_SERVER_LOG_DEBUG("Sending LicenseRenewalEvent");
 
     auto event = std::make_shared<firebolt::rialto::LicenseRenewalEvent>();
@@ -94,6 +108,7 @@ void MediaKeysClient::onLicenseRenewal(int32_t keySessionId, const std::vector<u
     }
     event->set_media_keys_handle(m_mediaKeysHandle);
     event->set_key_session_id(keySessionId);
+    event->set_url(url);
 
     m_ipcClient->sendEvent(event);
 }
@@ -114,6 +129,23 @@ void MediaKeysClient::onKeyStatusesChanged(int32_t keySessionId, const KeyStatus
     }
     event->set_media_keys_handle(m_mediaKeysHandle);
     event->set_key_session_id(keySessionId);
+
+    m_ipcClient->sendEvent(event);
+}
+
+void MediaKeysClient::onLicenseRelease(int32_t keySessionId, const std::vector<unsigned char> &licenseReleaseMessage,
+                                       const std::string &url)
+{
+    RIALTO_SERVER_LOG_DEBUG("Sending LicenseReleaseEvent");
+
+    auto event = std::make_shared<firebolt::rialto::LicenseReleaseEvent>();
+    for (auto it = licenseReleaseMessage.begin(); it != licenseReleaseMessage.end(); it++)
+    {
+        event->add_license_release_message(*it);
+    }
+    event->set_media_keys_handle(m_mediaKeysHandle);
+    event->set_key_session_id(keySessionId);
+    event->set_url(url);
 
     m_ipcClient->sendEvent(event);
 }

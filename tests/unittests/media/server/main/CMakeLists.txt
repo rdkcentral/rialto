@@ -55,6 +55,7 @@ add_gtests (
         mediaKeys/CreateTest.cpp
         mediaKeys/CreateKeySessionTest.cpp
         mediaKeys/DecryptTest.cpp
+        mediaKeys/DecryptMultiTest.cpp
         mediaKeys/GenerateRequestTest.cpp
         mediaKeys/LoadSessionTest.cpp
         mediaKeys/UpdateSessionTest.cpp
@@ -74,6 +75,7 @@ add_gtests (
         mediaKeys/PingTest.cpp
         mediaKeys/ReleaseKeySessionTest.cpp
         mediaKeys/GetMetricSystemDataTest.cpp
+        mediaKeys/SubscribeForKeyStatusChangeTest.cpp
 
         mediaKeysCapabilities/CreateTest.cpp
         mediaKeysCapabilities/KeySystemsTest.cpp
@@ -83,6 +85,7 @@ add_gtests (
         mediaKeySession/base/MediaKeySessionTestBase.cpp
         mediaKeySession/CreateTest.cpp
         mediaKeySession/DecryptBufferTest.cpp
+        mediaKeySession/DecryptMultiTest.cpp
         mediaKeySession/GenerateRequestTest.cpp
         mediaKeySession/LoadSessionTest.cpp
         mediaKeySession/UpdateSessionTest.cpp
@@ -152,6 +155,7 @@ target_link_libraries(
 
         # # Link application source
         RialtoServerMain
+        RialtoMetrics
         RialtoPlayerCommon
         RialtoCommonMisc
         )

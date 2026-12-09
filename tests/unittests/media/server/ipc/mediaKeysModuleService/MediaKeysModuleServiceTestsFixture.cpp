@@ -48,6 +48,7 @@ const std::vector<uint8_t> kKeyId{1, 2, 3};
 const std::vector<uint8_t> kDrmHeader{6, 3, 8};
 const std::vector<unsigned char> kLicenseRequestMessage{3, 2, 1};
 const std::vector<unsigned char> kLicenseRenewalMessage{0, 4, 8};
+const std::vector<unsigned char> kLicenseReleaseMessage{5, 6, 7};
 const std::string kUrl{"http://"};
 constexpr firebolt::rialto::LimitedDurationLicense kLdlState{firebolt::rialto::LimitedDurationLicense::NOT_SPECIFIED};
 const std::string kCdmKeySessionId{"cdm_session_id"};
@@ -63,14 +64,24 @@ MATCHER_P4(LicenseRequestEventMatcher, kKeySessionId, mediaKeysHandle, requestMe
             (requestMessage == messageVector) && (kUrl == event->url()));
 }
 
-MATCHER_P3(LicenseRenewalEventMatcher, kKeySessionId, mediaKeysHandle, renewalMessage, "")
+MATCHER_P4(LicenseRenewalEventMatcher, kKeySessionId, mediaKeysHandle, renewalMessage, url, "")
 {
     std::shared_ptr<firebolt::rialto::LicenseRenewalEvent> event =
         std::dynamic_pointer_cast<firebolt::rialto::LicenseRenewalEvent>(arg);
     std::vector<unsigned char> messageVector =
         std::vector<unsigned char>{event->license_renewal_message().begin(), event->license_renewal_message().end()};
     return ((kKeySessionId == event->key_session_id()) && (mediaKeysHandle == event->media_keys_handle()) &&
-            (renewalMessage == messageVector));
+            (renewalMessage == messageVector) && (url == event->url()));
+}
+
+MATCHER_P4(LicenseReleaseEventMatcher, kKeySessionId, mediaKeysHandle, releaseMessage, url, "")
+{
+    std::shared_ptr<firebolt::rialto::LicenseReleaseEvent> event =
+        std::dynamic_pointer_cast<firebolt::rialto::LicenseReleaseEvent>(arg);
+    std::vector<unsigned char> messageVector =
+        std::vector<unsigned char>{event->license_release_message().begin(), event->license_release_message().end()};
+    return ((kKeySessionId == event->key_session_id()) && (mediaKeysHandle == event->media_keys_handle()) &&
+            (releaseMessage == messageVector) && (url == event->url()));
 }
 
 MATCHER_P3(KeyStatusesChangedEventMatcher, kKeySessionId, mediaKeysHandle, keyStatuses, "")
@@ -391,8 +402,20 @@ void MediaKeysModuleServiceTests::mediaClientWillSendLicenseRequestEvent()
 
 void MediaKeysModuleServiceTests::mediaClientWillSendLicenseRenewalEvent()
 {
-    EXPECT_CALL(*m_clientMock,
-                sendEvent(LicenseRenewalEventMatcher(kKeySessionId, kHardcodedMediaKeysHandle, kLicenseRenewalMessage)));
+    EXPECT_CALL(*m_clientMock, sendEvent(LicenseRenewalEventMatcher(kKeySessionId, kHardcodedMediaKeysHandle,
+                                                                    kLicenseRenewalMessage, kUrl)));
+}
+
+void MediaKeysModuleServiceTests::mediaClientWillSendLicenseRenewalEventWithEmptyUrl()
+{
+    EXPECT_CALL(*m_clientMock, sendEvent(LicenseRenewalEventMatcher(kKeySessionId, kHardcodedMediaKeysHandle,
+                                                                    kLicenseRenewalMessage, std::string{})));
+}
+
+void MediaKeysModuleServiceTests::mediaClientWillSendLicenseReleaseEvent()
+{
+    EXPECT_CALL(*m_clientMock, sendEvent(LicenseReleaseEventMatcher(kKeySessionId, kHardcodedMediaKeysHandle,
+                                                                    kLicenseReleaseMessage, kUrl)));
 }
 
 void MediaKeysModuleServiceTests::mediaClientWillSendKeyStatusesChangedEvent()
@@ -406,8 +429,10 @@ void MediaKeysModuleServiceTests::createKeyStatusVector()
 {
     std::vector<firebolt::rialto::KeyStatus> possibleKeyStatuses = {firebolt::rialto::KeyStatus::USABLE,
                                                                     firebolt::rialto::KeyStatus::EXPIRED,
-                                                                    firebolt::rialto::KeyStatus::OUTPUT_RESTRICTED};
-    for (uint32_t i = 0; i < 3; i++)
+                                                                    firebolt::rialto::KeyStatus::OUTPUT_RESTRICTED,
+                                                                    firebolt::rialto::KeyStatus::OUTPUT_DOWNSCALED,
+                                                                    firebolt::rialto::KeyStatus::USABLE_IN_FUTURE};
+    for (uint32_t i = 0; i < possibleKeyStatuses.size(); i++)
     {
         std::vector<unsigned char> keyVector = std::vector<unsigned char>{(unsigned char)i};
         m_keyStatuses.push_back(std::make_pair(keyVector, possibleKeyStatuses[i % possibleKeyStatuses.size()]));
@@ -938,7 +963,17 @@ void MediaKeysModuleServiceTests::sendLicenseRequestEvent()
 
 void MediaKeysModuleServiceTests::sendLicenseRenewalEvent()
 {
+    m_client->onLicenseRenewal(kKeySessionId, kLicenseRenewalMessage, kUrl);
+}
+
+void MediaKeysModuleServiceTests::sendLicenseRenewalEventWithoutUrl()
+{
     m_client->onLicenseRenewal(kKeySessionId, kLicenseRenewalMessage);
+}
+
+void MediaKeysModuleServiceTests::sendLicenseReleaseEvent()
+{
+    m_client->onLicenseRelease(kKeySessionId, kLicenseReleaseMessage, kUrl);
 }
 
 void MediaKeysModuleServiceTests::sendKeyStatusesChangedEvent()

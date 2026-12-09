@@ -130,7 +130,9 @@ bool SessionServerManager::configureIpc(int32_t socketFd)
 
 bool SessionServerManager::configureServices(const common::SessionServerState &state,
                                              const common::MaxResourceCapabilitites &maxResource,
-                                             const std::string &clientDisplayName, const std::string &appName)
+                                             const std::string &clientDisplayName, const std::string &appName,
+                                             std::chrono::milliseconds decryptionWaitTime,
+                                             unsigned int decryptionMaxRetries)
 {
     firebolt::rialto::logging::setApplicationName(appName.c_str());
     m_sessionManagementServer->start();
@@ -138,6 +140,8 @@ bool SessionServerManager::configureServices(const common::SessionServerState &s
     m_playbackService.setMaxWebAudioPlayers(maxResource.maxWebAudioPlayers);
     m_playbackService.setClientDisplayName(clientDisplayName);
     m_playbackService.setResourceManagerAppName(appName);
+    m_cdmService.setDecryptionWaitTime(decryptionWaitTime);
+    m_cdmService.setDecryptionMaxRetries(decryptionMaxRetries);
     return setState(state);
 }
 
