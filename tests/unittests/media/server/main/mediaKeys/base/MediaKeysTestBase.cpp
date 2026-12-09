@@ -73,13 +73,6 @@ void MediaKeysTestBase::mainThreadWillEnqueueTaskAndWait()
         .RetiresOnSaturation();
 }
 
-void MediaKeysTestBase::mainThreadWillEnqueueTask(firebolt::rialto::server::IMainThread::Task &task)
-{
-    EXPECT_CALL(*m_mainThreadMock, enqueueTask(m_kMainThreadClientId, _))
-        .WillOnce(::testing::SaveArg<1>(&task))
-        .RetiresOnSaturation();
-}
-
 void MediaKeysTestBase::mainThreadWillEnqueueTaskAndWaitMultiple(int numberOfTimes)
 {
     EXPECT_CALL(*m_mainThreadMock, enqueueTaskAndWait(m_kMainThreadClientId, _))

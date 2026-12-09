@@ -35,6 +35,7 @@ add_gtests (
 
         main.cpp
         IpcTest.cpp
+        IpcServiceExecutorTest.cpp
         NamedSocketTest.cpp
         )
 
@@ -52,6 +53,7 @@ target_include_directories(
         $<TARGET_PROPERTY:RialtoIpcServer,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoIpcStub,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoIpcMocks,INTERFACE_INCLUDE_DIRECTORIES>
+        ${CMAKE_SOURCE_DIR}/ipc/server/source
         )
 
 target_link_libraries(

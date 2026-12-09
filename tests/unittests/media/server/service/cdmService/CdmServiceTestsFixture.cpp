@@ -26,7 +26,6 @@ using testing::_;
 using testing::ByMove;
 using testing::DoAll;
 using testing::Invoke;
-using testing::InvokeArgument;
 using testing::Return;
 using testing::SetArgReferee;
 using testing::Throw;
@@ -179,14 +178,14 @@ void CdmServiceTests::mediaKeysWillCreateKeySessionWithStatus(firebolt::rialto::
 
 void CdmServiceTests::mediaKeysWillGenerateRequestWithStatus(firebolt::rialto::MediaKeyErrorStatus status)
 {
-    EXPECT_CALL(m_mediaKeysMock, generateRequestAsync(kKeySessionId, kInitDataType, kInitData, kLdlState, _))
-        .WillOnce(InvokeArgument<4>(status));
+    EXPECT_CALL(m_mediaKeysMock, generateRequest(kKeySessionId, kInitDataType, kInitData, kLdlState))
+        .WillOnce(Return(status));
 }
 
 void CdmServiceTests::mediaKeysWillGenerateRequestLdlEnabledWithStatus(firebolt::rialto::MediaKeyErrorStatus status)
 {
-    EXPECT_CALL(m_mediaKeysMock, generateRequestAsync(kKeySessionId, kInitDataType, kInitData, kLdlStateEnabled, _))
-        .WillOnce(InvokeArgument<4>(status));
+    EXPECT_CALL(m_mediaKeysMock, generateRequest(kKeySessionId, kInitDataType, kInitData, kLdlStateEnabled))
+        .WillOnce(Return(status));
 }
 
 void CdmServiceTests::mediaKeysWillLoadSessionWithStatus(firebolt::rialto::MediaKeyErrorStatus status)
@@ -327,30 +326,12 @@ void CdmServiceTests::createKeySessionShouldFailWithReturnStatus(firebolt::rialt
 
 void CdmServiceTests::generateRequestShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status)
 {
-    int callCount{0};
-    firebolt::rialto::MediaKeyErrorStatus result{};
-    m_sut.generateRequest(kMediaKeysHandle, kKeySessionId, kInitDataType, kInitData, kLdlState,
-                          [&](firebolt::rialto::MediaKeyErrorStatus s)
-                          {
-                              ++callCount;
-                              result = s;
-                          });
-    EXPECT_EQ(1, callCount);
-    EXPECT_EQ(status, result);
+    EXPECT_EQ(status, m_sut.generateRequest(kMediaKeysHandle, kKeySessionId, kInitDataType, kInitData, kLdlState));
 }
 
 void CdmServiceTests::generateRequestWithLdlEnabledShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status)
 {
-    int callCount{0};
-    firebolt::rialto::MediaKeyErrorStatus result{};
-    m_sut.generateRequest(kMediaKeysHandle, kKeySessionId, kInitDataType, kInitData, kLdlStateEnabled,
-                          [&](firebolt::rialto::MediaKeyErrorStatus s)
-                          {
-                              ++callCount;
-                              result = s;
-                          });
-    EXPECT_EQ(1, callCount);
-    EXPECT_EQ(status, result);
+    EXPECT_EQ(status, m_sut.generateRequest(kMediaKeysHandle, kKeySessionId, kInitDataType, kInitData, kLdlStateEnabled));
 }
 
 void CdmServiceTests::loadSessionShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus status)

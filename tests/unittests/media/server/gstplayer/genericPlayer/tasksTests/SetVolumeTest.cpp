@@ -70,3 +70,21 @@ TEST_F(SetVolumeTest, shouldSetVolumeWithAudioFadeInSocWithCubicOutType)
     shouldSetAudioFadeInSocWithCubicOutEaseType();
     triggerSetVolumeEaseTypeCubicOut();
 }
+
+TEST_F(SetVolumeTest, shouldSetInstantAudioFadeWhenInstantFadeDurationIsRequested)
+{
+    shouldSetInstantAudioFade();
+    triggerSetVolumeWithInstantFadeDuration();
+}
+
+TEST_F(SetVolumeTest, shouldSetInstantAudioFadeInSocWhenInstantFadeDurationIsRequested)
+{
+    shouldSetInstantAudioFadeInSoc();
+    triggerSetVolumeWithInstantFadeDuration();
+}
+
+TEST_F(SetVolumeTest, shouldNotTreatOneMsAudioFadeAsInstantFade)
+{
+    shouldSetOneMsAudioFade();
+    triggerSetVolumeWithOneMsDuration();
+}

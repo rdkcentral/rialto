@@ -23,12 +23,19 @@
 #include "TestModuleMock.h"
 #include <gtest/gtest.h>
 
+#include <pthread.h>
+
+#include <future>
+#include <string>
+
 using namespace firebolt::rialto;
 using namespace firebolt::rialto::ipc;
 
 using ::testing::_;
 using ::testing::ByMove;
+using ::testing::DoAll;
 using ::testing::Invoke;
+using ::testing::InvokeWithoutArgs;
 using ::testing::Return;
 using ::testing::SetArgPointee;
 using ::testing::StrictMock;
@@ -244,4 +251,63 @@ TEST_F(RialtoIpcTest, NoReply)
                                                [&] { return messageReceived; });
 
     ASSERT_TRUE(status);
+}
+
+class RialtoIpcServiceExecutorTest : public RialtoIpcTest
+{
+protected:
+    void SetUp() override
+    {
+        m_testModuleMock = std::make_shared<StrictMock<TestModuleMock>>();
+        m_testClientMock = std::make_shared<StrictMock<TestClientMock>>();
+
+        constexpr bool kUseServiceExecutor{true};
+        m_serverStub = std::make_shared<ServerStub>(m_testModuleMock);
+        m_serverStub->init(kUseServiceExecutor);
+
+        m_clientStub = std::make_shared<ClientStub>(m_testClientMock, m_socketName);
+        m_clientStub->connect();
+    }
+
+    static std::string getCurrentThreadName()
+    {
+        char name[16]{};
+        pthread_getname_np(pthread_self(), name, sizeof(name));
+        return std::string{name};
+    }
+};
+
+/**
+ * Test that a request to a service with an executor is handled on the executor thread and its response is sent.
+ */
+TEST_F(RialtoIpcServiceExecutorTest, SingleVarResponseIsHandledOnServiceExecutor)
+{
+    int32_t retInt = 0;
+    std::promise<std::string> handlerThreadName;
+
+    EXPECT_CALL(*m_testModuleMock, TestResponseSingleVar(_, _, _, _))
+        .WillOnce(DoAll(InvokeWithoutArgs([&]() { handlerThreadName.set_value(getCurrentThreadName()); }),
+                        SetArgPointee<2>(m_testModuleMock->getSingleVarResponse(m_int)),
+                        WithArgs<0, 3>(Invoke(&(*m_testModuleMock), &TestModuleMock::defaultReturn))));
+
+    EXPECT_TRUE(m_clientStub->sendRequestWithSingleVarResponse(retInt));
+
+    EXPECT_EQ(m_int, retInt);
+    EXPECT_EQ(ServerStub::kServiceExecutorName, handlerThreadName.get_future().get());
+}
+
+/**
+ * Test that a request is still valid when its handler runs later on the service executor.
+ */
+TEST_F(RialtoIpcServiceExecutorTest, MultiVarRequestIsHandledOnServiceExecutor)
+{
+    std::promise<std::string> handlerThreadName;
+
+    EXPECT_CALL(*m_testModuleMock, TestRequestMultiVar(_, MultiVarRequestMatcher(m_int, m_uint, m_enum, m_str), _, _))
+        .WillOnce(DoAll(InvokeWithoutArgs([&]() { handlerThreadName.set_value(getCurrentThreadName()); }),
+                        WithArgs<0, 3>(Invoke(&(*m_testModuleMock), &TestModuleMock::defaultReturn))));
+
+    EXPECT_TRUE(m_clientStub->sendMultiVarRequest(m_int, m_uint, m_enum, m_str));
+
+    EXPECT_EQ(ServerStub::kServiceExecutorName, handlerThreadName.get_future().get());
 }

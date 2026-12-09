@@ -22,7 +22,6 @@
 #define FIREBOLT_RIALTO_SERVER_MEDIA_KEYS_SERVER_INTERNAL_MOCK_H_
 
 #include "IMediaKeysServerInternal.h"
-#include <functional>
 #include <gmock/gmock.h>
 #include <memory>
 #include <string>
@@ -43,10 +42,6 @@ public:
     MOCK_METHOD(MediaKeyErrorStatus, generateRequest,
                 (int32_t keySessionId, InitDataType initDataType, const std::vector<uint8_t> &initData,
                  const LimitedDurationLicense &ldlState),
-                (override));
-    MOCK_METHOD(void, generateRequestAsync,
-                (int32_t keySessionId, InitDataType initDataType, const std::vector<uint8_t> &initData,
-                 const LimitedDurationLicense &ldlState, std::function<void(MediaKeyErrorStatus)> onDone),
                 (override));
     MOCK_METHOD(MediaKeyErrorStatus, loadSession, (int32_t keySessionId, const std::string &cdmKeySessionId), (override));
     MOCK_METHOD(MediaKeyErrorStatus, updateSession, (int32_t keySessionId, const std::vector<uint8_t> &responseData),

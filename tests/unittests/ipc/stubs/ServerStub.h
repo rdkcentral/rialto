@@ -33,11 +33,13 @@
 class ServerStub
 {
 public:
+    static constexpr const char *kServiceExecutorName{"test-ipc-exec"};
+
     ServerStub();
     explicit ServerStub(std::shared_ptr<::firebolt::rialto::TestModule> moduleMock);
     ~ServerStub();
 
-    void init();
+    void init(bool useServiceExecutor = false);
     void initWithFd(int fd);
 
     void clientDisconnected(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &client);

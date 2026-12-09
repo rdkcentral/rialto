@@ -76,7 +76,8 @@ private:
     StrictMock<firebolt::rialto::server::DecryptionServiceMock> m_decryptionServiceMock;
     std::shared_ptr<StrictMock<firebolt::rialto::server::HeartbeatProcedureMock>> m_heartbeatProcedureMock;
     std::shared_ptr<StrictMock<firebolt::rialto::server::mock::MainThreadFactoryMock>> m_mainThreadFactoryMock;
-    std::shared_ptr<StrictMock<firebolt::rialto::server::mock::MainThreadMock>> m_mainThreadMock;
+    std::shared_ptr<StrictMock<firebolt::rialto::server::mock::MainThreadMock>> m_playbackThreadMock;
+    std::shared_ptr<StrictMock<firebolt::rialto::server::mock::MainThreadMock>> m_webAudioThreadMock;
     std::unique_ptr<firebolt::rialto::server::service::PlaybackService> m_sut;
 };
 

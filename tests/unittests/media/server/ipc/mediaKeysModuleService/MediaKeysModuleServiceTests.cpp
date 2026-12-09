@@ -105,11 +105,6 @@ TEST_F(MediaKeysModuleServiceTests, shouldFailToGenerateRequest)
     sendGenerateRequestRequestAndReceiveErrorResponse();
 }
 
-TEST_F(MediaKeysModuleServiceTests, shouldReplyToGenerateRequestOnlyWhenCdmServiceIsDone)
-{
-    sendGenerateRequestRequestAndReceiveResponseWhenCdmServiceIsDone();
-}
-
 TEST_F(MediaKeysModuleServiceTests, shouldLoadSession)
 {
     cdmServiceWillLoadSession();

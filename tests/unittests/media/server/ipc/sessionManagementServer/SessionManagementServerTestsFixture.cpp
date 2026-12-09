@@ -135,6 +135,15 @@ SessionManagementServerTests::SessionManagementServerTests()
     std::shared_ptr<StrictMock<firebolt::rialto::server::ipc::ControlModuleServiceFactoryMock>> controlModuleFactoryMock =
         std::make_shared<StrictMock<firebolt::rialto::server::ipc::ControlModuleServiceFactoryMock>>();
     EXPECT_CALL(*controlModuleFactoryMock, create(_, _)).WillOnce(Return(m_controlModuleMock));
+    EXPECT_CALL(*m_serverMock,
+                addServiceExecutor(::firebolt::rialto::WebAudioPlayerModule::descriptor()->full_name(), "rlt-wa-ipc"))
+        .WillOnce(Return(true));
+    EXPECT_CALL(*m_serverMock,
+                addServiceExecutor(::firebolt::rialto::MediaPipelineModule::descriptor()->full_name(), "rlt-pipe-ipc"))
+        .WillOnce(Return(true));
+    EXPECT_CALL(*m_serverMock,
+                addServiceExecutor(::firebolt::rialto::MediaKeysModule::descriptor()->full_name(), "rlt-cdm-ipc"))
+        .WillOnce(Return(true));
 
     m_sut =
         std::make_unique<firebolt::rialto::server::ipc::SessionManagementServer>(m_linuxWrapperMock, serverFactoryMock,
