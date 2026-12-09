@@ -18,10 +18,7 @@
  * limitations under the License.
  */
 
-#include <functional>
-#include <memory>
 #include <stdexcept>
-#include <utility>
 
 #include "MediaKeysServerInternal.h"
 #include "RialtoServerLogging.h"
@@ -107,49 +104,6 @@ MediaKeysServerInternalFactory::createMediaKeysServerInternal(const std::string 
 
 namespace firebolt::rialto::server
 {
-namespace
-{
-/**
- * @brief Calls the generateRequest completion callback exactly once.
- *
- * The main thread copies queued tasks and may drop a task without running it (e.g. when the client is not
- * registered). If that happens, the callback is called with FAIL when the last copy is released, so the IPC
- * reply is always sent.
- */
-class GenerateRequestDoneGuard
-{
-public:
-    explicit GenerateRequestDoneGuard(std::function<void(MediaKeyErrorStatus)> &&onDone) : m_onDone{std::move(onDone)}
-    {
-    }
-    ~GenerateRequestDoneGuard()
-    {
-        if (m_onDone)
-        {
-            RIALTO_SERVER_LOG_ERROR("generateRequest task dropped without being executed");
-            m_onDone(MediaKeyErrorStatus::FAIL);
-        }
-    }
-    GenerateRequestDoneGuard(const GenerateRequestDoneGuard &) = delete;
-    GenerateRequestDoneGuard(GenerateRequestDoneGuard &&) = delete;
-    GenerateRequestDoneGuard &operator=(const GenerateRequestDoneGuard &) = delete;
-    GenerateRequestDoneGuard &operator=(GenerateRequestDoneGuard &&) = delete;
-
-    void complete(MediaKeyErrorStatus status)
-    {
-        std::function<void(MediaKeyErrorStatus)> onDone{std::move(m_onDone)};
-        m_onDone = nullptr;
-        if (onDone)
-        {
-            onDone(status);
-        }
-    }
-
-private:
-    std::function<void(MediaKeyErrorStatus)> m_onDone;
-};
-} // namespace
-
 MediaKeysServerInternal::MediaKeysServerInternal(
     const std::string &keySystem, const std::shared_ptr<IMainThread> &mainThread,
     const std::shared_ptr<firebolt::rialto::wrappers::IOcdmSystemFactory> &ocdmSystemFactory,
@@ -299,20 +253,6 @@ MediaKeyErrorStatus MediaKeysServerInternal::generateRequest(int32_t keySessionI
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
-}
-
-void MediaKeysServerInternal::generateRequestAsync(int32_t keySessionId, InitDataType initDataType,
-                                                   const std::vector<uint8_t> &initData,
-                                                   const LimitedDurationLicense &ldlState,
-                                                   std::function<void(MediaKeyErrorStatus)> onDone)
-{
-    RIALTO_SERVER_LOG_DEBUG("entry:");
-
-    auto doneGuard = std::make_shared<GenerateRequestDoneGuard>(std::move(onDone));
-    auto task = [this, keySessionId, initDataType, initData, ldlState, doneGuard]()
-    { doneGuard->complete(generateRequestInternal(keySessionId, initDataType, initData, ldlState)); };
-
-    m_mainThread->enqueueTask(m_mainThreadClientId, task);
 }
 
 MediaKeyErrorStatus MediaKeysServerInternal::generateRequestInternal(int32_t keySessionId, InitDataType initDataType,

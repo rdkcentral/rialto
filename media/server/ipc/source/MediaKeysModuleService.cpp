@@ -298,15 +298,13 @@ void MediaKeysModuleService::generateRequest(::google::protobuf::RpcController *
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
-    auto onDone = [response, done](MediaKeyErrorStatus status)
-    {
-        response->set_error_status(convertMediaKeyErrorStatus(status));
-        done->Run();
-    };
-    m_cdmService.generateRequest(request->media_keys_handle(), request->key_session_id(),
-                                 covertInitDataType(request->init_data_type()),
-                                 std::vector<std::uint8_t>{request->init_data().begin(), request->init_data().end()},
-                                 covertLimitedDurationLicense(request->ldl_state()), std::move(onDone));
+    MediaKeyErrorStatus status =
+        m_cdmService.generateRequest(request->media_keys_handle(), request->key_session_id(),
+                                     covertInitDataType(request->init_data_type()),
+                                     std::vector<std::uint8_t>{request->init_data().begin(), request->init_data().end()},
+                                     covertLimitedDurationLicense(request->ldl_state()));
+    response->set_error_status(convertMediaKeyErrorStatus(status));
+    done->Run();
 }
 
 void MediaKeysModuleService::loadSession(::google::protobuf::RpcController *controller,
