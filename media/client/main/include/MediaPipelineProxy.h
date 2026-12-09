@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2024 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -24,6 +25,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "MediaPipeline.h"
 
@@ -72,6 +74,10 @@ public:
     {
         return m_mediaPipeline->setReportDecodeErrors(sourceId, reportDecodeErrors);
     }
+    bool setMetricSubscription(const std::vector<MetricType> &types)
+    {
+        return m_mediaPipeline->setMetricSubscription(types);
+    }
     bool getQueuedFrames(int32_t sourceId, uint32_t &queuedFrames)
     {
         return m_mediaPipeline->getQueuedFrames(sourceId, queuedFrames);
@@ -84,6 +90,12 @@ public:
     bool getStats(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames)
     {
         return m_mediaPipeline->getStats(sourceId, renderedFrames, droppedFrames);
+    }
+
+    bool getFrameCounters(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
+                          uint64_t &corruptedFrames, uint64_t &timestamp) override
+    {
+        return m_mediaPipeline->getFrameCounters(sourceId, renderedFrames, droppedFrames, corruptedFrames, timestamp);
     }
 
     bool setVideoWindow(uint32_t x, uint32_t y, uint32_t width, uint32_t height) override
@@ -176,6 +188,11 @@ public:
     bool setUseBuffering(bool useBuffering) override { return m_mediaPipeline->setUseBuffering(useBuffering); }
 
     bool getUseBuffering(bool &useBuffering) override { return m_mediaPipeline->getUseBuffering(useBuffering); }
+
+    bool setBatchDecryption(bool batchDecryption) override
+    {
+        return m_mediaPipeline->setBatchDecryption(batchDecryption);
+    }
 
     bool switchSource(const std::unique_ptr<MediaSource> &source) override
     {

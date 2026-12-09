@@ -24,7 +24,6 @@ class RialtoClientMediaKeysIpcCallbackTest : public MediaKeysIpcTestBase
 {
 protected:
     std::vector<unsigned char> m_licenseRequestMessage{'u', 'v', 'w'};
-    std::string m_url{"http://"};
     KeyStatusVector m_keyStatuses;
 
     RialtoClientMediaKeysIpcCallbackTest() { createMediaKeysIpc(); }
@@ -33,12 +32,9 @@ protected:
 
     void addPairsToKeyStatusVector(uint32_t numPairs)
     {
-        std::vector<KeyStatus> keyStatuses = {KeyStatus::USABLE,
-                                              KeyStatus::EXPIRED,
-                                              KeyStatus::OUTPUT_RESTRICTED,
-                                              KeyStatus::PENDING,
-                                              KeyStatus::INTERNAL_ERROR,
-                                              KeyStatus::RELEASED};
+        std::vector<KeyStatus> keyStatuses =
+            {KeyStatus::USABLE,         KeyStatus::EXPIRED,  KeyStatus::OUTPUT_RESTRICTED, KeyStatus::PENDING,
+             KeyStatus::INTERNAL_ERROR, KeyStatus::RELEASED, KeyStatus::OUTPUT_DOWNSCALED, KeyStatus::USABLE_IN_FUTURE};
         for (uint32_t i = 0; i < numPairs; i++)
         {
             std::vector<unsigned char> keyVector = std::vector<unsigned char>{(unsigned char)i};
@@ -126,7 +122,7 @@ TEST_F(RialtoClientMediaKeysIpcCallbackTest, NotifyLicenseRenewal)
     createKeySession();
 
     EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
-    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(m_kKeySessionId, m_licenseRenewalMessage));
+    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(m_kKeySessionId, m_licenseRenewalMessage, m_url));
 
     m_licenseRenewalCb(createLicenseRenewalEvent());
 }
@@ -155,12 +151,102 @@ TEST_F(RialtoClientMediaKeysIpcCallbackTest, NoClientLicenseRenewal)
 }
 
 /**
+ * Test that a license release over IPC is forwarded to the client.
+ */
+TEST_F(RialtoClientMediaKeysIpcCallbackTest, NotifyLicenseRelease)
+{
+    createKeySession();
+
+    EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
+    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRelease(m_kKeySessionId, m_licenseReleaseMessage, ""));
+
+    m_licenseReleaseCb(createLicenseReleaseEvent());
+}
+
+/**
+ * Test that if the session id of the event is not the same as the playback session the event will be ignored.
+ */
+TEST_F(RialtoClientMediaKeysIpcCallbackTest, InvalidHandleLicenseRelease)
+{
+    createKeySession();
+
+    EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
+
+    auto licenseReleaseEvent = createLicenseReleaseEvent();
+    licenseReleaseEvent->set_media_keys_handle(m_mediaKeysHandle + 1);
+    m_licenseReleaseCb(licenseReleaseEvent);
+}
+
+/**
+ * Test that if no client has been registered/key session not created on the media keys object the event will be ignored.
+ */
+TEST_F(RialtoClientMediaKeysIpcCallbackTest, NoClientLicenseRelease)
+{
+    EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
+    m_licenseReleaseCb(createLicenseReleaseEvent());
+}
+
+/**
+ * Test that a client which does not override onLicenseRelease can be instantiated and
+ * that calling onLicenseRelease through the interface uses the default implementation.
+ */
+TEST_F(RialtoClientMediaKeysIpcCallbackTest, DefaultOnLicenseReleaseDoesNothing)
+{
+    class ClientWithoutLicenseRelease : public firebolt::rialto::IMediaKeysClient
+    {
+    public:
+        void onLicenseRequest(int32_t, const std::vector<unsigned char> &, const std::string &) override {}
+        void onLicenseRenewal(int32_t, const std::vector<unsigned char> &) override {}
+        void onKeyStatusesChanged(int32_t, const firebolt::rialto::KeyStatusVector &) override {}
+    };
+
+    ClientWithoutLicenseRelease client;
+    firebolt::rialto::IMediaKeysClient &clientInterface = client;
+    clientInterface.onLicenseRelease(m_kKeySessionId, m_licenseReleaseMessage, m_url);
+}
+
+/**
+
+ * Test that a client which only implements the two-argument onLicenseRenewal still receives
+ * license renewals, without the URL, through the default three-argument implementation.
+ */
+TEST_F(RialtoClientMediaKeysIpcCallbackTest, DefaultOnLicenseRenewalWithUrlCallsTwoArgumentVersion)
+{
+    class ClientWithoutRenewalUrl : public firebolt::rialto::IMediaKeysClient
+    {
+    public:
+        using IMediaKeysClient::onLicenseRenewal;
+        void onLicenseRequest(int32_t, const std::vector<unsigned char> &, const std::string &) override {}
+        void onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage) override
+        {
+            ++calls;
+            receivedSessionId = keySessionId;
+            receivedMessage = licenseRenewalMessage;
+        }
+        void onKeyStatusesChanged(int32_t, const firebolt::rialto::KeyStatusVector &) override {}
+        void onLicenseRelease(int32_t, const std::vector<unsigned char> &, const std::string &) override {}
+
+        int calls{0};
+        int32_t receivedSessionId{-1};
+        std::vector<unsigned char> receivedMessage;
+    };
+
+    ClientWithoutRenewalUrl client;
+    firebolt::rialto::IMediaKeysClient &clientInterface = client;
+    clientInterface.onLicenseRenewal(m_kKeySessionId, m_licenseRenewalMessage, m_url);
+
+    EXPECT_EQ(client.calls, 1);
+    EXPECT_EQ(client.receivedSessionId, m_kKeySessionId);
+    EXPECT_EQ(client.receivedMessage, m_licenseRenewalMessage);
+}
+
+/**
  * Test that a key statuses change over IPC is forwarded to the client.
  */
 TEST_F(RialtoClientMediaKeysIpcCallbackTest, NotifyKeyStatusesChanged)
 {
     createKeySession();
-    addPairsToKeyStatusVector(3);
+    addPairsToKeyStatusVector(8);
 
     EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
     EXPECT_CALL(*m_mediaKeysClientMock, onKeyStatusesChanged(m_kKeySessionId, m_keyStatuses));

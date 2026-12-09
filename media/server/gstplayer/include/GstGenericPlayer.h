@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -38,12 +39,15 @@
 #include <IMediaPipeline.h>
 #include <atomic>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace firebolt::rialto::server
 {
+class IRialtoMetrics;
+
 constexpr uint32_t kMinPrimaryVideoWidth{1920};
 constexpr uint32_t kMinPrimaryVideoHeight{1080};
 
@@ -108,6 +112,9 @@ public:
      */
     virtual ~GstGenericPlayer();
 
+    std::shared_ptr<IRialtoMetrics> getRialtoMetrics() const override;
+    void setMetricSessionId(int32_t sessionId) override;
+
     void attachSource(const std::unique_ptr<IMediaPipeline::MediaSource> &mediaSource) override;
     void removeSource(const MediaSourceType &mediaSourceType) override;
     void allSourcesAttached() override;
@@ -149,6 +156,7 @@ public:
     bool getBufferingLimit(uint32_t &limitBufferingMs) override;
     void setUseBuffering(bool useBuffering) override;
     bool getUseBuffering(bool &useBuffering) override;
+    void setBatchDecryption(bool batchDecryption) override;
     void switchSource(const std::unique_ptr<IMediaPipeline::MediaSource> &mediaSource) override;
 
 private:
@@ -179,6 +187,7 @@ private:
     void notifyNeedMediaDataWithDelay(const MediaSourceType mediaSource) override;
     GstBuffer *createBuffer(const IMediaPipeline::MediaSegment &mediaSegment) const override;
     void attachData(const firebolt::rialto::MediaSourceType mediaType) override;
+    void markBatchEnd(const firebolt::rialto::MediaSourceType mediaType, GstBuffer *buffer) override;
     void updateAudioCaps(int32_t rate, int32_t channels, const std::shared_ptr<CodecData> &codecData) override;
     void updateVideoCaps(int32_t width, int32_t height, Fraction frameRate,
                          const std::shared_ptr<CodecData> &codecData) override;
@@ -196,6 +205,7 @@ private:
     void setPendingPlaybackRate() override;
     void renderFrame() override;
     void handleBusMessage(GstMessage *message) override;
+    void handleMetricMessage(GstMessage *message) override;
     void updatePlaybackGroup(GstElement *typefind, const GstCaps *caps) override;
 
     void addAutoVideoSinkChild(GObject *object) override;
@@ -210,6 +220,26 @@ private:
     void notifyPlaybackInfo() override;
 
 private:
+    struct PendingMetricElement
+    {
+        GstElement *element;
+        MediaSourceType type;
+    };
+
+    void setMetricSourceId(MediaSourceType type, int32_t sourceId);
+    int32_t getMetricSourceId(MediaSourceType type) const;
+    void trackMetricElement(GstElement *element, MediaSourceType type);
+    void untrackMetricElement(GstElement *element) const;
+    void registerMetricElement(GstElement *element, MediaSourceType type, int32_t sessionId, int32_t sourceId);
+    void registerPendingMetricElements();
+    void rebindRegisteredMetricElements(MediaSourceType type);
+    std::atomic_int32_t m_metricSessionId{-1};
+    std::atomic_int32_t m_metricAudioSourceId{-1};
+    std::atomic_int32_t m_metricVideoSourceId{-1};
+    mutable std::mutex m_metricMutex;
+    mutable std::vector<PendingMetricElement> m_pendingMetricElements;    // Guarded by m_metricMutex
+    mutable std::vector<PendingMetricElement> m_registeredMetricElements; // Guarded by m_metricMutex
+
     /**
      * @brief Initialises the player pipeline for MSE playback.
      */
@@ -243,6 +273,13 @@ private:
     static void setupElement(GstElement *pipeline, GstElement *element, GstGenericPlayer *self);
 
     /**
+     * @brief Sets requested immediate-output on video sink. Called by the Gstreamer thread
+     *
+     * @param[in] element   : an element that was added to the playbin hierarchy
+     */
+    void applyImmediateOutputInElementSetup(GstElement *element);
+
+    /**
      * @brief Callback on element-setup. Called by the Gstreamer thread
      *
      * @param[in] pipeline  : The pipeline the signal was fired from.
@@ -251,6 +288,17 @@ private:
      * @param[in] self      : Reference to the calling object.
      */
     static void deepElementAdded(GstBin *pipeline, GstBin *bin, GstElement *element, GstGenericPlayer *self);
+
+    /**
+     * @brief Callback on deep-element-removed. Called by the Gstreamer thread
+     * Unregisters elements from the metrics mapper to prevent stale address reuse
+     *
+     * @param[in] pipeline  : The pipeline the signal was fired from.
+     * @param[in] bin       : the GstBin the element was removed from
+     * @param[in] element   : an element that was removed from the playbin hierarchy
+     * @param[in] self      : Reference to the calling object.
+     */
+    static void deepElementRemoved(GstBin *pipeline, GstBin *bin, GstElement *element, GstGenericPlayer *self);
 
     /**
      * @brief Creates a Westeros sink and sets the res-usage flag for a secondary video.
@@ -458,6 +506,8 @@ private:
      * @brief Thread for handling player tasks.
      */
     std::unique_ptr<IWorkerThread> m_workerThread;
+
+    std::shared_ptr<IRialtoMetrics> m_metrics;
 
     /**
      * @brief Thread for handling gst bus callbacks

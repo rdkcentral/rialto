@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -415,6 +416,26 @@ TEST_F(MediaPipelineServiceTests, shouldSetReportDecodeErrors)
     setReportDecodeErrorsShouldSucceed();
 }
 
+TEST_F(MediaPipelineServiceTests, shouldFailToSetBatchDecryptionForNotExistingSession)
+{
+    createMediaPipelineShouldSuccess();
+    setBatchDecryptionShouldFail();
+}
+
+TEST_F(MediaPipelineServiceTests, shouldFailToSetBatchDecryption)
+{
+    initSession();
+    mediaPipelineWillFailToSetBatchDecryption();
+    setBatchDecryptionShouldFail();
+}
+
+TEST_F(MediaPipelineServiceTests, shouldSetBatchDecryption)
+{
+    initSession();
+    mediaPipelineWillSetBatchDecryption();
+    setBatchDecryptionShouldSucceed();
+}
+
 TEST_F(MediaPipelineServiceTests, shouldGetQueuedFrames)
 {
     initSession();
@@ -440,6 +461,46 @@ TEST_F(MediaPipelineServiceTests, shouldGetStats)
     initSession();
     mediaPipelineWillGetStats();
     getStatsShouldSucceed();
+}
+
+TEST_F(MediaPipelineServiceTests, shouldFailToSetMetricSubscriptionForNotExistingSession)
+{
+    createMediaPipelineShouldSuccess();
+    setMetricSubscriptionShouldFail();
+}
+
+TEST_F(MediaPipelineServiceTests, shouldFailToSetMetricSubscription)
+{
+    initSession();
+    mediaPipelineWillFailToSetMetricSubscription();
+    setMetricSubscriptionShouldFail();
+}
+
+TEST_F(MediaPipelineServiceTests, shouldSetMetricSubscription)
+{
+    initSession();
+    mediaPipelineWillSetMetricSubscription();
+    setMetricSubscriptionShouldSucceed();
+}
+
+TEST_F(MediaPipelineServiceTests, shouldFailToGetFrameCountersForNotExistingSession)
+{
+    createMediaPipelineShouldSuccess();
+    getFrameCountersShouldFail();
+}
+
+TEST_F(MediaPipelineServiceTests, shouldFailToGetFrameCounters)
+{
+    initSession();
+    mediaPipelineWillFailToGetFrameCounters();
+    getFrameCountersShouldFail();
+}
+
+TEST_F(MediaPipelineServiceTests, shouldGetFrameCounters)
+{
+    initSession();
+    mediaPipelineWillGetFrameCounters();
+    getFrameCountersShouldSucceed();
 }
 
 TEST_F(MediaPipelineServiceTests, shouldGetSupportedMimeTypes)

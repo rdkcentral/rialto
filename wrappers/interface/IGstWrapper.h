@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -1309,6 +1310,34 @@ public:
     virtual bool gstStructureHasField(const GstStructure *structure, const gchar *fieldname) const = 0;
 
     /**
+     * @brief Gets the structure of a message (see gst_message_get_structure).
+     *
+     * @param message : a GstMessage.
+     *
+     * @retval the structure or NULL if the message has none
+     */
+    virtual const GstStructure *gstMessageGetStructure(GstMessage *message) const = 0;
+
+    /**
+     * @brief Gets the name of a structure (see gst_structure_get_name).
+     *
+     * @param structure : a GstStructure.
+     *
+     * @retval the structure name
+     */
+    virtual const gchar *gstStructureGetName(const GstStructure *structure) const = 0;
+
+    /**
+     * @brief Gets the value of a structure field (see gst_structure_get_value).
+     *
+     * @param structure : a GstStructure.
+     * @param fieldname : the name of the field
+     *
+     * @retval the value or NULL if the field does not exist
+     */
+    virtual const GValue *gstStructureGetValue(const GstStructure *structure, const gchar *fieldname) const = 0;
+
+    /**
      * @brief Update the segment structure with the field values of a seek event (see gst_event_new_seek).
      *
      * @param[in] segment   : a GstSegment structure.
@@ -1451,6 +1480,15 @@ public:
     virtual gboolean gstIsBaseParse(GstElement *element) const = 0;
 
     /**
+     * @brief Checks, if object is an instance of GstElement
+     *
+     * @param object  : a GstObject
+     *
+     * @return TRUE if object is an instance of GstElement
+     */
+    virtual gboolean gstIsElement(GstObject *object) const = 0;
+
+    /**
      * @brief By default, the base class will guess PTS timestamps using a simple interpolation (previous timestamp +
      * duration), which is incorrect for data streams with reordering, where PTS can go backward. Sub-classes
      * implementing such formats should disable PTS interpolation.
@@ -1544,6 +1582,62 @@ public:
      * @param[in] id : The probe id returned by gstPadAddProbe.
      */
     virtual void gstPadRemoveProbe(GstPad *pad, gulong id) = 0;
+
+    /**
+     * @brief Pushes a buffer to the peer of the pad. This function takes ownership of the buffer.
+     *
+     * @param[in] pad    : A source GstPad.
+     * @param[in] buffer : The GstBuffer to push.
+     *
+     * @retval A GstFlowReturn from the peer pad.
+     */
+    virtual GstFlowReturn gstPadPush(GstPad *pad, GstBuffer *buffer) = 0;
+
+    /**
+     * @brief Sets the caps on the pad, by sending a caps event.
+     *
+     * @param[in] pad  : A GstPad to set the caps on.
+     * @param[in] caps : A GstCaps to set.
+     *
+     * @retval TRUE if the caps could be set, FALSE otherwise.
+     */
+    virtual gboolean gstPadSetCaps(GstPad *pad, GstCaps *caps) = 0;
+
+    /**
+     * @brief Invokes the default event handler for the given pad. This function takes ownership of the event.
+     *
+     * @param[in] pad    : A GstPad to call the default event handler on.
+     * @param[in] parent : The parent of pad or NULL.
+     * @param[in] event  : The GstEvent to handle.
+     *
+     * @retval TRUE if the event was sent successfully.
+     */
+    virtual gboolean gstPadEventDefault(GstPad *pad, GstObject *parent, GstEvent *event) = 0;
+
+    /**
+     * @brief Gets the caps from the caps event. The caps remain valid as long as the event is kept alive.
+     *
+     * @param[in]  event : The caps event to parse.
+     * @param[out] caps  : A pointer to the caps.
+     */
+    virtual void gstEventParseCaps(GstEvent *event, GstCaps **caps) = 0;
+
+    /**
+     * @brief Decreases the refcount of the event. If the refcount reaches 0, the event will be freed.
+     *
+     * @param[in] event : The event to unref.
+     */
+    virtual void gstEventUnref(GstEvent *event) = 0;
+
+    /**
+     * @brief Modifies a pointer to a GstCaps to point to a different GstCaps, taking a ref on the new caps.
+     *
+     * @param[in,out] oldCaps : Pointer to a pointer to a GstCaps to be replaced.
+     * @param[in]     newCaps : Pointer to a GstCaps that will replace the caps pointed to by oldCaps.
+     *
+     * @retval TRUE if newCaps was different from oldCaps.
+     */
+    virtual gboolean gstCapsReplace(GstCaps **oldCaps, GstCaps *newCaps) = 0;
 };
 
 }; // namespace firebolt::rialto::wrappers

@@ -45,6 +45,8 @@ public:
     firebolt::rialto::common::SocketPermissions getSocketPermissions() const;
     unsigned int getNumOfPreloadedServers() const;
     unsigned int getNumOfFailedPingsBeforeRecovery() const;
+    std::chrono::milliseconds getDecryptionWaitTime() const;
+    unsigned int getDecryptionMaxRetries() const;
     const rialto::servermanager::service::LoggingLevels &getLoggingLevels() const;
 
 #ifdef RIALTO_ENABLE_CONFIG_FILE
@@ -64,6 +66,8 @@ private:
     firebolt::rialto::common::SocketPermissions m_socketPermissions;
     unsigned int m_numOfPreloadedServers;
     unsigned int m_numOfFailedPingsBeforeRecovery;
+    std::chrono::milliseconds m_decryptionWaitTime;
+    unsigned int m_decryptionMaxRetries;
     rialto::servermanager::service::LoggingLevels m_loggingLevels;
 };
 } // namespace rialto::servermanager::service
