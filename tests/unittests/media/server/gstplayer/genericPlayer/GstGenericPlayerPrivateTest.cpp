@@ -222,6 +222,13 @@ protected:
             .WillRepeatedly(Return(isVideoSink ? TRUE : FALSE));
     }
 
+    void expectElementType(GstElement *element, GstElementFactoryListType type)
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstElementGetFactory(element)).WillRepeatedly(Return(m_factory));
+        EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryListIsType(m_factory, _)).WillRepeatedly(Return(FALSE));
+        EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryListIsType(m_factory, type)).WillRepeatedly(Return(TRUE));
+    }
+
     void expectSetupElementTaskQueued(GstElement *element)
     {
         std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};
@@ -608,6 +615,60 @@ TEST_F(GstGenericPlayerPrivateTest, shouldNotApplyImmediateOutputInElementSetupW
     triggerSetupElement(m_realElement);
 
     EXPECT_EQ(getPlayerContext()->immediateOutputAppliedInElementSetup.load(), nullptr);
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldApplyRequestedLowLatencyToAudioDecoderInElementSetup)
+{
+    modifyContext([&](GenericPlayerContext &context) { context.requestedLowLatencyForAudio = 1; });
+    expectElementType(m_realElement, GST_ELEMENT_FACTORY_TYPE_DECODER | GST_ELEMENT_FACTORY_TYPE_MEDIA_AUDIO);
+    expectFactoryName(m_realElement, "brcmaudiodecoder");
+    EXPECT_CALL(*m_glibWrapperMock, gStrHasPrefix(_, StrEq("brcmaudiodecoder"))).WillOnce(Return(TRUE));
+    expectSetProperty(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kSyncOffStr, true);
+    expectSetPropertyWithGenericStub("stream_sync_mode");
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->lowLatencyAudioDecoderAppliedInElementSetup.load(), m_realElement);
+    EXPECT_TRUE(getPlayerContext()->lowLatencyAudioDecoderValueAppliedInElementSetup.load());
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldApplyRequestedLowLatencyToAudioSinkInElementSetup)
+{
+    modifyContext([&](GenericPlayerContext &context) { context.requestedLowLatencyForAudio = 1; });
+    expectElementType(m_realElement, GST_ELEMENT_FACTORY_TYPE_SINK | GST_ELEMENT_FACTORY_TYPE_MEDIA_AUDIO);
+    expectFactoryName(m_realElement, "brcmaudiosink");
+    expectAudioSinkFactoryName("brcmaudiosink");
+    expectSetProperty(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kLowLatencyStr, true);
+    expectSetProperty(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kSyncStr, false);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->lowLatencyAudioSinkAppliedInElementSetup.load(), m_realElement);
+    EXPECT_TRUE(getPlayerContext()->lowLatencyAudioSinkValueAppliedInElementSetup.load());
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotApplyLowLatencyInElementSetupWhenNotRequested)
+{
+    expectElementType(m_realElement, GST_ELEMENT_FACTORY_TYPE_DECODER | GST_ELEMENT_FACTORY_TYPE_MEDIA_AUDIO);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->lowLatencyAudioDecoderAppliedInElementSetup.load(), nullptr);
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotApplyLowLatencyInElementSetupForOtherElements)
+{
+    modifyContext([&](GenericPlayerContext &context) { context.requestedLowLatencyForAudio = 1; });
+    expectElementIsVideoSink(m_realElement, true);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->lowLatencyAudioDecoderAppliedInElementSetup.load(), nullptr);
+    EXPECT_EQ(getPlayerContext()->lowLatencyAudioSinkAppliedInElementSetup.load(), nullptr);
 }
 
 TEST_F(GstGenericPlayerPrivateTest, shouldFailToSetReportDecodeErrorsIfPropertyDoesntExist)

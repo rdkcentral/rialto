@@ -97,6 +97,26 @@ TEST_F(SetupElementTest, shouldSetupAudioDecoderWithPendingImmediateOutput)
     triggerSetupElement();
 }
 
+TEST_F(SetupElementTest, shouldNotSetLowLatencyOnAudioDecoderAgainWhenAppliedInElementSetup)
+{
+    shouldSkipLowLatencyAlreadyAppliedToAudioDecoderInElementSetup();
+    triggerSetupElement();
+    checkLowLatencyAudioNotPending();
+}
+
+TEST_F(SetupElementTest, shouldSetLowLatencyOnAudioDecoderWhenElementSetupAppliedDifferentValue)
+{
+    shouldSetLowLatencyAudioDecoderWhenElementSetupAppliedDifferentValue();
+    triggerSetupElement();
+}
+
+TEST_F(SetupElementTest, shouldNotSetLowLatencyOnAudioSinkAgainWhenAppliedInElementSetup)
+{
+    shouldSkipLowLatencyAlreadyAppliedToAudioSinkInElementSetup();
+    triggerSetupElement();
+    checkLowLatencyAudioNotPending();
+}
+
 TEST_F(SetupElementTest, shouldSetupAudioElementWithPendingSync)
 {
     shouldSetupAudioSinkElementWithPendingSync();
