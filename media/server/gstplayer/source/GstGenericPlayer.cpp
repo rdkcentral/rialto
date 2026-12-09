@@ -2076,6 +2076,7 @@ bool GstGenericPlayer::reattachSource(const std::unique_ptr<IMediaPipeline::Medi
         }
         std::string sinkName = GST_ELEMENT_NAME(sink);
         m_gstWrapper->gstObjectUnref(sink);
+        m_context.isSixChannelPcmAudio = isSixChannelPcm(source);
 
         int sampleAttributes{
             0}; // rdk_gstreamer_utils::performAudioTrackCodecChannelSwitch checks if this param != NULL only.
@@ -2510,7 +2511,8 @@ bool GstGenericPlayer::setLowLatencyAudioDecoderProperties(GstElement *decoder, 
     if (m_glibWrapper->gStrHasPrefix(decoderName.c_str(), "brcmaudiodecoder"))
     {
         setDecoderBoolPropertyIfExists("sync-off", lowLatency, result);
-        setDecoderIntPropertyIfExists("stream_sync_mode", lowLatency ? 1 : 0, result);
+        const bool sixChannelPcm{m_context.isSixChannelPcmAudio.load()};
+        setDecoderIntPropertyIfExists("stream_sync_mode", (lowLatency && !sixChannelPcm) ? 1 : 0, result);
     }
     return result;
 }
