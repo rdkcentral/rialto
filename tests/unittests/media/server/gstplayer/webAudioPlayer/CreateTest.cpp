@@ -204,7 +204,7 @@ TEST_F(RialtoServerCreateGstWebAudioPlayerTest, createAppSrcFailure)
     EXPECT_CALL(m_gstInitialiserMock, waitForInitialisation());
     expectInitRialtoSrc();
     expectCreatePipeline();
-    EXPECT_CALL(m_workerThreadFactoryMock, createWorkerThread()).WillOnce(Return(ByMove(std::move(workerThread))));
+    expectInitWorkerThread();
     EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryMake(_, _)).WillOnce(Return(nullptr));
 
     // Reset worker thread and pipeline on failure

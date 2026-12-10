@@ -21,9 +21,36 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <sched.h>
+#include <thread>
+
 using namespace firebolt::rialto::server;
 
 using ::testing::InSequence;
+
+namespace
+{
+constexpr int kRealtimePriority{1};
+
+/**
+ * @brief Returns the scheduling policy that a thread is expected to have after it requested a real-time priority.
+ *        The request is refused if the process has no permission for it.
+ */
+int getExpectedSchedulingPolicy(int priority)
+{
+    int policy{SCHED_OTHER};
+    std::thread(
+        [&]()
+        {
+            struct sched_param param = {};
+            param.sched_priority = priority;
+            const bool kIsPermitted{sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &param) == 0};
+            policy = kIsPermitted ? (SCHED_RR | SCHED_RESET_ON_FORK) : sched_getscheduler(0);
+        })
+        .join();
+    return policy;
+}
+} // namespace
 
 class DummyMock
 {
@@ -129,6 +156,22 @@ TEST_F(MainThreadTests, MultipleClients)
     unregisterClient(clientId3);
     unregisterClient(clientId1);
     unregisterClient(clientId2);
+}
+
+/**
+ * Test that a MainThread requests the real-time priority on its own thread, before the next task runs.
+ */
+TEST_F(MainThreadTests, SetRealtimePriority)
+{
+    m_mainThread = std::make_shared<MainThread>();
+    const int kCallerPolicy{sched_getscheduler(0)};
+    int policy{-1};
+
+    m_mainThread->setRealtimePriority(kRealtimePriority);
+    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, [&]() { policy = sched_getscheduler(0); });
+
+    EXPECT_EQ(getExpectedSchedulingPolicy(kRealtimePriority), policy);
+    EXPECT_EQ(kCallerPolicy, sched_getscheduler(0));
 }
 
 /**

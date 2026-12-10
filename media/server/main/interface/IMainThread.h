@@ -111,6 +111,13 @@ public:
      * @param[in]  task     : Task to queue.
      */
     virtual void enqueuePriorityTaskAndWait(uint32_t clientId, const Task &task) = 0;
+
+    /**
+     * @brief Gives the main thread the SCHED_RR real-time policy. Applied asynchronously, in order with other tasks.
+     *
+     * @param[in] priority : The SCHED_RR priority (1 = lowest, 99 = highest).
+     */
+    virtual void setRealtimePriority(int priority) = 0;
 };
 } // namespace firebolt::rialto::server
 

@@ -38,8 +38,10 @@ class ServiceExecutor
 public:
     /**
      * @brief Starts the executor thread.
+     *
+     * @param[in] onThreadStarted : (Optional) Called on the executor thread before any task.
      */
-    ServiceExecutor();
+    explicit ServiceExecutor(const std::function<void()> &onThreadStarted = nullptr);
 
     /**
      * @brief Runs the tasks still queued, then stops and joins the thread.

@@ -20,6 +20,7 @@
 #include "GstWebAudioPlayerTestCommon.h"
 #include "Matchers.h"
 #include "PlayerTaskMock.h"
+#include "ThreadPriority.h"
 #include <memory>
 #include <utility>
 
@@ -102,6 +103,7 @@ void GstWebAudioPlayerTestCommon::expectInitRialtoSrc()
 void GstWebAudioPlayerTestCommon::expectInitWorkerThread()
 {
     EXPECT_CALL(m_workerThreadFactoryMock, createWorkerThread()).WillOnce(Return(ByMove(std::move(workerThread))));
+    EXPECT_CALL(m_workerThreadMock, setRealtimePriority(kWebAudioThreadRealtimePriority));
 }
 
 void GstWebAudioPlayerTestCommon::expectInitThreads()

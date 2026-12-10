@@ -25,8 +25,12 @@
 
 namespace firebolt::rialto::ipc
 {
-ServiceExecutor::ServiceExecutor()
+ServiceExecutor::ServiceExecutor(const std::function<void()> &onThreadStarted)
 {
+    if (onThreadStarted)
+    {
+        m_tasks.push_back(onThreadStarted);
+    }
     m_thread = std::thread(&ServiceExecutor::run, this);
 }
 

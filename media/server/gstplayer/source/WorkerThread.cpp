@@ -19,6 +19,7 @@
 
 #include "WorkerThread.h"
 #include "RialtoServerLogging.h"
+#include "ThreadPriority.h"
 
 namespace
 {
@@ -90,6 +91,11 @@ void WorkerThread::enqueueTask(std::unique_ptr<IPlayerTask> &&task)
         m_taskQueue.push(std::move(task));
         m_taskCV.notify_one();
     }
+}
+
+void WorkerThread::setRealtimePriority(int priority)
+{
+    enqueueTask(std::make_unique<FunctionTask>([priority]() { setCurrentThreadRealtimePriority(priority); }));
 }
 
 void WorkerThread::taskHandler()

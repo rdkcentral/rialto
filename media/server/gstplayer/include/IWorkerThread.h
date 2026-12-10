@@ -59,6 +59,13 @@ public:
      * @brief Queues a task in the task queue.
      */
     virtual void enqueueTask(std::unique_ptr<IPlayerTask> &&task) = 0;
+
+    /**
+     * @brief Gives the task thread the SCHED_RR real-time policy. Applied asynchronously, in order with other tasks.
+     *
+     * @param[in] priority : The SCHED_RR priority (1 = lowest, 99 = highest).
+     */
+    virtual void setRealtimePriority(int priority) = 0;
 };
 } // namespace firebolt::rialto::server
 

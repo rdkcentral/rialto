@@ -1057,7 +1057,7 @@ void ServerImpl::callServiceMethod(const std::shared_ptr<google::protobuf::Servi
     Creates a dedicated thread for the method calls of the service \a serviceName. See IServer::addServiceExecutor().
 
  */
-bool ServerImpl::addServiceExecutor(const std::string &serviceName)
+bool ServerImpl::addServiceExecutor(const std::string &serviceName, const std::function<void()> &onThreadStarted)
 {
     std::lock_guard<std::mutex> locker(m_serviceExecutorsLock);
     if (m_serviceExecutors.find(serviceName) != m_serviceExecutors.end())
@@ -1067,7 +1067,7 @@ bool ServerImpl::addServiceExecutor(const std::string &serviceName)
     }
     try
     {
-        m_serviceExecutors.emplace(serviceName, std::make_shared<ServiceExecutor>());
+        m_serviceExecutors.emplace(serviceName, std::make_shared<ServiceExecutor>(onThreadStarted));
     }
     catch (const std::exception &e)
     {

@@ -23,6 +23,7 @@
 #include "IWebAudioPlayerServerInternal.h"
 #include "PrivateMetricsService.h"
 #include "RialtoServerLogging.h"
+#include "ThreadPriority.h"
 #include <exception>
 #include <future>
 #include <malloc.h>
@@ -51,6 +52,10 @@ PlaybackService::PlaybackService(
                                                                       *m_privateMetricsService, m_webAudioThread)}
 {
     RIALTO_SERVER_LOG_DEBUG("PlaybackService is constructed");
+    if (m_webAudioThread)
+    {
+        m_webAudioThread->setRealtimePriority(kWebAudioThreadRealtimePriority);
+    }
 }
 
 PlaybackService::~PlaybackService()

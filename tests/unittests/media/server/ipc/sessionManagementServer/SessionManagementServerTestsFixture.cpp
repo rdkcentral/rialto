@@ -29,6 +29,7 @@
 #include "SessionManagementServer.h"
 #include "WebAudioPlayerModuleServiceFactoryMock.h"
 #include <fcntl.h>
+#include <functional>
 #include <string>
 #include <sys/stat.h>
 #include <utility>
@@ -39,6 +40,7 @@ using testing::Invoke;
 using testing::Return;
 using testing::ReturnRef;
 using testing::SetArgReferee;
+using testing::Truly;
 
 namespace
 {
@@ -135,11 +137,17 @@ SessionManagementServerTests::SessionManagementServerTests()
     std::shared_ptr<StrictMock<firebolt::rialto::server::ipc::ControlModuleServiceFactoryMock>> controlModuleFactoryMock =
         std::make_shared<StrictMock<firebolt::rialto::server::ipc::ControlModuleServiceFactoryMock>>();
     EXPECT_CALL(*controlModuleFactoryMock, create(_, _)).WillOnce(Return(m_controlModuleMock));
-    EXPECT_CALL(*m_serverMock, addServiceExecutor(::firebolt::rialto::WebAudioPlayerModule::descriptor()->full_name()))
+    // Only the webaudio thread changes its priority
+    const auto kIsCallbackSet = [](const std::function<void()> &callback) { return static_cast<bool>(callback); };
+    const auto kIsCallbackEmpty = [](const std::function<void()> &callback) { return !callback; };
+    EXPECT_CALL(*m_serverMock,
+                addServiceExecutor(::firebolt::rialto::WebAudioPlayerModule::descriptor()->full_name(), Truly(kIsCallbackSet)))
         .WillOnce(Return(true));
-    EXPECT_CALL(*m_serverMock, addServiceExecutor(::firebolt::rialto::MediaPipelineModule::descriptor()->full_name()))
+    EXPECT_CALL(*m_serverMock,
+                addServiceExecutor(::firebolt::rialto::MediaPipelineModule::descriptor()->full_name(), Truly(kIsCallbackEmpty)))
         .WillOnce(Return(true));
-    EXPECT_CALL(*m_serverMock, addServiceExecutor(::firebolt::rialto::MediaKeysModule::descriptor()->full_name()))
+    EXPECT_CALL(*m_serverMock,
+                addServiceExecutor(::firebolt::rialto::MediaKeysModule::descriptor()->full_name(), Truly(kIsCallbackEmpty)))
         .WillOnce(Return(true));
 
     m_sut =

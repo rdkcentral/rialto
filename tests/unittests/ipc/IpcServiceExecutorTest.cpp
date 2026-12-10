@@ -25,6 +25,7 @@
 #include <future>
 #include <mutex>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -62,6 +63,29 @@ TEST(IpcServiceExecutorTest, ShouldRunTasksInOrderOnOneExecutorThread)
         EXPECT_EQ(order[i], i);
         EXPECT_EQ(threadIds[i], threadIds[0]);
     }
+    EXPECT_NE(threadIds[0], std::this_thread::get_id());
+}
+
+TEST(IpcServiceExecutorTest, ShouldCallThreadStartedCallbackOnExecutorThreadBeforeTasks)
+{
+    std::mutex mutex;
+    std::vector<std::string> order;
+    std::vector<std::thread::id> threadIds;
+    const auto kRecord = [&](const std::string &name)
+    {
+        std::lock_guard<std::mutex> lock{mutex};
+        order.push_back(name);
+        threadIds.push_back(std::this_thread::get_id());
+    };
+
+    ServiceExecutor sut{[&]() { kRecord("threadStarted"); }};
+    sut.enqueue([&]() { kRecord("task"); });
+    sut.waitUntilIdle();
+
+    std::lock_guard<std::mutex> lock{mutex};
+    EXPECT_EQ(order, (std::vector<std::string>{"threadStarted", "task"}));
+    ASSERT_EQ(threadIds.size(), 2U);
+    EXPECT_EQ(threadIds[0], threadIds[1]);
     EXPECT_NE(threadIds[0], std::this_thread::get_id());
 }
 

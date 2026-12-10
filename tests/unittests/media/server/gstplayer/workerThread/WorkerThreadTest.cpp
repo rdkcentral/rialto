@@ -20,12 +20,41 @@
 #include "WorkerThread.h"
 #include "PlayerTaskMock.h"
 #include <condition_variable>
+#include <future>
 #include <gtest/gtest.h>
+#include <memory>
 #include <mutex>
+#include <sched.h>
+#include <thread>
+#include <utility>
 
 using firebolt::rialto::server::PlayerTaskMock;
 using testing::Invoke;
 using testing::StrictMock;
+
+namespace
+{
+constexpr int kRealtimePriority{1};
+
+/**
+ * @brief Returns the scheduling policy that a thread is expected to have after it requested a real-time priority.
+ *        The request is refused if the process has no permission for it.
+ */
+int getExpectedSchedulingPolicy(int priority)
+{
+    int policy{SCHED_OTHER};
+    std::thread(
+        [&]()
+        {
+            struct sched_param param = {};
+            param.sched_priority = priority;
+            const bool kIsPermitted{sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &param) == 0};
+            policy = kIsPermitted ? (SCHED_RR | SCHED_RESET_ON_FORK) : sched_getscheduler(0);
+        })
+        .join();
+    return policy;
+}
+} // namespace
 
 TEST(WorkerThreadTest, shouldEnqueueTaskAndExit)
 {
@@ -54,4 +83,21 @@ TEST(WorkerThreadTest, shouldEnqueueTaskAndExit)
     sut->enqueueTask(std::move(shutdownTask));
 
     // sut.reset();
+}
+
+TEST(WorkerThreadTest, shouldSetRealtimePriorityBeforeNextTask)
+{
+    std::promise<int> policy;
+    const int kCallerPolicy{sched_getscheduler(0)};
+    auto sut = firebolt::rialto::server::WorkerThreadFactory().createWorkerThread();
+
+    std::unique_ptr<firebolt::rialto::server::IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};
+    EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*task), execute())
+        .WillOnce(Invoke([&]() { policy.set_value(sched_getscheduler(0)); }));
+
+    sut->setRealtimePriority(kRealtimePriority);
+    sut->enqueueTask(std::move(task));
+
+    EXPECT_EQ(getExpectedSchedulingPolicy(kRealtimePriority), policy.get_future().get());
+    EXPECT_EQ(kCallerPolicy, sched_getscheduler(0));
 }

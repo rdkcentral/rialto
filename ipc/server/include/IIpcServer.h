@@ -233,11 +233,18 @@ public:
      *
      * Must be called before process() is first called.
      *
-     * @param[in] serviceName : Full name of the protobuf service (google::protobuf::ServiceDescriptor::full_name()).
+     * @param[in] serviceName     : Full name of the protobuf service
+     *                              (google::protobuf::ServiceDescriptor::full_name()).
+     * @param[in] onThreadStarted : (Optional) Called on the new thread before it handles any method call, for example to
+     *                              set the thread's priority.
      *
      * @retval true if the service thread was created, false otherwise (calls then stay on the IPC thread).
      */
-    virtual bool addServiceExecutor(const std::string & /*serviceName*/) { return false; }
+    virtual bool addServiceExecutor(const std::string & /*serviceName*/,
+                                    const std::function<void()> & /*onThreadStarted*/ = nullptr)
+    {
+        return false;
+    }
 };
 
 } // namespace firebolt::rialto::ipc
