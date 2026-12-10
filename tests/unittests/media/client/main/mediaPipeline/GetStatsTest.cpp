@@ -72,7 +72,6 @@ TEST_F(RialtoClientMediaPipelineGetStatsTest, GetStatsFailure)
 
 TEST_F(RialtoClientMediaPipelineGetStatsTest, GetFrameCountersSuccess)
 {
-    uint64_t renderedFrames{0}, droppedFrames{0}, corruptedFrames{0}, timestamp{0};
     EXPECT_CALL(*m_mediaPipelineIpcMock, getFrameCounters(m_kSourceId, _, _, _, _))
         .WillOnce(Invoke(
             [](int32_t, uint64_t &rendered, uint64_t &dropped, uint64_t &corrupted, uint64_t &time)

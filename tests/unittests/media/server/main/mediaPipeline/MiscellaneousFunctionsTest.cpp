@@ -644,7 +644,6 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersFail
 {
     loadGstPlayer();
     const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::VIDEO, "video/h264");
-    mainThreadWillEnqueueTaskAndWait();
 
     uint64_t renderedFrames{0};
     uint64_t droppedFrames{0};
@@ -755,6 +754,37 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersRead
     EXPECT_EQ(7U, droppedFrames);
     EXPECT_EQ(0U, corruptedFrames);
     EXPECT_GT(timestamp, 0U);
+}
+
+TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersVideoOverloadPopulatesOutput)
+{
+    loadGstPlayer();
+    const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::VIDEO, "video/h264");
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, allSourcesAttached());
+    EXPECT_TRUE(m_mediaPipeline->allSourcesAttached());
+    auto gstWrapper = std::make_shared<::testing::StrictMock<GstWrapperMock>>();
+    auto glibWrapper = std::make_shared<::testing::StrictMock<GlibWrapperMock>>();
+    auto getStats = [this](const MediaSourceType &mediaSourceType, uint64_t &rendered, uint64_t &dropped)
+    { return m_gstPlayerMock->getStats(mediaSourceType, rendered, dropped); };
+    auto metrics = std::make_shared<RialtoMetrics>(getStats, gstWrapper, glibWrapper);
+
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, getRialtoMetrics()).WillOnce(Return(metrics));
+    EXPECT_CALL(*m_gstPlayerMock, getStats(MediaSourceType::VIDEO, _, _))
+        .WillOnce(Invoke(
+            [](const MediaSourceType &, uint64_t &rendered, uint64_t &dropped)
+            {
+                rendered = 101;
+                dropped = 7;
+                return true;
+            }));
+
+    VideoFrameCounters out;
+    EXPECT_TRUE(m_mediaPipeline->getFrameCounters(sourceId, out));
+    EXPECT_EQ(101U, out.renderedFrames);
+    EXPECT_EQ(7U, out.droppedFrames);
+    EXPECT_EQ(0U, out.corruptedFrames);
 }
 
 TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersFailsForUnknownSource)
