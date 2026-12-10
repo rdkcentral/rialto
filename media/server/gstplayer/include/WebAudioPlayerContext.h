@@ -32,7 +32,7 @@
 
 namespace firebolt::rialto::server
 {
-constexpr uint32_t kMaxWebAudioBytes{10 * 1024};
+constexpr uint32_t kMaxWebAudioBytes{20 * 1024};
 
 struct WebAudioPlayerContext
 {
