@@ -75,6 +75,15 @@ public:
      * @param[in] niceValue : The nice value (-20 = highest priority, 19 = lowest).
      */
     virtual void setNiceValue(int /*niceValue*/) {}
+
+    /**
+     * @brief Gives the worker thread the SCHED_RR real-time policy at the given priority (threads it creates, such as
+     *        GLib's thread pool for GStreamer tasks, do not inherit it). Applied on the thread before it runs its next
+     *        task.
+     *
+     * @param[in] priority : The SCHED_RR priority (1 = lowest, 99 = highest).
+     */
+    virtual void setRealtimePriority(int /*priority*/) {}
 };
 } // namespace firebolt::rialto::server
 

@@ -23,6 +23,7 @@
 
 #include "RialtoServerLogging.h"
 #include <cerrno>
+#include <sched.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -31,17 +32,27 @@ namespace firebolt::rialto::server
 {
 /**
  * @brief Nice value for the threads on the webaudio data path (webaudio IPC executor, webaudio main thread, and the
- *        session IPC thread that reads every webaudio request).
+ *        session IPC thread that reads every webaudio request). Kept as a fallback: these threads also ask for the
+ *        real-time priority below, which takes precedence when it is permitted.
  *
- * Threads that start GStreamer tasks (e.g. the webaudio GStreamer worker) must not be boosted: GStreamer streaming
- * threads come from GLib's shared thread pool, which inherits the priority of the thread that first needs it, so
- * the boost would leak into every pipeline's streaming threads.
- *
- * Webaudio is fed in small real-time chunks with little buffering, so these threads must be scheduled promptly
- * when the CPU is busy (for example during media pipeline pre-roll). They use very little CPU themselves, so a
- * higher priority cannot starve other work. Plain nice values are used (no real-time scheduling policy).
+ * Nice values only work among normal (SCHED_OTHER) threads: no nice value competes with a real-time thread.
  */
 constexpr int kWebAudioThreadNiceValue{-10};
+
+/**
+ * @brief Real-time priority (SCHED_RR) for the threads on the webaudio data path: the session IPC thread, the webaudio
+ *        IPC executor, the webaudio main thread and the webaudio GStreamer worker.
+ *
+ * Webaudio is fed in small real-time chunks with little buffering. Natively, the application's UI audio streaming
+ * thread (SCHED_RR 23 for Netflix) pushes straight into the audio sink. With Rialto, every chunk crosses these
+ * threads, so they must not run below it: at media start, real-time media streaming threads (priority 35 and above
+ * in this process, and the application's own) otherwise preempt them for tens of milliseconds and the audio runs dry.
+ * These threads use very little CPU themselves.
+ *
+ * SCHED_RESET_ON_FORK is set, so any thread these threads create (for example GLib's shared thread pool that runs
+ * every pipeline's GStreamer tasks) starts with the default policy: the boost does not leak.
+ */
+constexpr int kWebAudioThreadRealtimePriority{23};
 
 /**
  * @brief Raises the priority of the calling thread to the given nice value (on Linux the nice value is a per-thread
@@ -68,6 +79,29 @@ inline void setCurrentThreadNiceValue(int niceValue)
         return;
     }
     RIALTO_SERVER_LOG_MIL("Nice value of thread %d set to %d", kThreadId, niceValue);
+}
+
+/**
+ * @brief Gives the calling thread the SCHED_RR real-time policy at the given priority, with SCHED_RESET_ON_FORK so
+ *        that threads it creates do not inherit it.
+ *
+ * Needs CAP_SYS_NICE or a suitable RLIMIT_RTPRIO. If it is not permitted, a warning is logged and the thread keeps its
+ * current policy (and nice value).
+ *
+ * @param[in] priority : The SCHED_RR priority (1 = lowest, 99 = highest).
+ */
+inline void setCurrentThreadRealtimePriority(int priority)
+{
+    const pid_t kThreadId{static_cast<pid_t>(syscall(SYS_gettid))};
+    struct sched_param param{};
+    param.sched_priority = priority;
+    if (sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &param) != 0)
+    {
+        RIALTO_SERVER_LOG_SYS_WARN(errno, "Failed to set real-time priority SCHED_RR %d for thread %d", priority,
+                                   kThreadId);
+        return;
+    }
+    RIALTO_SERVER_LOG_MIL("Thread %d set to real-time priority SCHED_RR %d", kThreadId, priority);
 }
 
 /**

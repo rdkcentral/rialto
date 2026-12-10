@@ -144,6 +144,11 @@ void MainThread::setNiceValue(int niceValue)
     enqueueTask(m_mainThreadClientId, [niceValue]() { setCurrentThreadNiceValue(niceValue); });
 }
 
+void MainThread::setRealtimePriority(int priority)
+{
+    enqueueTask(m_mainThreadClientId, [priority]() { setCurrentThreadRealtimePriority(priority); });
+}
+
 int32_t MainThread::registerClient()
 {
     uint32_t clientId = m_nextClientId++;

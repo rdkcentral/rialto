@@ -87,6 +87,14 @@ public:
     virtual void setNiceValue(int /*niceValue*/) {}
 
     /**
+     * @brief Gives the main thread the SCHED_RR real-time policy at the given priority (threads it creates do not
+     *        inherit it). Applied asynchronously on the thread.
+     *
+     * @param[in] priority : The SCHED_RR priority (1 = lowest, 99 = highest).
+     */
+    virtual void setRealtimePriority(int /*priority*/) {}
+
+    /**
      * @brief Register a client on the main thread.
      *
      * Required by clients who want to enqueue tasks on the main thread.

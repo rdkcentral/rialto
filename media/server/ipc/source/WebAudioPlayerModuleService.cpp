@@ -82,6 +82,7 @@ WebAudioPlayerModuleService::WebAudioPlayerModuleService(service::IWebAudioPlaye
     {
         m_executor->setName("rlt-wa-ipc");
         m_executor->setNiceValue(kWebAudioThreadNiceValue);
+        m_executor->setRealtimePriority(kWebAudioThreadRealtimePriority);
         m_executorClientId = m_executor->registerClient();
         RIALTO_SERVER_LOG_MIL("WebAudio IPC requests are served on a dedicated executor (main thread client '%u')",
                               m_executorClientId);

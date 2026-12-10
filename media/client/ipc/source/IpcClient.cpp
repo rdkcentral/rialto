@@ -19,7 +19,41 @@
 
 #include "IpcClient.h"
 #include "RialtoClientLogging.h"
+#include <cerrno>
+#include <sched.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include <utility>
+
+namespace
+{
+/**
+ * @brief Real-time priority (SCHED_RR) of the IPC thread.
+ *
+ * Every reply and event from the server is received on this thread. Webaudio is fed in small real-time chunks with
+ * little buffering, and the application's UI audio streaming thread waits for each reply (Netflix runs that thread at
+ * SCHED_RR 23; natively it pushes straight into the audio sink). Below it, real-time media streaming threads preempt
+ * the IPC thread for tens of milliseconds at media start and the audio runs dry. The thread uses very little CPU.
+ *
+ * SCHED_RESET_ON_FORK is set, so threads created from it do not inherit the policy.
+ */
+constexpr int kIpcThreadRealtimePriority{23};
+
+void setIpcThreadRealtimePriority()
+{
+    const pid_t kThreadId{static_cast<pid_t>(syscall(SYS_gettid))};
+    struct sched_param param{};
+    param.sched_priority = kIpcThreadRealtimePriority;
+    if (sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &param) != 0)
+    {
+        RIALTO_CLIENT_LOG_SYS_WARN(errno, "Failed to set real-time priority SCHED_RR %d for the IPC thread %d",
+                                   kIpcThreadRealtimePriority, kThreadId);
+        return;
+    }
+    RIALTO_CLIENT_LOG_MIL("IPC thread %d set to real-time priority SCHED_RR %d", kThreadId,
+                          kIpcThreadRealtimePriority);
+}
+} // namespace
 
 namespace firebolt::rialto::client
 {
@@ -148,6 +182,7 @@ bool IpcClient::disconnect()
 void IpcClient::processIpcThread()
 {
     pthread_setname_np(pthread_self(), "rialto-ipc");
+    setIpcThreadRealtimePriority();
 
     RIALTO_CLIENT_LOG_INFO("started ipc thread");
 

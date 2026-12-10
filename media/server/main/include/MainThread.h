@@ -74,6 +74,7 @@ public:
     void enqueuePriorityTaskAndWait(uint32_t clientId, const Task &task) override;
     void setName(const std::string &name) override;
     void setNiceValue(int niceValue) override;
+    void setRealtimePriority(int priority) override;
 
 private:
     /**

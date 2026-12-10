@@ -49,6 +49,7 @@ public:
     void enqueueTask(std::unique_ptr<IPlayerTask> &&task) override;
     void setName(const std::string &name) override;
     void setNiceValue(int niceValue) override;
+    void setRealtimePriority(int priority) override;
 
 private:
     /**
@@ -74,6 +75,11 @@ private:
      */
     static constexpr int kNoNiceValueChange{INT_MIN};
     std::atomic<int> m_pendingNiceValue{kNoNiceValueChange};
+
+    /**
+     * @brief SCHED_RR priority to apply on the worker thread before its next task, or 0 for no change.
+     */
+    std::atomic<int> m_pendingRealtimePriority{0};
 
     /**
      * @brief Thread for handling player tasks.

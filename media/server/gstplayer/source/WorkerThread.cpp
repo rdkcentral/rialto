@@ -68,6 +68,11 @@ void WorkerThread::setNiceValue(int niceValue)
     m_pendingNiceValue = niceValue;
 }
 
+void WorkerThread::setRealtimePriority(int priority)
+{
+    m_pendingRealtimePriority = priority;
+}
+
 void WorkerThread::setName(const std::string &name)
 {
     constexpr size_t kMaxThreadNameLength{15};
@@ -119,6 +124,11 @@ void WorkerThread::taskHandler()
         if (kNiceValue != kNoNiceValueChange)
         {
             setCurrentThreadNiceValue(kNiceValue);
+        }
+        const int kRealtimePriority{m_pendingRealtimePriority.exchange(0)};
+        if (kRealtimePriority > 0)
+        {
+            setCurrentThreadRealtimePriority(kRealtimePriority);
         }
         task->execute();
     }

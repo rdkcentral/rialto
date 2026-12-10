@@ -61,6 +61,7 @@ PlaybackService::PlaybackService(
     {
         m_webAudioThread->setName("rlt-wa-main");
         m_webAudioThread->setNiceValue(kWebAudioThreadNiceValue);
+        m_webAudioThread->setRealtimePriority(kWebAudioThreadRealtimePriority);
     }
 }
 

@@ -165,6 +165,7 @@ void SessionManagementServer::start()
             pthread_setname_np(pthread_self(), "rlt-ipc");
             // Every webaudio request is read and dispatched by this thread, so it shares the webaudio priority
             setCurrentThreadNiceValue(kWebAudioThreadNiceValue);
+            setCurrentThreadRealtimePriority(kWebAudioThreadRealtimePriority);
             constexpr int kPollInterval{100};
             while (m_ipcServer->process() && m_isRunning.load())
             {
