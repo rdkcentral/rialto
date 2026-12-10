@@ -92,6 +92,10 @@ ClientController::ClientController(const std::shared_ptr<IControlIpcFactory> &Co
     {
         throw std::runtime_error("Failed to create the PrivateMetricsIpc object");
     }
+    if (!m_privateMetricsIpc->notifyClientReady())
+    {
+        throw std::runtime_error("Failed to notify private metrics readiness");
+    }
 }
 
 ClientController::~ClientController()
