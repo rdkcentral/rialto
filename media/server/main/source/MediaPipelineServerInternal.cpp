@@ -549,10 +549,26 @@ bool MediaPipelineServerInternal::getStatsInternal(int32_t sourceId, uint64_t &r
     return m_gstPlayer->getStats(sourceIter->first, renderedFrames, droppedFrames);
 }
 
-bool MediaPipelineServerInternal::getFrameCounters(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
-                                                   uint64_t &corruptedFrames, uint64_t &timestamp)
+bool MediaPipelineServerInternal::getFrameCounters(int32_t sourceId, VideoFrameCounters &out) const
 {
-    return getFrameCounters(m_sessionId, sourceId, renderedFrames, droppedFrames, corruptedFrames, timestamp);
+    uint64_t renderedFrames{0};
+    uint64_t droppedFrames{0};
+    uint64_t corruptedFrames{0};
+    uint64_t timestamp{0};
+    bool result{false};
+    auto task = [&]() {
+        result = getFrameCountersInternal(m_sessionId, sourceId, renderedFrames, droppedFrames, corruptedFrames,
+                                          timestamp);
+    };
+
+    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
+    if (result)
+    {
+        out.renderedFrames = renderedFrames;
+        out.droppedFrames = droppedFrames;
+        out.corruptedFrames = corruptedFrames;
+    }
+    return result;
 }
 
 bool MediaPipelineServerInternal::getFrameCounters(int32_t sessionId, int32_t sourceId, uint64_t &renderedFrames,
@@ -570,7 +586,7 @@ bool MediaPipelineServerInternal::getFrameCounters(int32_t sessionId, int32_t so
 
 bool MediaPipelineServerInternal::getFrameCountersInternal(int32_t sessionId, int32_t sourceId,
                                                            uint64_t &renderedFrames, uint64_t &droppedFrames,
-                                                           uint64_t &corruptedFrames, uint64_t &timestamp)
+                                                           uint64_t &corruptedFrames, uint64_t &timestamp) const
 {
     if (!m_gstPlayer)
     {
