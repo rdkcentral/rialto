@@ -713,7 +713,7 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersRefr
     EXPECT_GT(timestamp, 1234U);
 
     CounterSnapshot snapshot;
-    ASSERT_TRUE(metrics->getFrameCounters(m_kSessionId, sourceId, MediaSourceType::VIDEO, snapshot));
+    ASSERT_TRUE(metrics->getFrameCounters(m_kSessionId, sourceId, snapshot));
     EXPECT_EQ(4000U, snapshot.counters.renderedFrames);
     EXPECT_EQ(120U, snapshot.counters.droppedFrames);
     EXPECT_EQ(7U, snapshot.counters.corruptedFrames);

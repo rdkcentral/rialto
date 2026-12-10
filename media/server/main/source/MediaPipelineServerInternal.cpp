@@ -636,7 +636,7 @@ bool MediaPipelineServerInternal::getFrameCountersInternal(int32_t sessionId, in
     }
 
     CounterSnapshot counters;
-    if (!metrics->getFrameCounters(sessionId, sourceId, sourceIter->first, counters))
+    if (!metrics->getFrameCounters(sessionId, sourceId, counters))
     {
         RIALTO_SERVER_LOG_ERROR("Failed to get frame counters - no cached metrics for sessionId: %d, sourceId: %d",
                                 sessionId, sourceId);

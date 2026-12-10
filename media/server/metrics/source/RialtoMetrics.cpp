@@ -236,10 +236,9 @@ void RialtoMetrics::updateSinkStats(int32_t sessionId, int32_t sourceId, std::ui
     counters.timestamp = getMonotonicTimestampNs();
 }
 
-bool RialtoMetrics::getFrameCounters(int32_t sessionId, int32_t sourceId, const MediaSourceType &mediaSourceType,
-                                     CounterSnapshot &snapshot)
+bool RialtoMetrics::getFrameCounters(int32_t sessionId, int32_t sourceId, CounterSnapshot &snapshot)
 {
-    refreshFrameCounters(sessionId, sourceId, mediaSourceType);
+    refreshFrameCounters(sessionId, sourceId);
 
     bool found = false;
     {
@@ -254,11 +253,11 @@ bool RialtoMetrics::getFrameCounters(int32_t sessionId, int32_t sourceId, const 
     return found;
 }
 
-bool RialtoMetrics::refreshFrameCounters(int32_t sessionId, int32_t sourceId, const MediaSourceType &mediaSourceType)
+bool RialtoMetrics::refreshFrameCounters(int32_t sessionId, int32_t sourceId)
 {
     uint64_t renderedFrames{0};
     uint64_t droppedFrames{0};
-    if (m_getSinkStats && m_getSinkStats(mediaSourceType, renderedFrames, droppedFrames))
+    if (m_getSinkStats && m_getSinkStats(MediaSourceType::VIDEO, renderedFrames, droppedFrames))
     {
         updateSinkStats(sessionId, sourceId, renderedFrames, droppedFrames);
         return true;
