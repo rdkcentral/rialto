@@ -556,7 +556,8 @@ bool MediaPipelineServerInternal::getFrameCounters(int32_t sourceId, VideoFrameC
     uint64_t corruptedFrames{0};
     uint64_t timestamp{0};
     bool result{false};
-    auto task = [&]() {
+    auto task = [&]()
+    {
         result =
             getFrameCountersInternal(m_sessionId, sourceId, renderedFrames, droppedFrames, corruptedFrames, timestamp);
     };
