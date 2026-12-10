@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2023 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -79,6 +80,9 @@ public:
                 (::google::protobuf::RpcController * controller,
                  const ::firebolt::rialto::SetReportDecodeErrorsRequest *request,
                  ::firebolt::rialto::SetReportDecodeErrorsResponse *response, ::google::protobuf::Closure *done));
+    MOCK_METHOD(void, setMetricSubscription,
+                (::google::protobuf::RpcController * controller, const ::firebolt::rialto::SetMediaMetricsRequest *request,
+                 ::firebolt::rialto::SetMediaMetricsResponse *response, ::google::protobuf::Closure *done));
     MOCK_METHOD(void, getQueuedFrames,
                 (::google::protobuf::RpcController * controller, const ::firebolt::rialto::GetQueuedFramesRequest *request,
                  ::firebolt::rialto::GetQueuedFramesResponse *response, ::google::protobuf::Closure *done));
@@ -140,6 +144,10 @@ public:
     MOCK_METHOD(void, getUseBuffering,
                 (::google::protobuf::RpcController * controller, const ::firebolt::rialto::GetUseBufferingRequest *request,
                  ::firebolt::rialto::GetUseBufferingResponse *response, ::google::protobuf::Closure *done));
+    MOCK_METHOD(void, setBatchDecryption,
+                (::google::protobuf::RpcController * controller,
+                 const ::firebolt::rialto::SetBatchDecryptionRequest *request,
+                 ::firebolt::rialto::SetBatchDecryptionResponse *response, ::google::protobuf::Closure *done));
     MOCK_METHOD(void, flush,
                 (::google::protobuf::RpcController * controller, const ::firebolt::rialto::FlushRequest *request,
                  ::firebolt::rialto::FlushResponse *response, ::google::protobuf::Closure *done));
@@ -153,6 +161,10 @@ public:
     MOCK_METHOD(void, isVideoMaster,
                 (::google::protobuf::RpcController * controller, const ::firebolt::rialto::IsVideoMasterRequest *request,
                  ::firebolt::rialto::IsVideoMasterResponse *response, ::google::protobuf::Closure *done));
+    MOCK_METHOD(void, getFrameCounters,
+                (::google::protobuf::RpcController * controller,
+                 const ::firebolt::rialto::GetFrameCountersRequest *request,
+                 ::firebolt::rialto::GetFrameCountersResponse *response, ::google::protobuf::Closure *done));
 
     void defaultReturn(::google::protobuf::RpcController *controller, ::google::protobuf::Closure *done)
     {
@@ -261,11 +273,31 @@ public:
         return response;
     }
 
+    ::firebolt::rialto::SetMediaMetricsResponse setMetricSubscriptionResponse(const bool result)
+    {
+        firebolt::rialto::SetMediaMetricsResponse response;
+        response.set_result(result);
+        return response;
+    }
+
     ::firebolt::rialto::GetStatsResponse getStatsResponse(const uint64_t renderedFrames, const uint64_t droppedFrames)
     {
         firebolt::rialto::GetStatsResponse response;
         response.set_rendered_frames(renderedFrames);
         response.set_dropped_frames(droppedFrames);
+        return response;
+    }
+
+    ::firebolt::rialto::GetFrameCountersResponse getFrameCountersResponse(const uint64_t renderedFrames,
+                                                                          const uint64_t droppedFrames,
+                                                                          const uint64_t corruptedFrames,
+                                                                          const uint64_t timestamp)
+    {
+        firebolt::rialto::GetFrameCountersResponse response;
+        response.set_rendered_frames(renderedFrames);
+        response.set_dropped_frames(droppedFrames);
+        response.set_corrupted_frames(corruptedFrames);
+        response.set_timestamp(timestamp);
         return response;
     }
 

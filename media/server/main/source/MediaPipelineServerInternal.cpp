@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -24,6 +25,7 @@
 #include "DataReaderFactory.h"
 #include "IDataReader.h"
 #include "IRdkGstreamerUtilsWrapper.h"
+#include "IRialtoMetrics.h"
 #include "ISharedMemoryBuffer.h"
 #include "MediaPipelineServerInternal.h"
 #include "NeedMediaData.h"
@@ -57,6 +59,8 @@ std::int32_t generateSourceId()
     static std::int32_t sourceId{1};
     return sourceId++;
 }
+
+using firebolt::rialto::MetricType;
 } // namespace
 
 namespace firebolt::rialto
@@ -225,6 +229,18 @@ bool MediaPipelineServerInternal::loadInternal(MediaType type, const std::string
         return false;
     }
 
+    const auto metrics = m_gstPlayer->getRialtoMetrics();
+    if (metrics)
+    {
+        RIALTO_SERVER_LOG_DEBUG("Assigning playback metrics sessionId: %d", m_sessionId);
+        metrics->setSessionId(m_sessionId);
+    }
+    else
+    {
+        RIALTO_SERVER_LOG_WARN("Playback metrics unavailable for sessionId: %d", m_sessionId);
+    }
+    m_gstPlayer->setMetricSessionId(m_sessionId);
+
     notifyNetworkState(NetworkState::BUFFERING);
 
     return true;
@@ -257,21 +273,25 @@ bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<Med
         return false;
     }
 
-    m_gstPlayer->attachSource(source);
-
     const auto kSourceIter = m_attachedSources.find(source->getType());
-    if (m_attachedSources.cend() == kSourceIter)
+    const bool kIsNewSource = m_attachedSources.cend() == kSourceIter;
+    if (kIsNewSource)
     {
         source->setId(generateSourceId());
-        RIALTO_SERVER_LOG_DEBUG("New ID generated for MediaSourceType: %s: %d",
-                                common::convertMediaSourceType(source->getType()), source->getId());
-        m_attachedSources.emplace(source->getType(), source->getId());
     }
-    else
+
+    // Repeat attaches still reach the player so that an audio source can be re-attached with new caps
+    m_gstPlayer->attachSource(source);
+
+    if (!kIsNewSource)
     {
         RIALTO_SERVER_LOG_WARN("SourceType '%s' already attached", common::convertMediaSourceType(source->getType()));
         return false;
     }
+
+    RIALTO_SERVER_LOG_DEBUG("New ID generated for MediaSourceType: %s: %d",
+                            common::convertMediaSourceType(source->getType()), source->getId());
+    m_attachedSources.emplace(source->getType(), source->getId());
 
     return true;
 }
@@ -529,6 +549,72 @@ bool MediaPipelineServerInternal::getStatsInternal(int32_t sourceId, uint64_t &r
     return m_gstPlayer->getStats(sourceIter->first, renderedFrames, droppedFrames);
 }
 
+bool MediaPipelineServerInternal::getFrameCounters(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
+                                                   uint64_t &corruptedFrames, uint64_t &timestamp)
+{
+    return getFrameCounters(m_sessionId, sourceId, renderedFrames, droppedFrames, corruptedFrames, timestamp);
+}
+
+bool MediaPipelineServerInternal::getFrameCounters(int32_t sessionId, int32_t sourceId, uint64_t &renderedFrames,
+                                                   uint64_t &droppedFrames, uint64_t &corruptedFrames,
+                                                   uint64_t &timestamp)
+{
+    bool result;
+    auto task = [&]() {
+        result = getFrameCountersInternal(sessionId, sourceId, renderedFrames, droppedFrames, corruptedFrames, timestamp);
+    };
+
+    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
+    return result;
+}
+
+bool MediaPipelineServerInternal::getFrameCountersInternal(int32_t sessionId, int32_t sourceId,
+                                                           uint64_t &renderedFrames, uint64_t &droppedFrames,
+                                                           uint64_t &corruptedFrames, uint64_t &timestamp)
+{
+    if (!m_gstPlayer)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to get frame counters - Gstreamer player has not been loaded");
+        return false;
+    }
+
+    if (sessionId != m_sessionId)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to get frame counters - sessionId: %d does not match pipeline sessionId: %d",
+                                sessionId, m_sessionId);
+        return false;
+    }
+
+    const auto sourceIter = std::find_if(m_attachedSources.begin(), m_attachedSources.end(),
+                                         [sourceId](const auto &source) { return source.second == sourceId; });
+    if (sourceIter == m_attachedSources.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to get frame counters - sourceId: %d is not attached", sourceId);
+        return false;
+    }
+
+    const auto metrics = m_gstPlayer->getRialtoMetrics();
+    if (!metrics)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to get frame counters - RialtoMetrics is unavailable");
+        return false;
+    }
+
+    CounterSnapshot counters;
+    if (!metrics->getFrameCounters(sessionId, sourceId, sourceIter->first, counters))
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to get frame counters - no cached metrics for sessionId: %d, sourceId: %d",
+                                sessionId, sourceId);
+        return false;
+    }
+
+    renderedFrames = counters.counters.renderedFrames;
+    droppedFrames = counters.counters.droppedFrames;
+    corruptedFrames = counters.counters.corruptedFrames;
+    timestamp = counters.timestamp;
+    return true;
+}
+
 bool MediaPipelineServerInternal::setImmediateOutput(int32_t sourceId, bool immediateOutput)
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
@@ -593,6 +679,25 @@ bool MediaPipelineServerInternal::setReportDecodeErrorsInternal(int32_t sourceId
     }
 
     return m_gstPlayer->setReportDecodeErrors(sourceIter->first, reportDecodeErrors);
+}
+
+bool MediaPipelineServerInternal::setMetricSubscription(const std::vector<MetricType> &types)
+{
+    RIALTO_SERVER_LOG_DEBUG("entry:");
+
+    bool result;
+    auto task = [&]() { result = setMetricSubscriptionInternal(types); };
+
+    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
+    return result;
+}
+
+bool MediaPipelineServerInternal::setMetricSubscriptionInternal(const std::vector<MetricType> &types)
+{
+    std::lock_guard<std::mutex> lock{m_metricSubscriptionMutex};
+    m_metricSubscription = std::set<MetricType>(types.begin(), types.end());
+    RIALTO_SERVER_LOG_DEBUG("Metric subscription replaced, number of metric types: %zu", types.size());
+    return true;
 }
 
 bool MediaPipelineServerInternal::getQueuedFrames(int32_t sourceId, uint32_t &queuedFrames)
@@ -1421,6 +1526,36 @@ bool MediaPipelineServerInternal::getUseBufferingInternal(bool &useBuffering)
     return m_gstPlayer->getUseBuffering(useBuffering);
 }
 
+bool MediaPipelineServerInternal::setBatchDecryption(bool batchDecryption)
+{
+    bool result;
+    auto task = [&]() { result = setBatchDecryptionInternal(batchDecryption); };
+
+    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
+    return result;
+}
+
+bool MediaPipelineServerInternal::setBatchDecryptionInternal(bool batchDecryption)
+{
+    if (!m_gstPlayer)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to set batch decryption - Gstreamer player has not been loaded");
+        return false;
+    }
+    if (m_wasAllSourcesAttachedCalled)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to set batch decryption - Sources have already been set up");
+        return false;
+    }
+    if (batchDecryption && !m_decryptionService.isBatchDecryptionSupported())
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to set batch decryption - Not supported by the ocdm adapter");
+        return false;
+    }
+    m_gstPlayer->setBatchDecryption(batchDecryption);
+    return true;
+}
+
 bool MediaPipelineServerInternal::switchSource(const std::unique_ptr<MediaSource> &source)
 {
     bool result;
@@ -1653,6 +1788,40 @@ void MediaPipelineServerInternal::notifyQos(MediaSourceType mediaSourceType, con
     m_mainThread->enqueueTask(m_mainThreadClientId, task);
 }
 
+void MediaPipelineServerInternal::notifyMetric(const MetricEvent &metric)
+{
+    {
+        std::lock_guard<std::mutex> lock{m_metricSubscriptionMutex};
+        if (m_metricSubscription.find(metric.type) == m_metricSubscription.end())
+        {
+            return;
+        }
+    }
+
+    auto task = [&, metric]()
+    {
+        {
+            std::lock_guard<std::mutex> lock{m_metricSubscriptionMutex};
+            if (m_metricSubscription.find(metric.type) == m_metricSubscription.end())
+            {
+                return;
+            }
+        }
+
+        if (m_mediaPipelineClient)
+        {
+            m_mediaPipelineClient->notifyMetric(metric);
+        }
+        else
+        {
+            RIALTO_SERVER_LOG_WARN("Dropping playback metric event for sourceId: %d - pipeline client is unavailable",
+                                   metric.sourceId);
+        }
+    };
+
+    m_mainThread->enqueueTask(m_mainThreadClientId, task);
+}
+
 void MediaPipelineServerInternal::notifyBufferUnderflow(MediaSourceType mediaSourceType)
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
@@ -1720,6 +1889,35 @@ void MediaPipelineServerInternal::notifyPlaybackError(MediaSourceType mediaSourc
     m_mainThread->enqueueTask(m_mainThreadClientId, task);
 }
 
+void MediaPipelineServerInternal::notifyOutputRestrictionCleared(MediaSourceType mediaSourceType)
+{
+    RIALTO_SERVER_LOG_DEBUG("entry:");
+
+    auto task = [&, mediaSourceType]()
+    {
+        if (!m_mediaPipelineClient)
+        {
+            return;
+        }
+        // Temporary transport until a dedicated IMediaPipelineClient notification is agreed
+        if (MediaSourceType::VIDEO == mediaSourceType)
+        {
+            m_mediaPipelineClient->notifyVideoData(true);
+        }
+        else if (MediaSourceType::AUDIO == mediaSourceType)
+        {
+            m_mediaPipelineClient->notifyAudioData(true);
+        }
+        else
+        {
+            RIALTO_SERVER_LOG_WARN("Output restriction cleared for unsupported source %s",
+                                   common::convertMediaSourceType(mediaSourceType));
+        }
+    };
+
+    m_mainThread->enqueueTask(m_mainThreadClientId, task);
+}
+
 void MediaPipelineServerInternal::notifySourceFlushed(MediaSourceType mediaSourceType)
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
@@ -1781,7 +1979,7 @@ void MediaPipelineServerInternal::scheduleNotifyNeedMediaData(MediaSourceType me
                                                                                    mediaSourceType));
                                                         scheduleNotifyNeedMediaData(mediaSourceType);
                                                     }
-                                                    else
+                                                    else if (m_currentPlaybackState == PlaybackState::PLAYING)
                                                     {
                                                         m_needDataDelayCalculator.increaseNeedMediaDataDelay(
                                                             mediaSourceType);

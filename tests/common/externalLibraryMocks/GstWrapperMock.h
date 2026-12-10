@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -215,6 +216,10 @@ public:
     MOCK_METHOD(GstFlowReturn, gstAppSrcPushSample, (GstAppSrc * appsrc, GstSample *sample), (const, override));
     MOCK_METHOD(bool, gstStructureHasName, (const GstStructure *structure, const gchar *name), (const, override));
     MOCK_METHOD(bool, gstStructureHasField, (const GstStructure *structure, const gchar *fieldname), (const, override));
+    MOCK_METHOD(const GstStructure *, gstMessageGetStructure, (GstMessage * message), (const, override));
+    MOCK_METHOD(const gchar *, gstStructureGetName, (const GstStructure *structure), (const, override));
+    MOCK_METHOD(const GValue *, gstStructureGetValue, (const GstStructure *structure, const gchar *fieldname),
+                (const, override));
     MOCK_METHOD(GstAudioClippingMeta *, gstBufferAddAudioClippingMeta,
                 (GstBuffer * buffer, GstFormat format, guint64 start, guint64 end), (const, override));
     MOCK_METHOD(GstPad *, gstElementGetStaticPad, (GstElement * element, const gchar *name), (const, override));
@@ -224,6 +229,7 @@ public:
     MOCK_METHOD(void, gstStructureSetValue, (GstStructure * structure, const gchar *fieldname, const GValue *value),
                 (const, override));
     MOCK_METHOD(gboolean, gstIsBaseParse, (GstElement * element), (const, override));
+    MOCK_METHOD(gboolean, gstIsElement, (GstObject * object), (const, override));
     MOCK_METHOD(void, gstBaseParseSetPtsInterpolation, (GstBaseParse * parse, gboolean ptsInterpolate),
                 (const, override));
     MOCK_METHOD(GstStateChangeReturn, gstElementGetState,
@@ -238,6 +244,12 @@ public:
                  GDestroyNotify destroyData),
                 (override));
     MOCK_METHOD(void, gstPadRemoveProbe, (GstPad * pad, gulong id), (override));
+    MOCK_METHOD(GstFlowReturn, gstPadPush, (GstPad * pad, GstBuffer *buffer), (override));
+    MOCK_METHOD(gboolean, gstPadSetCaps, (GstPad * pad, GstCaps *caps), (override));
+    MOCK_METHOD(gboolean, gstPadEventDefault, (GstPad * pad, GstObject *parent, GstEvent *event), (override));
+    MOCK_METHOD(void, gstEventParseCaps, (GstEvent * event, GstCaps **caps), (override));
+    MOCK_METHOD(void, gstEventUnref, (GstEvent * event), (override));
+    MOCK_METHOD(gboolean, gstCapsReplace, (GstCaps * *oldCaps, GstCaps *newCaps), (override));
 
     GstCaps *gstCapsNewSimple(const char *media_type, const char *fieldname, ...) const override
     {

@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -30,9 +31,11 @@
 namespace firebolt::rialto::server::service
 {
 CdmService::CdmService(std::shared_ptr<IMediaKeysServerInternalFactory> &&mediaKeysFactory,
-                       std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory)
+                       std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory,
+                       std::shared_ptr<firebolt::rialto::wrappers::IOcdmFactory> &&ocdmFactory)
     : m_mediaKeysFactory{std::move(mediaKeysFactory)},
-      m_mediaKeysCapabilitiesFactory{std::move(mediaKeysCapabilitiesFactory)}, m_isActive{false}
+      m_mediaKeysCapabilitiesFactory{std::move(mediaKeysCapabilitiesFactory)}, m_ocdmFactory{std::move(ocdmFactory)},
+      m_isActive{false}, m_decryptionWaitTime{std::chrono::milliseconds{150}}, m_decryptionMaxRetries{6}
 {
     RIALTO_SERVER_LOG_DEBUG("CdmService is constructed");
 }
@@ -60,6 +63,16 @@ void CdmService::switchToInactive()
         m_mediaKeysClients.clear();
         m_sessionInfo.clear();
     }
+}
+
+void CdmService::setDecryptionWaitTime(std::chrono::milliseconds decryptionWaitTime)
+{
+    m_decryptionWaitTime = decryptionWaitTime;
+}
+
+void CdmService::setDecryptionMaxRetries(unsigned int decryptionMaxRetries)
+{
+    m_decryptionMaxRetries = decryptionMaxRetries;
 }
 
 bool CdmService::createMediaKeys(int mediaKeysHandle, std::string keySystem)
@@ -217,6 +230,11 @@ MediaKeyErrorStatus CdmService::closeKeySession(int mediaKeysHandle, int32_t key
         mediaKeysHandleIter->second.shouldBeClosed = true;
         return MediaKeyErrorStatus::OK;
     }
+    auto mediaKeysClientsIter = m_mediaKeysClients.find(keySessionId);
+    if (mediaKeysClientsIter != m_mediaKeysClients.end())
+    {
+        m_mediaKeysClients.erase(mediaKeysClientsIter);
+    }
     return m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->closeKeySession(keySessionId);
 }
 
@@ -238,15 +256,6 @@ MediaKeyErrorStatus CdmService::removeKeySessionInternal(int mediaKeysHandle, in
     }
 
     MediaKeyErrorStatus status = mediaKeysIter->second->removeKeySession(keySessionId);
-    if (MediaKeyErrorStatus::OK == status)
-    {
-        auto mediaKeysClientsIter = m_mediaKeysClients.find(keySessionId);
-        if (mediaKeysClientsIter != m_mediaKeysClients.end())
-        {
-            m_mediaKeysClients.erase(mediaKeysClientsIter);
-        }
-    }
-
     return status;
 }
 
@@ -522,7 +531,7 @@ bool CdmService::getSupportedRobustnessLevels(const std::string &keySystem, std:
     return mediaKeysCapabilities->getSupportedRobustnessLevels(keySystem, robustnessLevels);
 }
 
-MediaKeyErrorStatus CdmService::decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps)
+wrappers::DecryptionStatus CdmService::decrypt(int32_t keySessionId, GstBuffer *encrypted, GstCaps *caps)
 {
     RIALTO_SERVER_LOG_DEBUG("CdmService requested to decrypt, key session id: %d", keySessionId);
 
@@ -531,9 +540,24 @@ MediaKeyErrorStatus CdmService::decrypt(int32_t keySessionId, GstBuffer *encrypt
     if (mediaKeysHandleIter == m_sessionInfo.end())
     {
         RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
-        return MediaKeyErrorStatus::FAIL;
+        return wrappers::DecryptionStatus::FAIL;
     }
     return m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->decrypt(keySessionId, encrypted, caps);
+}
+
+wrappers::DecryptionStatus CdmService::decryptMulti(int32_t keySessionId, std::vector<GstBuffer *> &bufferVec,
+                                                    GstCaps *caps)
+{
+    RIALTO_SERVER_LOG_DEBUG("CdmService requested to decrypt multi, key session id: %d", keySessionId);
+
+    std::lock_guard<std::mutex> lock{m_mediaKeysMutex};
+    auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
+    if (mediaKeysHandleIter == m_sessionInfo.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
+        return wrappers::DecryptionStatus::FAIL;
+    }
+    return m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->decryptMulti(keySessionId, bufferVec, caps);
 }
 
 bool CdmService::isExtendedInterfaceUsed(int32_t keySessionId)
@@ -549,6 +573,19 @@ bool CdmService::isExtendedInterfaceUsed(int32_t keySessionId)
         return false;
     }
     return mediaKeysHandleIter->second.isExtendedInterfaceUsed;
+}
+
+bool CdmService::isBatchDecryptionSupported()
+{
+    RIALTO_SERVER_LOG_DEBUG("CdmService requested to check if batch decryption is supported");
+
+    std::shared_ptr<firebolt::rialto::wrappers::IOcdm> ocdm{m_ocdmFactory ? m_ocdmFactory->getOcdm() : nullptr};
+    if (!ocdm)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to get the ocdm instance");
+        return false;
+    }
+    return ocdm->isBatchDecryptionSupported();
 }
 
 MediaKeyErrorStatus CdmService::selectKeyId(int32_t keySessionId, const std::vector<uint8_t> &keyId)
@@ -599,6 +636,11 @@ void CdmService::decrementSessionIdUsageCounter(int32_t keySessionId)
         if (mediaKeysHandleIter->second.shouldBeClosed)
         {
             RIALTO_SERVER_LOG_INFO("Deferred closing of mksId %d", keySessionId);
+            auto mediaKeysClientsIter = m_mediaKeysClients.find(keySessionId);
+            if (mediaKeysClientsIter != m_mediaKeysClients.end())
+            {
+                m_mediaKeysClients.erase(mediaKeysClientsIter);
+            }
             if (MediaKeyErrorStatus::OK !=
                 m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->closeKeySession(keySessionId))
             {
@@ -612,6 +654,46 @@ void CdmService::decrementSessionIdUsageCounter(int32_t keySessionId)
             m_sessionInfo.erase(keySessionId);
         }
     }
+}
+
+std::unique_ptr<IDecryptionServiceSubscription> CdmService::subscribeForKeyStatusChange(int32_t keySessionId,
+                                                                                        const std::vector<uint8_t> &key,
+                                                                                        IDecryptionServiceClient *client,
+                                                                                        KeyStatus &currentState)
+{
+    std::lock_guard<std::mutex> lock{m_mediaKeysMutex};
+    auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
+    if (mediaKeysHandleIter == m_sessionInfo.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
+        return nullptr;
+    }
+    m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->subscribeForKeyStatusChange(keySessionId, key, client,
+                                                                                          currentState);
+    return std::make_unique<DecryptionServiceSubscription>(*this, keySessionId, key, client);
+}
+
+void CdmService::unsubscribeFromKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key,
+                                                IDecryptionServiceClient *client)
+{
+    std::lock_guard<std::mutex> lock{m_mediaKeysMutex};
+    auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
+    if (mediaKeysHandleIter == m_sessionInfo.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
+        return;
+    }
+    m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->unsubscribeFromKeyStatusChange(keySessionId, key, client);
+}
+
+std::chrono::milliseconds CdmService::getDecryptionWaitTime() const
+{
+    return m_decryptionWaitTime;
+}
+
+unsigned int CdmService::getDecryptionMaxRetries() const
+{
+    return m_decryptionMaxRetries;
 }
 
 void CdmService::ping(const std::shared_ptr<IHeartbeatProcedure> &heartbeatProcedure)
@@ -636,5 +718,17 @@ MediaKeyErrorStatus CdmService::getMetricSystemData(int mediaKeysHandle, std::ve
         return MediaKeyErrorStatus::FAIL;
     }
     return mediaKeysIter->second->getMetricSystemData(buffer);
+}
+
+CdmService::DecryptionServiceSubscription::DecryptionServiceSubscription(CdmService &cdmService, int32_t keySessionId,
+                                                                         const std::vector<uint8_t> &key,
+                                                                         IDecryptionServiceClient *client)
+    : m_cdmService{cdmService}, m_keySessionId{keySessionId}, m_key{key}, m_client{client}
+{
+}
+
+CdmService::DecryptionServiceSubscription::~DecryptionServiceSubscription()
+{
+    m_cdmService.unsubscribeFromKeyStatusChange(m_keySessionId, m_key, m_client);
 }
 } // namespace firebolt::rialto::server::service

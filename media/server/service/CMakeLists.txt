@@ -49,6 +49,7 @@ target_include_directories (
 
         PUBLIC
         include
+        $<TARGET_PROPERTY:RialtoWrappers,INTERFACE_INCLUDE_DIRECTORIES>
 
         PRIVATE
         $<TARGET_PROPERTY:RialtoServerCommon,INTERFACE_INCLUDE_DIRECTORIES>
@@ -58,6 +59,7 @@ target_include_directories (
         $<TARGET_PROPERTY:RialtoCommon,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoServerGstPlayer,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoServerManagerCommon,INTERFACE_INCLUDE_DIRECTORIES>
+        $<TARGET_PROPERTY:RialtoWrappers,INTERFACE_INCLUDE_DIRECTORIES>
         ${GStreamerApp_INCLUDE_DIRS}
 )
 target_link_libraries (
@@ -67,4 +69,5 @@ target_link_libraries (
         RialtoLogging
         RialtoServerMain
         RialtoServerIpc
+        RialtoWrappers
 )

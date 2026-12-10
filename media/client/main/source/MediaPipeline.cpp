@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -326,6 +327,11 @@ bool MediaPipeline::setReportDecodeErrors(int32_t sourceId, bool reportDecodeErr
     return m_mediaPipelineIpc->setReportDecodeErrors(sourceId, reportDecodeErrors);
 }
 
+bool MediaPipeline::setMetricSubscription(const std::vector<MetricType> &types)
+{
+    return m_mediaPipelineIpc->setMetricSubscription(types);
+}
+
 bool MediaPipeline::getQueuedFrames(int32_t sourceId, uint32_t &queuedFrames)
 {
     return m_mediaPipelineIpc->getQueuedFrames(sourceId, queuedFrames);
@@ -339,6 +345,12 @@ bool MediaPipeline::getImmediateOutput(int32_t sourceId, bool &immediateOutput)
 bool MediaPipeline::getStats(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames)
 {
     return m_mediaPipelineIpc->getStats(sourceId, renderedFrames, droppedFrames);
+}
+
+bool MediaPipeline::getFrameCounters(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
+                                     uint64_t &corruptedFrames, uint64_t &timestamp)
+{
+    return m_mediaPipelineIpc->getFrameCounters(sourceId, renderedFrames, droppedFrames, corruptedFrames, timestamp);
 }
 
 bool MediaPipeline::handleSetPosition(int64_t position)
@@ -642,6 +654,13 @@ bool MediaPipeline::getUseBuffering(bool &useBuffering)
     return m_mediaPipelineIpc->getUseBuffering(useBuffering);
 }
 
+bool MediaPipeline::setBatchDecryption(bool batchDecryption)
+{
+    RIALTO_CLIENT_LOG_DEBUG("entry:");
+
+    return m_mediaPipelineIpc->setBatchDecryption(batchDecryption);
+}
+
 bool MediaPipeline::switchSource(const std::unique_ptr<MediaSource> &source)
 {
     RIALTO_CLIENT_LOG_DEBUG("entry:");
@@ -889,6 +908,28 @@ void MediaPipeline::notifyQos(int32_t sourceId, const QosInfo &qosInfo)
     }
 }
 
+void MediaPipeline::notifyMetric(const MetricEvent &metric)
+{
+    RIALTO_CLIENT_LOG_DEBUG("Forwarding playback metric event sourceId: %d, ptsNs: %llu, metric: %u, observationKind: "
+                            "%u, count: %llu, durationNs: %llu",
+                            metric.sourceId,
+                            static_cast<unsigned long long>(metric.presentationTimeStampNs.value_or(0)), // NOLINT(runtime/int)
+                            static_cast<uint32_t>(metric.type), static_cast<uint32_t>(metric.phase),
+                            static_cast<unsigned long long>(metric.count.value_or(0)),       // NOLINT(runtime/int)
+                            static_cast<unsigned long long>(metric.durationNs.value_or(0))); // NOLINT(runtime/int)
+
+    std::shared_ptr<IMediaPipelineClient> client = m_mediaPipelineClient.lock();
+    if (client)
+    {
+        client->notifyMetric(metric);
+    }
+    else
+    {
+        RIALTO_CLIENT_LOG_DEBUG("Dropping playback metric event for sourceId: %d - client is unavailable",
+                                metric.sourceId);
+    }
+}
+
 void MediaPipeline::notifyBufferUnderflow(int32_t sourceId)
 {
     RIALTO_CLIENT_LOG_DEBUG("entry:");
@@ -919,6 +960,28 @@ void MediaPipeline::notifyPlaybackError(int32_t sourceId, PlaybackError error)
     if (client)
     {
         client->notifyPlaybackError(sourceId, error);
+    }
+}
+
+void MediaPipeline::notifyVideoData(bool hasData)
+{
+    RIALTO_CLIENT_LOG_DEBUG("entry:");
+
+    std::shared_ptr<IMediaPipelineClient> client = m_mediaPipelineClient.lock();
+    if (client)
+    {
+        client->notifyVideoData(hasData);
+    }
+}
+
+void MediaPipeline::notifyAudioData(bool hasData)
+{
+    RIALTO_CLIENT_LOG_DEBUG("entry:");
+
+    std::shared_ptr<IMediaPipelineClient> client = m_mediaPipelineClient.lock();
+    if (client)
+    {
+        client->notifyAudioData(hasData);
     }
 }
 

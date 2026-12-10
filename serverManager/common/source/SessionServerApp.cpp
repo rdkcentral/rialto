@@ -82,13 +82,15 @@ SessionServerApp::SessionServerApp(const std::shared_ptr<firebolt::rialto::wrapp
                                    const std::list<std::string> &environmentVariables,
                                    const std::string &sessionServerPath,
                                    std::chrono::milliseconds sessionServerStartupTimeout, unsigned int socketPermissions,
-                                   const std::string &socketOwner, const std::string &socketGroup)
+                                   const std::string &socketOwner, const std::string &socketGroup,
+                                   std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries)
     : m_kServerId{generateServerId()}, m_initialState{firebolt::rialto::common::SessionServerState::UNINITIALIZED},
       m_socks{-1, -1}, m_linuxWrapper{linuxWrapper}, m_timerFactory{timerFactory},
       m_sessionServerAppManager{sessionServerAppManager}, m_pid{-1}, m_isPreloaded{true},
       m_kSessionServerPath{sessionServerPath}, m_kSessionServerStartupTimeout{sessionServerStartupTimeout},
       m_kSessionManagementSocketPermissions{socketPermissions}, m_kSessionManagementSocketOwner{socketOwner},
-      m_kSessionManagementSocketGroup{socketGroup}, m_childInitialized{false},
+      m_kSessionManagementSocketGroup{socketGroup}, m_kDecryptionWaitTime{decryptionWaitTime},
+      m_kDecryptionMaxRetries{decryptionMaxRetries}, m_childInitialized{false},
       m_expectedState{firebolt::rialto::common::SessionServerState::UNINITIALIZED}
 {
     RIALTO_SERVER_MANAGER_LOG_INFO("Creating preloaded SessionServerApp with serverId: %d", m_kServerId);
@@ -107,6 +109,7 @@ SessionServerApp::SessionServerApp(const std::string &appName,
                                    const std::string &sessionServerPath,
                                    std::chrono::milliseconds sessionServerStartupTimeout, unsigned int socketPermissions,
                                    const std::string &socketOwner, const std::string &socketGroup,
+                                   std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries,
                                    std::unique_ptr<firebolt::rialto::ipc::INamedSocket> &&namedSocket)
     : m_kServerId{generateServerId()}, m_appName{appName}, m_initialState{initialState},
       m_sessionManagementSocketName{getSessionManagementSocketPath(appConfig)},
@@ -114,7 +117,8 @@ SessionServerApp::SessionServerApp(const std::string &appName,
       m_timerFactory{timerFactory}, m_sessionServerAppManager{sessionServerAppManager}, m_pid{-1}, m_isPreloaded{false},
       m_kSessionServerPath{sessionServerPath}, m_kSessionServerStartupTimeout{sessionServerStartupTimeout},
       m_kSessionManagementSocketPermissions{socketPermissions}, m_kSessionManagementSocketOwner{socketOwner},
-      m_kSessionManagementSocketGroup{socketGroup}, m_childInitialized{false}, m_expectedState{initialState},
+      m_kSessionManagementSocketGroup{socketGroup}, m_kDecryptionWaitTime{decryptionWaitTime},
+      m_kDecryptionMaxRetries{decryptionMaxRetries}, m_childInitialized{false}, m_expectedState{initialState},
       m_namedSocket{std::move(namedSocket)}
 {
     RIALTO_SERVER_MANAGER_LOG_INFO("Creating SessionServerApp for app: %s with appId: %d", appName.c_str(), m_kServerId);
@@ -263,6 +267,16 @@ int SessionServerApp::getMaxPlaybackSessions() const
 int SessionServerApp::getMaxWebAudioPlayers() const
 {
     return kMaxWebAudioPlayers; // temporarily hardcoded
+}
+
+std::chrono::milliseconds SessionServerApp::getDecryptionWaitTime() const
+{
+    return m_kDecryptionWaitTime;
+}
+
+unsigned int SessionServerApp::getDecryptionMaxRetries() const
+{
+    return m_kDecryptionMaxRetries;
 }
 
 void SessionServerApp::cancelStartupTimer()

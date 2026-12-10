@@ -44,6 +44,7 @@ public:
 
 private:
     bool allSourcesEos() const;
+    void handleOutputProtectionMessage(bool restricted) const;
 
     GenericPlayerContext &m_context;
     IGstGenericPlayerPrivate &m_player;
