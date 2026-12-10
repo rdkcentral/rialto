@@ -98,7 +98,7 @@ int WebAudioTestMethods::checkInitialBufferAvailable()
     webAudioGetBufferAvailable(offsetMain, lengthMain, offsetWrap, lengthWrap);
 
     constexpr int kExpectedMinBytes{1024 * 1024}; // one MB
-    constexpr int kExpectedMinLengthMain{2560};
+    constexpr int kExpectedMinLengthMain{20 * 1024}; // whole web audio shm region
     EXPECT_LE(kExpectedMinBytes, offsetMain);
     EXPECT_LE(kExpectedMinLengthMain, lengthMain);
     EXPECT_LE(kExpectedMinBytes, offsetWrap);
@@ -181,7 +181,7 @@ void WebAudioTestMethods::willCreateWebAudioPlayer()
 
     // EXPECTS coming from...
     //   GstWebAudioPlayerTestCommon::expectInitAppSrc()
-    EXPECT_CALL(*m_gstWrapperMock, gstAppSrcSetMaxBytes(&m_appSrc, 10 * 1024));
+    EXPECT_CALL(*m_gstWrapperMock, gstAppSrcSetMaxBytes(&m_appSrc, 20 * 1024));
     EXPECT_CALL(*m_glibWrapperMock, gObjectSetStub(G_OBJECT(&m_appSrc), StrEq("format")));
 
     // EXPECTS coming from...
@@ -460,7 +460,7 @@ void WebAudioTestMethods::webAudioGetDeviceInfo()
             {
                 // These values are (currently) returned from
                 // WebAudioPlayerServerInternal::getDeviceInfo
-                constexpr int kMaximumFramesMinValue{2560};
+                constexpr int kMaximumFramesMinValue{5120};
                 constexpr int kPreferredFramesMinValue{640};
 
                 EXPECT_GE(resp.maximum_frames(), kMaximumFramesMinValue);
