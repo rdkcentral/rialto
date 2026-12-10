@@ -599,6 +599,9 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersSucc
 {
     loadGstPlayer();
     const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::VIDEO, "video/h264");
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, allSourcesAttached());
+    EXPECT_TRUE(m_mediaPipeline->allSourcesAttached());
     auto gstWrapper = std::make_shared<::testing::StrictMock<GstWrapperMock>>();
     auto glibWrapper = std::make_shared<::testing::StrictMock<GlibWrapperMock>>();
     auto metrics = std::make_shared<RialtoMetrics>(nullptr, gstWrapper, glibWrapper);
@@ -620,43 +623,66 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersSucc
     EXPECT_EQ(1234U, timestamp);
 }
 
-TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersReadsSinkStatsForAudioSource)
+TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersFailsForAudioSource)
 {
     loadGstPlayer();
     const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::AUDIO, "audio/x-opus");
-    auto gstWrapper = std::make_shared<::testing::StrictMock<GstWrapperMock>>();
-    auto glibWrapper = std::make_shared<::testing::StrictMock<GlibWrapperMock>>();
-    auto getStats = [this](const MediaSourceType &mediaSourceType, uint64_t &rendered, uint64_t &dropped)
-    { return m_gstPlayerMock->getStats(mediaSourceType, rendered, dropped); };
-    auto metrics = std::make_shared<RialtoMetrics>(getStats, gstWrapper, glibWrapper);
-
     mainThreadWillEnqueueTaskAndWait();
-    EXPECT_CALL(*m_gstPlayerMock, getRialtoMetrics()).WillOnce(Return(metrics));
-    EXPECT_CALL(*m_gstPlayerMock, getStats(MediaSourceType::AUDIO, _, _))
-        .WillOnce(Invoke(
-            [](const MediaSourceType &, uint64_t &rendered, uint64_t &dropped)
-            {
-                rendered = 55;
-                dropped = 3;
-                return true;
-            }));
+    EXPECT_CALL(*m_gstPlayerMock, allSourcesAttached());
+    EXPECT_TRUE(m_mediaPipeline->allSourcesAttached());
 
     uint64_t renderedFrames{0};
     uint64_t droppedFrames{0};
     uint64_t corruptedFrames{0};
     uint64_t timestamp{0};
-    EXPECT_TRUE(m_mediaPipeline->getFrameCounters(m_kSessionId, sourceId, renderedFrames, droppedFrames,
-                                                  corruptedFrames, timestamp));
-    EXPECT_EQ(55U, renderedFrames);
-    EXPECT_EQ(3U, droppedFrames);
-    EXPECT_EQ(0U, corruptedFrames);
-    EXPECT_GT(timestamp, 0U);
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_FALSE(m_mediaPipeline->getFrameCounters(m_kSessionId, sourceId, renderedFrames, droppedFrames,
+                                                   corruptedFrames, timestamp));
+}
+
+TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersFailsBeforeAllSourcesAttached)
+{
+    loadGstPlayer();
+    const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::VIDEO, "video/h264");
+    mainThreadWillEnqueueTaskAndWait();
+
+    uint64_t renderedFrames{0};
+    uint64_t droppedFrames{0};
+    uint64_t corruptedFrames{0};
+    uint64_t timestamp{0};
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_FALSE(m_mediaPipeline->getFrameCounters(m_kSessionId, sourceId, renderedFrames, droppedFrames,
+                                                   corruptedFrames, timestamp));
+}
+
+TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersFailsInFailureState)
+{
+    loadGstPlayer();
+    const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::VIDEO, "video/h264");
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, allSourcesAttached());
+    EXPECT_TRUE(m_mediaPipeline->allSourcesAttached());
+
+    mainThreadWillEnqueueTask();
+    EXPECT_CALL(*m_mediaPipelineClientMock, notifyPlaybackState(PlaybackState::FAILURE));
+    m_gstPlayerCallback->notifyPlaybackState(PlaybackState::FAILURE);
+
+    uint64_t renderedFrames{0};
+    uint64_t droppedFrames{0};
+    uint64_t corruptedFrames{0};
+    uint64_t timestamp{0};
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_FALSE(m_mediaPipeline->getFrameCounters(m_kSessionId, sourceId, renderedFrames, droppedFrames,
+                                                   corruptedFrames, timestamp));
 }
 
 TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersRefreshesSinkStats)
 {
     loadGstPlayer();
     const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::VIDEO, "video/h264");
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, allSourcesAttached());
+    EXPECT_TRUE(m_mediaPipeline->allSourcesAttached());
     auto gstWrapper = std::make_shared<::testing::StrictMock<GstWrapperMock>>();
     auto glibWrapper = std::make_shared<::testing::StrictMock<GlibWrapperMock>>();
     auto getStats = [this](const MediaSourceType &mediaSourceType, uint64_t &rendered, uint64_t &dropped)
@@ -699,6 +725,9 @@ TEST_F(RialtoServerMediaPipelineMiscellaneousFunctionsTest, GetFrameCountersRead
 {
     loadGstPlayer();
     const int32_t sourceId = attachSource(firebolt::rialto::MediaSourceType::VIDEO, "video/h264");
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, allSourcesAttached());
+    EXPECT_TRUE(m_mediaPipeline->allSourcesAttached());
     auto gstWrapper = std::make_shared<::testing::StrictMock<GstWrapperMock>>();
     auto glibWrapper = std::make_shared<::testing::StrictMock<GlibWrapperMock>>();
     auto getStats = [this](const MediaSourceType &mediaSourceType, uint64_t &rendered, uint64_t &dropped)

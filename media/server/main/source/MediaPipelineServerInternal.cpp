@@ -609,6 +609,24 @@ bool MediaPipelineServerInternal::getFrameCountersInternal(int32_t sessionId, in
         return false;
     }
 
+    if (sourceIter->first != MediaSourceType::VIDEO)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to get frame counters - sourceId: %d is not a video source", sourceId);
+        return false;
+    }
+
+    if (!m_wasAllSourcesAttachedCalled)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to get frame counters - allSourcesAttached has not been called");
+        return false;
+    }
+
+    if (m_currentPlaybackState == PlaybackState::FAILURE)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to get frame counters - playback is in FAILURE state");
+        return false;
+    }
+
     const auto metrics = m_gstPlayer->getRialtoMetrics();
     if (!metrics)
     {
