@@ -17,6 +17,7 @@
 # limitations under the License.
 #
 
+
 set(RialtoLogging_HEADERS
     include/RialtoLogging.h
     )

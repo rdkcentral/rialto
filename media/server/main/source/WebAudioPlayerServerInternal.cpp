@@ -22,6 +22,7 @@
 
 #include "RialtoServerLogging.h"
 #include "WebAudioPlayerServerInternal.h"
+#include "rdk_perf.h"
 
 namespace
 {
@@ -125,7 +126,11 @@ WebAudioPlayerServerInternal::WebAudioPlayerServerInternal(
     m_mainThreadClientId = m_mainThread->registerClient();
 
     bool result = false;
-    auto task = [&]() { result = initWebAudioPlayerInternal(audioMimeType, webAudioConfig, gstPlayerFactory); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::WebAudioPlayerServerInternal::WebAudioPlayerServerInternal");
+        result = initWebAudioPlayerInternal(audioMimeType, webAudioConfig, gstPlayerFactory);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     if (!result)
@@ -188,6 +193,7 @@ WebAudioPlayerServerInternal::~WebAudioPlayerServerInternal()
 
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::WebAudioPlayerServerInternal::~WebAudioPlayerServerInternal");
         if (m_writeDataTimer && (m_writeDataTimer->isActive()))
         {
             m_writeDataTimer->cancel();
@@ -208,7 +214,11 @@ bool WebAudioPlayerServerInternal::play()
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
-    auto task = [&]() { m_gstPlayer->play(); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::WebAudioPlayerServerInternal::play");
+        m_gstPlayer->play();
+    };
 
     m_mainThread->enqueueTask(m_mainThreadClientId, task);
 
@@ -219,7 +229,11 @@ bool WebAudioPlayerServerInternal::pause()
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
-    auto task = [&]() { m_gstPlayer->pause(); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::WebAudioPlayerServerInternal::pause");
+        m_gstPlayer->pause();
+    };
 
     m_mainThread->enqueueTask(m_mainThreadClientId, task);
 
@@ -232,6 +246,7 @@ bool WebAudioPlayerServerInternal::setEos()
 
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::WebAudioPlayerServerInternal::setEos");
         if (0 != getQueuedFramesInShm())
         {
             m_isEosRequested = true;
@@ -260,6 +275,7 @@ bool WebAudioPlayerServerInternal::getBufferAvailable(uint32_t &availableFrames,
 
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::WebAudioPlayerServerInternal::getBufferAvailable");
         *webAudioShmInfo = m_availableBuffer;
         availableFrames = (m_availableBuffer.lengthMain + m_availableBuffer.lengthWrap) / m_bytesPerFrame;
 
@@ -279,6 +295,7 @@ bool WebAudioPlayerServerInternal::getBufferDelay(uint32_t &delayFrames)
     bool status = false;
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::WebAudioPlayerServerInternal::getBufferDelay");
         // Gstreamer returns a uint64, so check the value first
         uint64_t queuedFrames = (m_gstPlayer->getQueuedBytes() / m_bytesPerFrame) + getQueuedFramesInShm();
         if (queuedFrames > std::numeric_limits<uint32_t>::max())
@@ -303,6 +320,7 @@ bool WebAudioPlayerServerInternal::writeBuffer(const uint32_t numberOfFrames, vo
     bool result = false;
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::WebAudioPlayerServerInternal::writeBuffer");
         // data can be ignored, the frames should be written to the shared memory
         result = writeBufferInternal(numberOfFrames);
     };
@@ -485,7 +503,11 @@ bool WebAudioPlayerServerInternal::setVolume(double volume)
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
-    auto task = [&, volume]() { m_gstPlayer->setVolume(volume); };
+    auto task = [&, volume]()
+    {
+        RDKPerf perf("MainThreadTask::WebAudioPlayerServerInternal::setVolume");
+        m_gstPlayer->setVolume(volume);
+    };
 
     m_mainThread->enqueueTask(m_mainThreadClientId, task);
 
@@ -497,7 +519,11 @@ bool WebAudioPlayerServerInternal::getVolume(double &volume)
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result = false;
-    auto task = [&]() { result = m_gstPlayer->getVolume(volume); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::WebAudioPlayerServerInternal::getVolume");
+        result = m_gstPlayer->getVolume(volume);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
 
@@ -515,6 +541,7 @@ void WebAudioPlayerServerInternal::notifyState(WebAudioPlayerState state)
 
     auto task = [&, state]()
     {
+        RDKPerf perf("MainThreadTask::WebAudioPlayerServerInternal::notifyState");
         if (m_webAudioPlayerClient)
         {
             m_webAudioPlayerClient->notifyState(state);
@@ -546,6 +573,7 @@ void WebAudioPlayerServerInternal::handleWriteDataTimer()
 
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::WebAudioPlayerServerInternal::handleWriteDataTimer");
         if (!writeStoredBuffers())
         {
             // Not all data was written to gstreamer, restart the timer
@@ -571,7 +599,11 @@ void WebAudioPlayerServerInternal::ping(std::unique_ptr<IHeartbeatHandler> &&hea
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
-    auto task = [&]() { m_gstPlayer->ping(std::move(heartbeatHandler)); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::WebAudioPlayerServerInternal::ping");
+        m_gstPlayer->ping(std::move(heartbeatHandler));
+    };
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
 }
 }; // namespace firebolt::rialto::server

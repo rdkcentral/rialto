@@ -22,6 +22,7 @@
 #include "MediaKeySession.h"
 #include "MediaKeysCommon.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server
 {
@@ -151,6 +152,7 @@ void MediaKeySession::getChallenge()
     RIALTO_SERVER_LOG_DEBUG("entry:");
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::MediaKeySession::getChallenge");
         uint32_t challengeSize = 0;
         MediaKeyErrorStatus status = m_ocdmSession->getChallengeData(m_kIsLDL, nullptr, &challengeSize);
         if (challengeSize == 0)
@@ -408,6 +410,7 @@ void MediaKeySession::onProcessChallenge(const char url[], const uint8_t challen
     std::vector<unsigned char> challengeVec = std::vector<unsigned char>{challenge, challenge + challengeLength};
     auto task = [&, urlStr, challengeVec]()
     {
+        RDKPerf perf("MainThreadTask::MediaKeySession::onProcessChallenge");
         std::shared_ptr<IMediaKeysClient> client = m_mediaKeysClient.lock();
         if (client)
         {
@@ -430,6 +433,7 @@ void MediaKeySession::onKeyUpdated(const uint8_t keyId[], const uint8_t keyIdLen
     std::vector<unsigned char> keyIdVec = std::vector<unsigned char>{keyId, keyId + keyIdLength};
     auto task = [&, keyIdVec]()
     {
+        RDKPerf perf("MainThreadTask::MediaKeySession::onKeyUpdated");
         std::shared_ptr<IMediaKeysClient> client = m_mediaKeysClient.lock();
         if (client)
         {
@@ -444,6 +448,7 @@ void MediaKeySession::onAllKeysUpdated()
 {
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::MediaKeySession::onAllKeysUpdated");
         std::shared_ptr<IMediaKeysClient> client = m_mediaKeysClient.lock();
         if (client)
         {

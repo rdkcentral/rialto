@@ -78,7 +78,7 @@ void GstDispatcherThread::gstBusEventHandler(GstElement *pipeline)
                 {
                     GstState oldState, newState, pending;
                     m_gstWrapper->gstMessageParseStateChanged(message, &oldState, &newState, &pending);
-                    fprintf(stderr, "bvanav-dbg: GstDispatcherThread::gstBusEventHandler GST_MESSAGE_STATE_CHANGED old: %s, new: %s\n", m_gstWrapper->gstElementStateGetName(oldState), m_gstWrapper->gstElementStateGetName(newState));
+                    // fprintf(stderr, "bvanav-dbg: GstDispatcherThread::gstBusEventHandler GST_MESSAGE_STATE_CHANGED old: %s, new: %s\n", m_gstWrapper->gstElementStateGetName(oldState), m_gstWrapper->gstElementStateGetName(newState));
                     
                     switch (newState)
                     {

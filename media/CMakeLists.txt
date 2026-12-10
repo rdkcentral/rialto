@@ -23,6 +23,7 @@ set( CMAKE_CXX_STANDARD_REQUIRED ON )
 include( CheckCXXCompilerFlag )
 
 find_package(Systemd REQUIRED)
+find_package(RdkPerf REQUIRED)
 
 add_subdirectory(public)
 add_subdirectory(common)

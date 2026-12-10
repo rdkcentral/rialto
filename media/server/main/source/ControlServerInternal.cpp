@@ -20,6 +20,7 @@
 #include "ControlServerInternal.h"
 #include "RialtoServerLogging.h"
 #include <stdexcept>
+#include "rdk_perf.h"
 
 namespace
 {
@@ -101,6 +102,7 @@ void ControlServerInternal::ack(int32_t ackId)
     RIALTO_SERVER_LOG_DEBUG("Control with id: %d received ack for ping: %d", m_controlId, ackId);
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::ControlServerInternal::ack");
         if (!m_heartbeatHandler)
         {
             RIALTO_SERVER_LOG_WARN("No heartbeatHandler present for control with id: %d", m_controlId);
@@ -121,6 +123,7 @@ void ControlServerInternal::setApplicationState(const ApplicationState &state)
     RIALTO_SERVER_LOG_MIL("Notify rialto client about state changed to: %s", convertApplicationState(state));
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::ControlServerInternal::setApplicationState");
         m_currentState = state;
         if (m_client)
             m_client->notifyApplicationState(state);
@@ -133,6 +136,7 @@ void ControlServerInternal::ping(std::unique_ptr<IHeartbeatHandler> &&heartbeatH
     RIALTO_SERVER_LOG_DEBUG("Control with id: %d will send ping with id: %d", m_controlId, heartbeatHandler->id());
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::ControlServerInternal::ping");
         if (m_currentState != ApplicationState::RUNNING)
         {
             RIALTO_SERVER_LOG_DEBUG("Control with id: %d in INACTIVE state. Ack immediately for ping with id: %d",

@@ -64,6 +64,7 @@ target_link_libraries(
         protobuf::libprotobuf
 
         ${SYSTEMD_LIBRARIES}
+        ${RDKPERF_LIBRARIES}
 )
 
 if( NATIVE_BUILD )

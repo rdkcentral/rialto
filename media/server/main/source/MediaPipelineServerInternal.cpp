@@ -29,6 +29,7 @@
 #include "NeedMediaData.h"
 #include "RialtoServerLogging.h"
 #include "TypeConverters.h"
+#include "rdk_perf.h"
 
 namespace
 {
@@ -153,6 +154,7 @@ MediaPipelineServerInternal::MediaPipelineServerInternal(
     bool result = false;
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::MediaPipelineServerInternal");
         if (!m_shmBuffer->mapPartition(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_sessionId))
         {
             RIALTO_SERVER_LOG_ERROR("Unable to map shm partition");
@@ -176,6 +178,7 @@ MediaPipelineServerInternal::~MediaPipelineServerInternal()
 
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::~MediaPipelineServerInternal");
         for (const auto &timer : m_needMediaDataTimers)
         {
             if (timer.second && timer.second->isActive())
@@ -199,7 +202,11 @@ bool MediaPipelineServerInternal::load(MediaType type, const std::string &mimeTy
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = loadInternal(type, mimeType, url, isLive); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::load");
+        result = loadInternal(type, mimeType, url, isLive);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -235,7 +242,11 @@ bool MediaPipelineServerInternal::attachSource(const std::unique_ptr<MediaSource
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = attachSourceInternal(source); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::attachSource");
+        result = attachSourceInternal(source);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -275,9 +286,9 @@ bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<Med
         return false;
     }
 
-    fprintf(stderr, "bvanav-dbg: Before gst attachSource sourceType: %s\n", sourceType);
+    // fprintf(stderr, "bvanav-dbg: Before gst attachSource sourceType: %s\n", sourceType);
     m_gstPlayer->attachSource(source);
-    fprintf(stderr, "bvanav-dbg: After attachSource sourceType: %s\n", sourceType);
+    // fprintf(stderr, "bvanav-dbg: After attachSource sourceType: %s\n", sourceType);
 
     const auto kSourceIter = m_attachedSources.find(source->getType());
     if (m_attachedSources.cend() == kSourceIter)
@@ -302,7 +313,11 @@ bool MediaPipelineServerInternal::removeSource(int32_t id)
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = removeSourceInternal(id); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::removeSource");
+        result = removeSourceInternal(id);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -339,7 +354,11 @@ bool MediaPipelineServerInternal::allSourcesAttached()
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = allSourcesAttachedInternal(); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::allSourcesAttached");
+        result = allSourcesAttachedInternal();
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -369,7 +388,11 @@ bool MediaPipelineServerInternal::play(bool &async)
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = playInternal(async); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::play");
+        result = playInternal(async);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -392,7 +415,11 @@ bool MediaPipelineServerInternal::pause()
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = pauseInternal(); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::pause");
+        result = pauseInternal();
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -415,7 +442,11 @@ bool MediaPipelineServerInternal::stop()
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = stopInternal(); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::stop");
+        result = stopInternal();
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -438,7 +469,11 @@ bool MediaPipelineServerInternal::setPlaybackRate(double rate)
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = setPlaybackRateInternal(rate); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setPlaybackRate");
+        result = setPlaybackRateInternal(rate);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -467,7 +502,11 @@ bool MediaPipelineServerInternal::setPosition(int64_t position)
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = setPositionInternal(position); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setPosition");
+        result = setPositionInternal(position);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -513,7 +552,11 @@ bool MediaPipelineServerInternal::getStats(int32_t sourceId, uint64_t &renderedF
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = getStatsInternal(sourceId, renderedFrames, droppedFrames); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::getStats");
+        result = getStatsInternal(sourceId, renderedFrames, droppedFrames);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -541,7 +584,11 @@ bool MediaPipelineServerInternal::setImmediateOutput(int32_t sourceId, bool imme
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = setImmediateOutputInternal(sourceId, immediateOutput); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setImmediateOutput");
+        result = setImmediateOutputInternal(sourceId, immediateOutput);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -571,7 +618,11 @@ bool MediaPipelineServerInternal::getImmediateOutput(int32_t sourceId, bool &imm
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = getImmediateOutputInternal(sourceId, immediateOutput); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::getImmediateOutput");
+        result = getImmediateOutputInternal(sourceId, immediateOutput);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -599,7 +650,11 @@ bool MediaPipelineServerInternal::setVideoWindow(uint32_t x, uint32_t y, uint32_
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = setVideoWindowInternal(x, y, width, height); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setVideoWindow");
+        result = setVideoWindowInternal(x, y, width, height);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -622,7 +677,11 @@ bool MediaPipelineServerInternal::haveData(MediaSourceStatus status, uint32_t ne
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = haveDataInternal(status, needDataRequestId); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::haveData");
+        result = haveDataInternal(status, needDataRequestId);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -700,7 +759,11 @@ bool MediaPipelineServerInternal::haveData(MediaSourceStatus status, uint32_t nu
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = haveDataInternal(status, numFrames, needDataRequestId); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::haveDataWithNumFrames");
+        result = haveDataInternal(status, numFrames, needDataRequestId);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -743,7 +806,7 @@ bool MediaPipelineServerInternal::haveDataInternal(MediaSourceStatus status, uin
             counter = 0;
         }
         
-        fprintf(stderr, "bvanav-dbg: haveDataInternal invokes scheduleNotifyNeedMediaData status: %s, sourceType: %s\n", toString(status), common::convertMediaSourceType(mediaSourceType));
+        // fprintf(stderr, "bvanav-dbg: haveDataInternal invokes scheduleNotifyNeedMediaData status: %s, sourceType: %s\n", toString(status), common::convertMediaSourceType(mediaSourceType));
         scheduleNotifyNeedMediaData(mediaSourceType);
         return true;
     }
@@ -803,7 +866,11 @@ void MediaPipelineServerInternal::ping(std::unique_ptr<IHeartbeatHandler> &&hear
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
-    auto task = [&]() { pingInternal(std::move(heartbeatHandler)); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::ping");
+        pingInternal(std::move(heartbeatHandler));
+    };
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
 }
 
@@ -824,7 +891,11 @@ bool MediaPipelineServerInternal::renderFrame()
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = renderFrameInternal(); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::renderFrame");
+        result = renderFrameInternal();
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -848,7 +919,11 @@ bool MediaPipelineServerInternal::setVolume(double targetVolume, uint32_t volume
 
     m_isSetVolumeInProgress = true;
     bool result;
-    auto task = [&]() { result = setVolumeInternal(targetVolume, volumeDuration, easeType); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setVolume");
+        result = setVolumeInternal(targetVolume, volumeDuration, easeType);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -875,7 +950,11 @@ bool MediaPipelineServerInternal::getVolume(double &currentVolume)
     if (m_isSetVolumeInProgress)
     {
         bool result;
-        auto task = [&]() { result = getVolumeInternal(currentVolume); };
+        auto task = [&]()
+        {
+            RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::getVolume");
+            result = getVolumeInternal(currentVolume);
+        };
 
         m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
         return result;
@@ -901,7 +980,11 @@ bool MediaPipelineServerInternal::setMute(std::int32_t sourceId, bool mute)
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = setMuteInternal(sourceId, mute); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setMute");
+        result = setMuteInternal(sourceId, mute);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -935,7 +1018,11 @@ bool MediaPipelineServerInternal::getMute(std::int32_t sourceId, bool &mute)
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = getMuteInternal(sourceId, mute); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::getMute");
+        result = getMuteInternal(sourceId, mute);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -967,7 +1054,11 @@ bool MediaPipelineServerInternal::setTextTrackIdentifier(const std::string &text
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = setTextTrackIdentifierInternal(textTrackIdentifier); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setTextTrackIdentifier");
+        result = setTextTrackIdentifierInternal(textTrackIdentifier);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -993,7 +1084,11 @@ bool MediaPipelineServerInternal::getTextTrackIdentifier(std::string &textTrackI
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = getTextTrackIdentifierInternal(textTrackIdentifier); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::getTextTrackIdentifier");
+        result = getTextTrackIdentifierInternal(textTrackIdentifier);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1017,7 +1112,11 @@ bool MediaPipelineServerInternal::flush(int32_t sourceId, bool resetTime, bool &
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = flushInternal(sourceId, resetTime, async); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::flush");
+        result = flushInternal(sourceId, resetTime, async);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1028,7 +1127,11 @@ bool MediaPipelineServerInternal::setLowLatency(bool lowLatency)
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = setLowLatencyInternal(lowLatency); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setLowLatency");
+        result = setLowLatencyInternal(lowLatency);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1053,7 +1156,11 @@ bool MediaPipelineServerInternal::setSync(bool sync)
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = setSyncInternal(sync); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setSync");
+        result = setSyncInternal(sync);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1076,7 +1183,11 @@ bool MediaPipelineServerInternal::getSync(bool &sync)
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = getSyncInternal(sync); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::getSync");
+        result = getSyncInternal(sync);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1099,7 +1210,11 @@ bool MediaPipelineServerInternal::setSyncOff(bool syncOff)
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = setSyncOffInternal(syncOff); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setSyncOff");
+        result = setSyncOffInternal(syncOff);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1122,7 +1237,11 @@ bool MediaPipelineServerInternal::setStreamSyncMode(int32_t sourceId, int32_t st
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = setStreamSyncModeInternal(sourceId, streamSyncMode); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setStreamSyncMode");
+        result = setStreamSyncModeInternal(sourceId, streamSyncMode);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1154,7 +1273,11 @@ bool MediaPipelineServerInternal::getStreamSyncMode(int32_t &streamSyncMode)
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = getStreamSyncModeInternal(streamSyncMode); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::getStreamSyncMode");
+        result = getStreamSyncModeInternal(streamSyncMode);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1207,7 +1330,11 @@ bool MediaPipelineServerInternal::setSourcePosition(int32_t sourceId, int64_t po
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = setSourcePositionInternal(sourceId, position, resetTime, appliedRate, stopPosition); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setSourcePosition");
+        result = setSourcePositionInternal(sourceId, position, resetTime, appliedRate, stopPosition);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1246,7 +1373,11 @@ bool MediaPipelineServerInternal::setSubtitleOffset(int32_t sourceId, int64_t po
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = setSubtitleOffsetInternal(sourceId, position); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setSubtitleOffset");
+        result = setSubtitleOffsetInternal(sourceId, position);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1277,7 +1408,11 @@ bool MediaPipelineServerInternal::processAudioGap(int64_t position, uint32_t dur
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result;
-    auto task = [&]() { result = processAudioGapInternal(position, duration, discontinuityGap, audioAac); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::processAudioGap");
+        result = processAudioGapInternal(position, duration, discontinuityGap, audioAac);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1298,7 +1433,11 @@ bool MediaPipelineServerInternal::processAudioGapInternal(int64_t position, uint
 bool MediaPipelineServerInternal::setBufferingLimit(uint32_t limitBufferingMs)
 {
     bool result;
-    auto task = [&]() { result = setBufferingLimitInternal(limitBufferingMs); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setBufferingLimit");
+        result = setBufferingLimitInternal(limitBufferingMs);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1318,7 +1457,11 @@ bool MediaPipelineServerInternal::setBufferingLimitInternal(uint32_t limitBuffer
 bool MediaPipelineServerInternal::getBufferingLimit(uint32_t &limitBufferingMs)
 {
     bool result;
-    auto task = [&]() { result = getBufferingLimitInternal(limitBufferingMs); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::getBufferingLimit");
+        result = getBufferingLimitInternal(limitBufferingMs);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1337,7 +1480,11 @@ bool MediaPipelineServerInternal::getBufferingLimitInternal(uint32_t &limitBuffe
 bool MediaPipelineServerInternal::setUseBuffering(bool useBuffering)
 {
     bool result;
-    auto task = [&]() { result = setUseBufferingInternal(useBuffering); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::setUseBuffering");
+        result = setUseBufferingInternal(useBuffering);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1357,7 +1504,11 @@ bool MediaPipelineServerInternal::setUseBufferingInternal(bool useBuffering)
 bool MediaPipelineServerInternal::getUseBuffering(bool &useBuffering)
 {
     bool result;
-    auto task = [&]() { result = getUseBufferingInternal(useBuffering); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::getUseBuffering");
+        result = getUseBufferingInternal(useBuffering);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1376,7 +1527,11 @@ bool MediaPipelineServerInternal::getUseBufferingInternal(bool &useBuffering)
 bool MediaPipelineServerInternal::switchSource(const std::unique_ptr<MediaSource> &source)
 {
     bool result;
-    auto task = [&]() { result = switchSourceInternal(source); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::switchSource");
+        result = switchSourceInternal(source);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -1399,7 +1554,11 @@ AddSegmentStatus MediaPipelineServerInternal::addSegment(uint32_t needDataReques
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     AddSegmentStatus status{AddSegmentStatus::ERROR};
-    auto task = [&]() { status = addSegmentInternal(needDataRequestId, mediaSegment); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::addSegment");
+        status = addSegmentInternal(needDataRequestId, mediaSegment);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -1428,6 +1587,7 @@ void MediaPipelineServerInternal::notifyPlaybackState(PlaybackState state)
 
     auto task = [&, state]()
     {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::notifyPlaybackState");
         m_currentPlaybackState = state;
         if (m_mediaPipelineClient)
         {
@@ -1449,10 +1609,11 @@ bool MediaPipelineServerInternal::notifyNeedMediaData(MediaSourceType mediaSourc
 
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::notifyNeedMediaData");
         result = notifyNeedMediaDataInternal(mediaSourceType);
         if (result)
         {
-            fprintf(stderr, "bvanav-dbg: notifyNeedMediaData decreaseNeedMediaDataDelay sourceType: %s\n", common::convertMediaSourceType(mediaSourceType));
+            // fprintf(stderr, "bvanav-dbg: notifyNeedMediaData decreaseNeedMediaDataDelay sourceType: %s\n", common::convertMediaSourceType(mediaSourceType));
             m_needDataDelayCalculator.decreaseNeedMediaDataDelay(mediaSourceType);
         }
     };
@@ -1503,7 +1664,11 @@ bool MediaPipelineServerInternal::notifyNeedMediaDataWithDelay(MediaSourceType m
     // action being taken
     bool result{true};
 
-    auto task = [&]() { result = notifyNeedMediaDataWithDelayInternal(mediaSourceType); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::notifyNeedMediaDataWithDelay");
+        result = notifyNeedMediaDataWithDelayInternal(mediaSourceType);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
 
@@ -1542,6 +1707,7 @@ void MediaPipelineServerInternal::notifyPosition(std::int64_t position)
 
     auto task = [&, position]()
     {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::notifyPosition");
         if (m_mediaPipelineClient)
         {
             m_mediaPipelineClient->notifyPosition(position);
@@ -1557,6 +1723,7 @@ void MediaPipelineServerInternal::notifyNetworkState(NetworkState state)
 
     auto task = [&, state]()
     {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::notifyNetworkState");
         if (m_mediaPipelineClient)
         {
             m_mediaPipelineClient->notifyNetworkState(state);
@@ -1570,7 +1737,11 @@ void MediaPipelineServerInternal::clearActiveRequestsCache()
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
-    auto task = [&]() { m_activeRequests->clear(); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::clearActiveRequestsCache");
+        m_activeRequests->clear();
+    };
 
     m_mainThread->enqueueTask(m_mainThreadClientId, task);
 }
@@ -1579,7 +1750,11 @@ void MediaPipelineServerInternal::invalidateActiveRequests(const MediaSourceType
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
-    auto task = [&, type]() { m_activeRequests->erase(type); };
+    auto task = [&, type]()
+    {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::invalidateActiveRequests");
+        m_activeRequests->erase(type);
+    };
 
     m_mainThread->enqueueTask(m_mainThreadClientId, task);
 }
@@ -1590,6 +1765,7 @@ void MediaPipelineServerInternal::notifyQos(MediaSourceType mediaSourceType, con
 
     auto task = [&, mediaSourceType, qosInfo]()
     {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::notifyQos");
         if (m_mediaPipelineClient)
         {
             const auto kSourceIter = m_attachedSources.find(mediaSourceType);
@@ -1612,6 +1788,7 @@ void MediaPipelineServerInternal::notifyBufferUnderflow(MediaSourceType mediaSou
 
     auto task = [&, mediaSourceType]()
     {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::notifyBufferUnderflow");
         m_needDataDelayCalculator.resetMediaDataDelay(mediaSourceType);
         if (m_mediaPipelineClient)
         {
@@ -1635,6 +1812,7 @@ void MediaPipelineServerInternal::notifyFirstFrameReceived(MediaSourceType media
 
     auto task = [&, mediaSourceType]()
     {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::notifyFirstFrameReceived");
         if (m_mediaPipelineClient)
         {
             const auto kSourceIter = m_attachedSources.find(mediaSourceType);
@@ -1657,6 +1835,7 @@ void MediaPipelineServerInternal::notifyPlaybackError(MediaSourceType mediaSourc
 
     auto task = [&, mediaSourceType, error]()
     {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::notifyPlaybackError");
         if (m_mediaPipelineClient)
         {
             const auto kSourceIter = m_attachedSources.find(mediaSourceType);
@@ -1679,6 +1858,7 @@ void MediaPipelineServerInternal::notifySourceFlushed(MediaSourceType mediaSourc
 
     auto task = [&, mediaSourceType]()
     {
+        RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::notifySourceFlushed");
         if (m_mediaPipelineClient)
         {
             const auto kSourceIter = m_attachedSources.find(mediaSourceType);
@@ -1725,6 +1905,7 @@ void MediaPipelineServerInternal::scheduleNotifyNeedMediaData(MediaSourceType me
                                   ->enqueueTask(m_mainThreadClientId,
                                                 [this, mediaSourceType]()
                                                 {
+                                                    RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::scheduleNotifyNeedMediaData");
                                                     m_needMediaDataTimers.erase(mediaSourceType);
                                                     if (!notifyNeedMediaDataInternal(mediaSourceType))
                                                     {
@@ -1736,7 +1917,7 @@ void MediaPipelineServerInternal::scheduleNotifyNeedMediaData(MediaSourceType me
                                                     }
                                                     else if(m_currentPlaybackState == PlaybackState::PLAYING)
                                                     {
-                                                        fprintf(stderr, "bvanav-dbg: scheduleNotifyNeedMediaData increaseNeedMediaDataDelay sourceType: %s\n", common::convertMediaSourceType(mediaSourceType));
+                                                        // fprintf(stderr, "bvanav-dbg: scheduleNotifyNeedMediaData increaseNeedMediaDataDelay sourceType: %s\n", common::convertMediaSourceType(mediaSourceType));
                                                         m_needDataDelayCalculator.increaseNeedMediaDataDelay(
                                                             mediaSourceType);
                                                     }

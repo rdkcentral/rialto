@@ -21,6 +21,7 @@
 
 #include "MediaKeysServerInternal.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto
 {
@@ -126,6 +127,7 @@ MediaKeysServerInternal::MediaKeysServerInternal(
     bool result = false;
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::MediaKeysServerInternal");
         m_ocdmSystem = ocdmSystemFactory->createOcdmSystem(keySystem);
         if (!m_ocdmSystem)
         {
@@ -150,6 +152,7 @@ MediaKeysServerInternal::~MediaKeysServerInternal()
 
     auto task = [&]()
     {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::~MediaKeysServerInternal");
         m_ocdmSystem.reset();
 
         m_mainThread->unregisterClient(m_mainThreadClientId);
@@ -163,7 +166,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::selectKeyId(int32_t keySessionId, c
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = selectKeyIdInternal(keySessionId, keyId); };
+    auto task = [&]() 
+    { 
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::selectKeyId");
+        status = selectKeyIdInternal(keySessionId, keyId); 
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -193,7 +200,11 @@ bool MediaKeysServerInternal::containsKey(int32_t keySessionId, const std::vecto
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     bool result{false};
-    auto task = [&]() { result = containsKeyInternal(keySessionId, keyId); };
+    auto task = [&]() 
+    { 
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::containsKey");
+        result = containsKeyInternal(keySessionId, keyId); 
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
@@ -218,7 +229,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::createKeySession(KeySessionType ses
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = createKeySessionInternal(sessionType, client, isLDL, keySessionId); };
+    auto task = [&]() 
+    { 
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::createKeySession"); 
+        status = createKeySessionInternal(sessionType, client, isLDL, keySessionId); 
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -249,7 +264,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::generateRequest(int32_t keySessionI
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = generateRequestInternal(keySessionId, initDataType, initData); };
+    auto task = [&]() 
+    { 
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::generateRequest"); 
+        status = generateRequestInternal(keySessionId, initDataType, initData); 
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -279,7 +298,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::loadSession(int32_t keySessionId)
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = loadSessionInternal(keySessionId); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::loadSession");
+        status = loadSessionInternal(keySessionId);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -308,7 +331,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::updateSession(int32_t keySessionId,
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = updateSessionInternal(keySessionId, responseData); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::updateSession");
+        status = updateSessionInternal(keySessionId, responseData);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -338,7 +365,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::setDrmHeader(int32_t keySessionId, 
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = setDrmHeaderInternal(keySessionId, requestData); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::setDrmHeader");
+        status = setDrmHeaderInternal(keySessionId, requestData);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -369,7 +400,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::closeKeySession(int32_t keySessionI
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = closeKeySessionInternal(keySessionId); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::closeKeySession");
+        status = closeKeySessionInternal(keySessionId);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -398,7 +433,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::removeKeySession(int32_t keySession
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = removeKeySessionInternal(keySessionId); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::removeKeySession");
+        status = removeKeySessionInternal(keySessionId);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -427,7 +466,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::deleteDrmStore()
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = m_ocdmSystem->deleteSecureStore(); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::deleteDrmStore");
+        status = m_ocdmSystem->deleteSecureStore();
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -438,7 +481,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::deleteKeyStore()
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = m_ocdmSystem->deleteKeyStore(); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::deleteKeyStore");
+        status = m_ocdmSystem->deleteKeyStore();
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -450,7 +497,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::getDrmStoreHash(std::vector<unsigne
     constexpr size_t kHashSize{256};
     drmStoreHash.resize(kHashSize);
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = m_ocdmSystem->getSecureStoreHash(&drmStoreHash[0], kHashSize); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::getDrmStoreHash");
+        status = m_ocdmSystem->getSecureStoreHash(&drmStoreHash[0], kHashSize);
+    };
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
 }
@@ -461,7 +512,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::getKeyStoreHash(std::vector<unsigne
     constexpr size_t kHashSize{256};
     keyStoreHash.resize(kHashSize);
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = m_ocdmSystem->getKeyStoreHash(&keyStoreHash[0], kHashSize); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::getKeyStoreHash");
+        status = m_ocdmSystem->getKeyStoreHash(&keyStoreHash[0], kHashSize);
+    };
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
 }
@@ -471,7 +526,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::getLdlSessionsLimit(uint32_t &ldlLi
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = m_ocdmSystem->getLdlSessionsLimit(&ldlLimit); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::getLdlSessionsLimit");
+        status = m_ocdmSystem->getLdlSessionsLimit(&ldlLimit);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -482,7 +541,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::getLastDrmError(int32_t keySessionI
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = getLastDrmErrorInternal(keySessionId, errorCode); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::getLastDrmError");
+        status = getLastDrmErrorInternal(keySessionId, errorCode);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -509,7 +572,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::getLastDrmErrorInternal(int32_t key
 MediaKeyErrorStatus MediaKeysServerInternal::getDrmTime(uint64_t &drmTime)
 {
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = m_ocdmSystem->getDrmTime(&drmTime); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::getDrmTime");
+        status = m_ocdmSystem->getDrmTime(&drmTime);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -520,7 +587,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::getCdmKeySessionId(int32_t keySessi
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = getCdmKeySessionIdInternal(keySessionId, cdmKeySessionId); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::getCdmKeySessionId");
+        status = getCdmKeySessionIdInternal(keySessionId, cdmKeySessionId);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -531,7 +602,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::releaseKeySession(int32_t keySessio
     RIALTO_SERVER_LOG_DEBUG("entry:");
 
     MediaKeyErrorStatus status;
-    auto task = [&]() { status = releaseKeySessionInternal(keySessionId); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::releaseKeySession");
+        status = releaseKeySessionInternal(keySessionId);
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return status;
@@ -575,7 +650,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::decrypt(int32_t keySessionId, GstBu
 
     MediaKeyErrorStatus status{MediaKeyErrorStatus::FAIL};
 
-    auto task = [&]() { status = decryptInternal(keySessionId, encrypted, caps); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::decrypt");
+        status = decryptInternal(keySessionId, encrypted, caps);
+    };
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
 
     return status;
@@ -610,7 +689,11 @@ bool MediaKeysServerInternal::isNetflixPlayreadyKeySystem() const
 void MediaKeysServerInternal::ping(std::unique_ptr<IHeartbeatHandler> &&heartbeatHandler)
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
-    auto task = [&]() { heartbeatHandler.reset(); };
+    auto task = [&]()
+    {
+        RDKPerf perf("MainThreadTask::MediaKeysServerInternal::ping");
+        heartbeatHandler.reset();
+    };
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
 }
@@ -626,7 +709,11 @@ MediaKeyErrorStatus MediaKeysServerInternal::getMetricSystemData(std::vector<uin
 
     for (int attempts = 0; bufferLength <= kMaxBufferLength; ++attempts)
     {
-        auto task = [&]() { status = m_ocdmSystem->getMetricSystemData(bufferLength, buffer); };
+        auto task = [&]()
+        {
+            RDKPerf perf("MainThreadTask::MediaKeysServerInternal::getMetricSystemData");
+            status = m_ocdmSystem->getMetricSystemData(bufferLength, buffer);
+        };
         m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
 
         if (status != MediaKeyErrorStatus::BUFFER_TOO_SMALL)
