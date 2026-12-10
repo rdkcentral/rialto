@@ -68,7 +68,7 @@ constexpr int kNoIdAssigned{-1};
 constexpr uint32_t kVideoRegionSize = 7 * 1024 * 1024; // 7MB
 constexpr uint32_t kAudioRegionSize = 1 * 1024 * 1024; // 1MB
 constexpr uint32_t kSubtitleRegionSize = 256 * 1024;   // 256kB
-constexpr uint32_t kWebAudioRegionSize = 10 * 1024;    // 10KB
+constexpr uint32_t kWebAudioRegionSize = 20 * 1024;    // 20KB
 
 std::vector<firebolt::rialto::server::SharedMemoryBuffer::Partition>
 calculatePartitionSize(firebolt::rialto::server::ISharedMemoryBuffer::MediaPlaybackType playbackType, int num)

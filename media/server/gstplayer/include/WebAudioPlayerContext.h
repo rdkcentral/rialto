@@ -36,7 +36,7 @@
 
 namespace firebolt::rialto::server
 {
-constexpr uint32_t kMaxWebAudioBytes{10 * 1024};
+constexpr uint32_t kMaxWebAudioBytes{20 * 1024};
 
 /**
  * @brief Diagnostics: when each step of the last WriteBuffer task finished. Written by the worker thread under
