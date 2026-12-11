@@ -297,6 +297,12 @@ protected:
     std::unordered_map<MediaSourceType, std::unique_ptr<firebolt::rialto::common::ITimer>> m_needMediaDataTimers;
 
     /**
+     * @brief Number of setPosition calls whose SEEK_DONE has not been received yet. Accessed only on main thread.
+     *
+     */
+    std::uint32_t m_pendingSeeks{0};
+
+    /**
      * @brief Currently attached sources
      */
     std::map<MediaSourceType, std::int32_t> m_attachedSources;
