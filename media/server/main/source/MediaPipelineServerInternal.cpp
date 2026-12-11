@@ -1996,7 +1996,7 @@ void MediaPipelineServerInternal::scheduleNotifyNeedMediaData(MediaSourceType me
                                                                                    mediaSourceType));
                                                         scheduleNotifyNeedMediaData(mediaSourceType);
                                                     }
-                                                    else
+                                                    else if (m_currentPlaybackState == PlaybackState::PLAYING)
                                                     {
                                                         m_needDataDelayCalculator.increaseNeedMediaDataDelay(
                                                             mediaSourceType);
