@@ -137,7 +137,6 @@ public:
 
     void sendLicenseRequestEvent();
     void sendLicenseRenewalEvent();
-    void sendLicenseRenewalEventWithoutUrl();
     void sendLicenseReleaseEvent();
     void sendKeyStatusesChangedEvent();
 

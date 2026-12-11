@@ -966,11 +966,6 @@ void MediaKeysModuleServiceTests::sendLicenseRenewalEvent()
     m_client->onLicenseRenewal(kKeySessionId, kLicenseRenewalMessage, kUrl);
 }
 
-void MediaKeysModuleServiceTests::sendLicenseRenewalEventWithoutUrl()
-{
-    m_client->onLicenseRenewal(kKeySessionId, kLicenseRenewalMessage);
-}
-
 void MediaKeysModuleServiceTests::sendLicenseReleaseEvent()
 {
     m_client->onLicenseRelease(kKeySessionId, kLicenseReleaseMessage, kUrl);
