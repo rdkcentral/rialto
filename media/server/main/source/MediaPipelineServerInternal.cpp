@@ -481,12 +481,12 @@ bool MediaPipelineServerInternal::setPositionInternal(int64_t position)
         return false;
     }
 
-    m_gstPlayer->setPosition(position);
-
     ++m_pendingSeeks;
     m_activeRequests->clear();
     m_needMediaDataTimers.clear();
     RIALTO_SERVER_LOG_MIL("setPosition pending (%u), NeedMediaData suspended until SEEK_DONE", m_pendingSeeks);
+
+    m_gstPlayer->setPosition(position);
 
     // Reset Eos on seek
     for (auto &isMediaTypeEos : m_isMediaTypeEosMap)

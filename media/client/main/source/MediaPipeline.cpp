@@ -216,6 +216,11 @@ bool MediaPipeline::load(MediaType type, const std::string &mimeType, const std:
 {
     RIALTO_CLIENT_LOG_DEBUG("entry:");
 
+    {
+        std::lock_guard<std::mutex> lock{m_needDataRequestMapMutex};
+        m_pendingSeeks = 0;
+    }
+
     return m_mediaPipelineIpc->load(type, mimeType, url, isLive);
 }
 
@@ -929,6 +934,8 @@ void MediaPipeline::notifyApplicationState(ApplicationState state)
     {
         // If shared memory in use, wait for it to finish before returning
         m_needDataRequestMap.clear();
+        // Playback sessions are destroyed on the server, pending seeks will not complete
+        m_pendingSeeks = 0;
     }
 }
 

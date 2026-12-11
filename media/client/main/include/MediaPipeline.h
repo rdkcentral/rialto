@@ -272,6 +272,7 @@ protected:
 
     /**
      * @brief Number of setPosition calls whose SEEK_DONE has not been received yet.
+     * Protected by m_needDataRequestMapMutex.
      */
     uint32_t m_pendingSeeks{0};
 
