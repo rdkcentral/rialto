@@ -129,8 +129,7 @@ public:
 
     bool getStats(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames) override;
 
-    bool getFrameCounters(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
-                          uint64_t &corruptedFrames, uint64_t &timestamp) override;
+    bool getFrameCounters(int32_t sourceId, VideoFrameCounters &out) const override;
     bool getFrameCounters(int32_t sessionId, int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
                           uint64_t &corruptedFrames, uint64_t &timestamp) override;
 
@@ -495,7 +494,7 @@ protected:
     bool getStatsInternal(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames);
 
     bool getFrameCountersInternal(int32_t sessionId, int32_t sourceId, uint64_t &renderedFrames,
-                                  uint64_t &droppedFrames, uint64_t &corruptedFrames, uint64_t &timestamp);
+                                  uint64_t &droppedFrames, uint64_t &corruptedFrames, uint64_t &timestamp) const;
 
     /**
      * @brief Set video window internally, only to be called on the main thread.

@@ -267,8 +267,7 @@ protected:
     void setMetricSubscription(const std::vector<MetricType> &types);
     void shouldGetFrameCounters(uint64_t renderedFrames, uint64_t droppedFrames, uint64_t corruptedFrames,
                                 uint64_t timestamp);
-    void getFrameCounters(uint64_t expectedRendered, uint64_t expectedDropped, uint64_t expectedCorrupted,
-                          uint64_t expectedTimestamp);
+    void getFrameCounters(uint64_t expectedRendered, uint64_t expectedDropped, uint64_t expectedCorrupted);
     void shouldNotifyMetric();
     void sendNotifyMetric();
     void createMediaPipelineCapabilitiesObject();

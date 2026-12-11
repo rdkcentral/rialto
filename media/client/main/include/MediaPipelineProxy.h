@@ -92,10 +92,9 @@ public:
         return m_mediaPipeline->getStats(sourceId, renderedFrames, droppedFrames);
     }
 
-    bool getFrameCounters(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
-                          uint64_t &corruptedFrames, uint64_t &timestamp) override
+    bool getFrameCounters(int32_t sourceId, VideoFrameCounters &out) const override
     {
-        return m_mediaPipeline->getFrameCounters(sourceId, renderedFrames, droppedFrames, corruptedFrames, timestamp);
+        return m_mediaPipeline->getFrameCounters(sourceId, out);
     }
 
     bool setVideoWindow(uint32_t x, uint32_t y, uint32_t width, uint32_t height) override

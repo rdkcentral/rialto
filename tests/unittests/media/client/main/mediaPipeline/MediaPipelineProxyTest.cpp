@@ -158,22 +158,22 @@ TEST_F(RialtoClientMediaPipelineProxyTest, TestPassthrough)
 
     /////////////////////////////////////////////
 
-    EXPECT_CALL(*mediaPipelineMock, getFrameCounters(kSourceId, _, _, _, _))
-        .WillOnce(DoAll(SetArgReferee<1>(kRenderedFrames), SetArgReferee<2>(kDroppedFrames), SetArgReferee<3>(2u),
-                        SetArgReferee<4>(9876543210ULL), Return(true)));
+    firebolt::rialto::VideoFrameCounters frameCounters{sizeof(firebolt::rialto::VideoFrameCounters), kRenderedFrames,
+                                                       kDroppedFrames, 2u};
+    EXPECT_CALL(*mediaPipelineMock, getFrameCounters(kSourceId, _))
+        .WillOnce(DoAll(SetArgReferee<1>(frameCounters), Return(true)));
     {
-        uint64_t renderedFrames{0}, droppedFrames{0}, corruptedFrames{0}, timestamp{0};
-        EXPECT_TRUE(proxy->getFrameCounters(kSourceId, renderedFrames, droppedFrames, corruptedFrames, timestamp));
-        EXPECT_EQ(renderedFrames, kRenderedFrames);
-        EXPECT_EQ(droppedFrames, kDroppedFrames);
-        EXPECT_EQ(corruptedFrames, 2u);
-        EXPECT_EQ(timestamp, 9876543210ULL);
+        firebolt::rialto::VideoFrameCounters counters{};
+        EXPECT_TRUE(proxy->getFrameCounters(kSourceId, counters));
+        EXPECT_EQ(counters.renderedFrames, kRenderedFrames);
+        EXPECT_EQ(counters.droppedFrames, kDroppedFrames);
+        EXPECT_EQ(counters.corruptedFrames, 2u);
     }
 
-    EXPECT_CALL(*mediaPipelineMock, getFrameCounters(kSourceId, _, _, _, _)).WillOnce(Return(false));
+    EXPECT_CALL(*mediaPipelineMock, getFrameCounters(kSourceId, _)).WillOnce(Return(false));
     {
-        uint64_t renderedFrames{0}, droppedFrames{0}, corruptedFrames{0}, timestamp{0};
-        EXPECT_FALSE(proxy->getFrameCounters(kSourceId, renderedFrames, droppedFrames, corruptedFrames, timestamp));
+        firebolt::rialto::VideoFrameCounters counters{};
+        EXPECT_FALSE(proxy->getFrameCounters(kSourceId, counters));
     }
 
     /////////////////////////////////////////////
