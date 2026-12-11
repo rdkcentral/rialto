@@ -62,8 +62,7 @@ public:
     virtual void updateFrameCounters(int32_t sessionId, int32_t sourceId, const CounterSnapshot &snapshot) = 0;
     virtual void updateSinkStats(int32_t sessionId, int32_t sourceId, std::uint64_t renderedFrames,
                                  std::uint64_t droppedFrames) = 0;
-    virtual bool getFrameCounters(int32_t sessionId, int32_t sourceId, const MediaSourceType &mediaSourceType,
-                                  CounterSnapshot &snapshot) = 0;
+    virtual bool getFrameCounters(int32_t sessionId, int32_t sourceId, CounterSnapshot &snapshot) = 0;
     virtual ElementToSourceMapper *getElementToSourceMapper() = 0;
 };
 

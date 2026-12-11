@@ -50,14 +50,13 @@ public:
     void updateFrameCounters(int32_t sessionId, int32_t sourceId, const CounterSnapshot &snapshot) override;
     void updateSinkStats(int32_t sessionId, int32_t sourceId, std::uint64_t renderedFrames,
                          std::uint64_t droppedFrames) override;
-    bool getFrameCounters(int32_t sessionId, int32_t sourceId, const MediaSourceType &mediaSourceType,
-                          CounterSnapshot &snapshot) override;
+    bool getFrameCounters(int32_t sessionId, int32_t sourceId, CounterSnapshot &snapshot) override;
     ElementToSourceMapper *getElementToSourceMapper() override;
 
 private:
     using CounterKey = std::pair<int32_t, int32_t>;
 
-    bool refreshFrameCounters(int32_t sessionId, int32_t sourceId, const MediaSourceType &mediaSourceType);
+    bool refreshFrameCounters(int32_t sessionId, int32_t sourceId);
 
     mutable std::mutex m_counterMutex;
     int32_t m_sessionId{-1};
