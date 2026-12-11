@@ -100,6 +100,12 @@ protected:
     void shouldSetImmediateOutputWhenElementSetupAppliedDifferentValue();
     void checkImmediateOutputNotPending();
     void checkElementSetupMarkCleared();
+    void shouldSkipLowLatencyAlreadyAppliedToAudioDecoderInElementSetup();
+    void shouldSetLowLatencyAudioDecoderWhenElementSetupAppliedDifferentValue();
+    void shouldSkipLowLatencyAlreadyAppliedToAudioSinkInElementSetup();
+    void shouldSetLowLatencyAudioDecoderAfterPendingSyncOff();
+    void shouldSetLowLatencyAudioSinkAfterPendingLowLatency();
+    void checkLowLatencyAudioNotPending();
     void shouldSetupAudioSinkElementWithPendingLowLatency();
     void shouldSetupAudioSinkElementWithPendingLowLatencyAudioSink();
     void shouldSetupAudioDecoderElementWithPendingLowLatency();
@@ -200,6 +206,9 @@ protected:
     void triggerAttachOpusAudioSourceWithAudioSpecificConf();
     void shouldAttachBwavAudioSource();
     void triggerAttachBwavAudioSource();
+    void shouldAttachSixChannelBwavAudioSource();
+    void triggerAttachSixChannelBwavAudioSource();
+    void checkSixChannelPcmAudio(bool expected);
     void shouldAttachXrawAudioSource();
     void triggerAttachXrawAudioSource();
     void shouldAttachFlacAudioSource();

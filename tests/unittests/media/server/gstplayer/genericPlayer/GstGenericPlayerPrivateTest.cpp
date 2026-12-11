@@ -213,6 +213,14 @@ protected:
         EXPECT_CALL(*m_glibWrapperMock, gObjectSetStub(m_realElement, StrEq(propertyName))).Times(1);
     }
 
+    void expectSetStreamSyncMode(gint value)
+    {
+        EXPECT_CALL(*m_glibWrapperMock,
+                    gObjectClassFindProperty(G_OBJECT_GET_CLASS(m_realElement), StrEq("stream_sync_mode")))
+            .WillOnce(Return(&m_rectangleSpec));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectSetIntStub(m_realElement, StrEq("stream_sync_mode"), value)).Times(1);
+    }
+
     void expectElementIsVideoSink(GstElement *element, bool isVideoSink)
     {
         EXPECT_CALL(*m_gstWrapperMock, gstElementGetFactory(element)).WillRepeatedly(Return(m_factory));
@@ -220,6 +228,13 @@ protected:
         EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryListIsType(m_factory, GST_ELEMENT_FACTORY_TYPE_SINK |
                                                                                   GST_ELEMENT_FACTORY_TYPE_MEDIA_VIDEO))
             .WillRepeatedly(Return(isVideoSink ? TRUE : FALSE));
+    }
+
+    void expectElementType(GstElement *element, GstElementFactoryListType type)
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstElementGetFactory(element)).WillRepeatedly(Return(m_factory));
+        EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryListIsType(m_factory, _)).WillRepeatedly(Return(FALSE));
+        EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryListIsType(m_factory, type)).WillRepeatedly(Return(TRUE));
     }
 
     void expectSetupElementTaskQueued(GstElement *element)
@@ -610,6 +625,60 @@ TEST_F(GstGenericPlayerPrivateTest, shouldNotApplyImmediateOutputInElementSetupW
     EXPECT_EQ(getPlayerContext()->immediateOutputAppliedInElementSetup.load(), nullptr);
 }
 
+TEST_F(GstGenericPlayerPrivateTest, shouldApplyRequestedLowLatencyToAudioDecoderInElementSetup)
+{
+    modifyContext([&](GenericPlayerContext &context) { context.requestedLowLatencyForAudio = 1; });
+    expectElementType(m_realElement, GST_ELEMENT_FACTORY_TYPE_DECODER | GST_ELEMENT_FACTORY_TYPE_MEDIA_AUDIO);
+    expectFactoryName(m_realElement, "brcmaudiodecoder");
+    EXPECT_CALL(*m_glibWrapperMock, gStrHasPrefix(_, StrEq("brcmaudiodecoder"))).WillOnce(Return(TRUE));
+    expectSetProperty(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kSyncOffStr, true);
+    expectSetStreamSyncMode(1);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->lowLatencyAudioDecoderAppliedInElementSetup.load(), m_realElement);
+    EXPECT_TRUE(getPlayerContext()->lowLatencyAudioDecoderValueAppliedInElementSetup.load());
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldApplyRequestedLowLatencyToAudioSinkInElementSetup)
+{
+    modifyContext([&](GenericPlayerContext &context) { context.requestedLowLatencyForAudio = 1; });
+    expectElementType(m_realElement, GST_ELEMENT_FACTORY_TYPE_SINK | GST_ELEMENT_FACTORY_TYPE_MEDIA_AUDIO);
+    expectFactoryName(m_realElement, "brcmaudiosink");
+    expectAudioSinkFactoryName("brcmaudiosink");
+    expectSetProperty(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kLowLatencyStr, true);
+    expectSetProperty(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kSyncStr, false);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->lowLatencyAudioSinkAppliedInElementSetup.load(), m_realElement);
+    EXPECT_TRUE(getPlayerContext()->lowLatencyAudioSinkValueAppliedInElementSetup.load());
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotApplyLowLatencyInElementSetupWhenNotRequested)
+{
+    expectElementType(m_realElement, GST_ELEMENT_FACTORY_TYPE_DECODER | GST_ELEMENT_FACTORY_TYPE_MEDIA_AUDIO);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->lowLatencyAudioDecoderAppliedInElementSetup.load(), nullptr);
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotApplyLowLatencyInElementSetupForOtherElements)
+{
+    modifyContext([&](GenericPlayerContext &context) { context.requestedLowLatencyForAudio = 1; });
+    expectElementIsVideoSink(m_realElement, true);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->lowLatencyAudioDecoderAppliedInElementSetup.load(), nullptr);
+    EXPECT_EQ(getPlayerContext()->lowLatencyAudioSinkAppliedInElementSetup.load(), nullptr);
+}
+
 TEST_F(GstGenericPlayerPrivateTest, shouldFailToSetReportDecodeErrorsIfPropertyDoesntExist)
 {
     modifyContext([&](GenericPlayerContext &context) { context.pendingReportDecodeErrorsForVideo = true; });
@@ -682,7 +751,26 @@ TEST_F(GstGenericPlayerPrivateTest, shouldSetLowLatencyPropertiesOnBrcmAudioDeco
     expectFactoryName(m_realElement, "brcmaudiodecoder");
     EXPECT_CALL(*m_glibWrapperMock, gStrHasPrefix(_, StrEq("brcmaudiodecoder"))).WillOnce(Return(TRUE));
     expectSetProperty(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kSyncOffStr, true);
-    expectSetPropertyWithGenericStub("stream_sync_mode");
+    expectSetStreamSyncMode(1);
+    EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(m_realElement)).Times(1);
+
+    EXPECT_TRUE(m_sut->setLowLatencyAudioDecoder());
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldKeepStreamSyncModeZeroOnBrcmAudioDecoderForSixChannelPcm)
+{
+    modifyContext(
+        [&](GenericPlayerContext &context)
+        {
+            context.pendingLowLatencyForAudioDecoder = true;
+            context.isSixChannelPcmAudio = true;
+        });
+
+    expectGetDecoder(m_realElement);
+    expectFactoryName(m_realElement, "brcmaudiodecoder");
+    EXPECT_CALL(*m_glibWrapperMock, gStrHasPrefix(_, StrEq("brcmaudiodecoder"))).WillOnce(Return(TRUE));
+    expectSetProperty(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kSyncOffStr, true);
+    expectSetStreamSyncMode(0);
     EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(m_realElement)).Times(1);
 
     EXPECT_TRUE(m_sut->setLowLatencyAudioDecoder());
@@ -2717,6 +2805,7 @@ TEST_F(GstGenericPlayerPrivateTest, shouldReattachMpegAudioSource)
         [&](GenericPlayerContext &context)
         {
             context.streamInfo[firebolt::rialto::MediaSourceType::AUDIO].appSrc = GST_ELEMENT(&audioSrc);
+            context.isSixChannelPcmAudio = true;
             playbackGroup = &context.playbackGroup;
         });
 
@@ -2746,6 +2835,55 @@ TEST_F(GstGenericPlayerPrivateTest, shouldReattachMpegAudioSource)
     std::unique_ptr<firebolt::rialto::IMediaPipeline::MediaSource> source =
         std::make_unique<firebolt::rialto::IMediaPipeline::MediaSourceAudio>("audio/aac", false);
     EXPECT_TRUE(m_sut->reattachSource(source));
+    modifyContext([&](GenericPlayerContext &context) { EXPECT_FALSE(context.isSixChannelPcmAudio.load()); });
+    gst_object_unref(fakeSink);
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldMarkSixChannelPcmWhenReattachingAudioSource)
+{
+    GstAppSrc audioSrc{};
+    GstCaps newGstCaps{};
+    GstCaps oldGstCaps{};
+    gchar capsStr[13]{"audio/x-eac3"};
+    GstElement *fakeSink = gst_element_factory_make("fakesink", "fakesink");
+    setPipelineState(GST_STATE_PAUSED);
+    firebolt::rialto::wrappers::PlaybackGroupPrivate *playbackGroup;
+    modifyContext(
+        [&](GenericPlayerContext &context)
+        {
+            context.streamInfo[firebolt::rialto::MediaSourceType::AUDIO].appSrc = GST_ELEMENT(&audioSrc);
+            playbackGroup = &context.playbackGroup;
+        });
+
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsNewEmptySimple(StrEq("audio/b-wav"))).WillOnce(Return(&newGstCaps));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleIntStub(&newGstCaps, StrEq("channels"), G_TYPE_INT, 6));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleIntStub(&newGstCaps, StrEq("rate"), G_TYPE_INT, 48000));
+    EXPECT_CALL(*m_gstWrapperMock, gstAppSrcGetCaps(GST_APP_SRC(&audioSrc))).WillOnce(Return(&oldGstCaps));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsIsEqual(&newGstCaps, &oldGstCaps)).WillOnce(Return(FALSE));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsToString(&oldGstCaps)).WillOnce(Return(capsStr));
+    EXPECT_CALL(*m_glibWrapperMock, gFree(capsStr));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&oldGstCaps));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementGetState(_)).WillOnce(Return(GST_STATE_PAUSED));
+    EXPECT_CALL(*m_gstWrapperMock, gstElementGetStateReturn(_)).WillOnce(Return(GST_STATE_CHANGE_SUCCESS));
+    EXPECT_CALL(*m_gstWrapperMock, gstStateLock(_)).WillOnce(Return());
+    EXPECT_CALL(*m_gstWrapperMock, gstElementQueryPosition(_, GST_FORMAT_TIME, _)).WillOnce(Return(TRUE));
+    EXPECT_CALL(*m_gstWrapperMock, gstStateUnlock(_)).WillOnce(Return());
+    EXPECT_CALL(*m_glibWrapperMock, gObjectGetStub(_, StrEq("audio-sink"), _))
+        .WillOnce(Invoke([&](gpointer object, const gchar *first_property_name, void *element)
+                         { *reinterpret_cast<GstElement **>(element) = fakeSink; }));
+    EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(fakeSink));
+    EXPECT_CALL(*m_glibWrapperMock, gTypeName(G_OBJECT_TYPE(fakeSink))).WillOnce(Return(kElementTypeName.c_str()));
+    EXPECT_CALL(*m_glibWrapperMock, gStrHasPrefix(StrEq("fakesink"), StrEq("amlhalasink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*m_rdkGstreamerUtilsWrapperMock,
+                performAudioTrackCodecChannelSwitch(playbackGroup, _, _, _, _, _, _, _, _, _, _, _, _))
+        .WillOnce(Return(true));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&newGstCaps));
+
+    firebolt::rialto::AudioConfig audioConfig{6, 48000, {}};
+    std::unique_ptr<firebolt::rialto::IMediaPipeline::MediaSource> source =
+        std::make_unique<firebolt::rialto::IMediaPipeline::MediaSourceAudio>("audio/b-wav", false, audioConfig);
+    EXPECT_TRUE(m_sut->reattachSource(source));
+    modifyContext([&](GenericPlayerContext &context) { EXPECT_TRUE(context.isSixChannelPcmAudio.load()); });
     gst_object_unref(fakeSink);
 }
 

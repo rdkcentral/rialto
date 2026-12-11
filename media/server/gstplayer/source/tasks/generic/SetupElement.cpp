@@ -431,14 +431,27 @@ void SetupElement::execute() const
     }
     else if (isAudioDecoder(*m_gstWrapper, m_element))
     {
-        if (m_context.pendingSyncOff.has_value())
+        const bool syncOffPending{m_context.pendingSyncOff.has_value()};
+        if (syncOffPending)
         {
             m_player.setSyncOff();
         }
         if (m_context.pendingLowLatencyForAudioDecoder.has_value())
         {
-            m_player.setLowLatencyAudioDecoder();
+            if (!syncOffPending && m_context.lowLatencyAudioDecoderAppliedInElementSetup.load() == m_element &&
+                m_context.lowLatencyAudioDecoderValueAppliedInElementSetup.load() ==
+                    m_context.pendingLowLatencyForAudioDecoder.value())
+            {
+                RIALTO_SERVER_LOG_DEBUG("Low latency already applied to audio decoder in element-setup");
+                m_context.pendingLowLatencyForAudioDecoder.reset();
+            }
+            else
+            {
+                m_player.setLowLatencyAudioDecoder();
+            }
         }
+        GstElement *appliedDecoder{m_element};
+        m_context.lowLatencyAudioDecoderAppliedInElementSetup.compare_exchange_strong(appliedDecoder, nullptr);
         bool streamSyncModePending{false};
         bool bufferingLimitPending{false};
         streamSyncModePending = m_context.pendingStreamSyncMode.find(MediaSourceType::AUDIO) !=
@@ -462,14 +475,27 @@ void SetupElement::execute() const
     }
     else if (isAudioSink(*m_gstWrapper, m_element))
     {
-        if (m_context.pendingLowLatency.has_value())
+        const bool lowLatencyPending{m_context.pendingLowLatency.has_value()};
+        if (lowLatencyPending)
         {
             m_player.setLowLatency();
         }
         if (m_context.pendingLowLatencyForAudioSink.has_value())
         {
-            m_player.setLowLatencyAudioSink();
+            if (!lowLatencyPending && m_context.lowLatencyAudioSinkAppliedInElementSetup.load() == m_element &&
+                m_context.lowLatencyAudioSinkValueAppliedInElementSetup.load() ==
+                    m_context.pendingLowLatencyForAudioSink.value())
+            {
+                RIALTO_SERVER_LOG_DEBUG("Low latency already applied to audio sink in element-setup");
+                m_context.pendingLowLatencyForAudioSink.reset();
+            }
+            else
+            {
+                m_player.setLowLatencyAudioSink();
+            }
         }
+        GstElement *appliedSink{m_element};
+        m_context.lowLatencyAudioSinkAppliedInElementSetup.compare_exchange_strong(appliedSink, nullptr);
         if (m_context.pendingSync.has_value())
         {
             m_player.setSync();
