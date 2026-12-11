@@ -125,7 +125,11 @@ def doCheckDoxygen():
     if not os.path.exists(opdir):
         os.mkdir(opdir)
     executeCmd = ["doxygen"]
-    if not runcmd(0, executeCmd, cwd=baseDir):
+    env = os.environ.copy()
+    tag = subprocess.run(["git", "describe", "--tags", "--abbrev=0"], cwd=baseDir,
+                         capture_output=True, text=True)
+    env["PROJECT_NUMBER"] = tag.stdout.strip() if tag.returncode == 0 else ""
+    if not runcmd(0, executeCmd, cwd=baseDir, env=env):
         exit(1)
     errFile = "./doxygen_errors.txt"
     if os.path.isfile(errFile):

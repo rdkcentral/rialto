@@ -56,8 +56,11 @@ PROJECT_NAME           = "Rialto"
 # The PROJECT_NUMBER tag can be used to enter a project or revision number. This
 # could be handy for archiving the generated documentation or if some version
 # control system is used.
+# The value is taken from the PROJECT_NUMBER environment variable, which should
+# be set to the latest git tag, e.g.:
+# PROJECT_NUMBER=$(git describe --tags --abbrev=0) doxygen
 
-PROJECT_NUMBER         = 0.1
+PROJECT_NUMBER         = $(PROJECT_NUMBER)
 
 # Using the PROJECT_BRIEF tag one can provide an optional one line description
 # for a project that appears at the top of each page and should give viewer a
