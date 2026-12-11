@@ -406,12 +406,6 @@ void MediaKeysModuleServiceTests::mediaClientWillSendLicenseRenewalEvent()
                                                                     kLicenseRenewalMessage, kUrl)));
 }
 
-void MediaKeysModuleServiceTests::mediaClientWillSendLicenseRenewalEventWithEmptyUrl()
-{
-    EXPECT_CALL(*m_clientMock, sendEvent(LicenseRenewalEventMatcher(kKeySessionId, kHardcodedMediaKeysHandle,
-                                                                    kLicenseRenewalMessage, std::string{})));
-}
-
 void MediaKeysModuleServiceTests::mediaClientWillSendLicenseReleaseEvent()
 {
     EXPECT_CALL(*m_clientMock, sendEvent(LicenseReleaseEventMatcher(kKeySessionId, kHardcodedMediaKeysHandle,
