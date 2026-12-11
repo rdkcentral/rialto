@@ -216,6 +216,11 @@ bool MediaPipeline::load(MediaType type, const std::string &mimeType, const std:
 {
     RIALTO_CLIENT_LOG_DEBUG("entry:");
 
+    {
+        std::lock_guard<std::mutex> lock{m_needDataRequestMapMutex};
+        m_pendingSeeks = 0;
+    }
+
     return m_mediaPipelineIpc->load(type, mimeType, url, isLive);
 }
 
@@ -280,6 +285,10 @@ bool MediaPipeline::stop()
     RIALTO_CLIENT_LOG_DEBUG("entry:");
 
     m_currentState = State::IDLE;
+    {
+        std::lock_guard<std::mutex> lock{m_needDataRequestMapMutex};
+        m_pendingSeeks = 0;
+    }
 
     return m_mediaPipelineIpc->stop();
 }
@@ -355,12 +364,21 @@ bool MediaPipeline::getFrameCounters(int32_t sourceId, uint64_t &renderedFrames,
 
 bool MediaPipeline::handleSetPosition(int64_t position)
 {
-    // needData requests no longer valid
     {
         std::lock_guard<std::mutex> lock{m_needDataRequestMapMutex};
         m_needDataRequestMap.clear();
+        ++m_pendingSeeks;
     }
-    return m_mediaPipelineIpc->setPosition(position);
+    const bool kResult{m_mediaPipelineIpc->setPosition(position)};
+    if (!kResult)
+    {
+        std::lock_guard<std::mutex> lock{m_needDataRequestMapMutex};
+        if (m_pendingSeeks > 0)
+        {
+            --m_pendingSeeks;
+        }
+    }
+    return kResult;
 }
 
 bool MediaPipeline::setVideoWindow(uint32_t x, uint32_t y, uint32_t width, uint32_t height)
@@ -783,6 +801,22 @@ void MediaPipeline::notifyPlaybackState(PlaybackState state)
 {
     RIALTO_CLIENT_LOG_DEBUG("entry:");
 
+    if (PlaybackState::SEEK_DONE == state || PlaybackState::FAILURE == state || PlaybackState::STOPPED == state)
+    {
+        std::lock_guard<std::mutex> lock{m_needDataRequestMapMutex};
+        if (PlaybackState::SEEK_DONE == state)
+        {
+            if (m_pendingSeeks > 0)
+            {
+                --m_pendingSeeks;
+            }
+        }
+        else
+        {
+            m_pendingSeeks = 0;
+        }
+    }
+
     updateState(state);
 
     std::shared_ptr<IMediaPipelineClient> client = m_mediaPipelineClient.lock();
@@ -852,6 +886,12 @@ void MediaPipeline::notifyNeedMediaData(int32_t sourceId, size_t frameCount, uin
 
         {
             std::lock_guard<std::mutex> lock{m_needDataRequestMapMutex};
+            if (m_pendingSeeks > 0)
+            {
+                RIALTO_CLIENT_LOG_INFO("NeedMediaData received while setPosition pending, ignoring request id %u",
+                                       requestId);
+                break;
+            }
             if (ApplicationState::RUNNING != m_currentAppState)
             {
                 RIALTO_CLIENT_LOG_INFO("NeedMediaData received in state != RUNNING, ignoring request id %u", requestId);
@@ -894,6 +934,8 @@ void MediaPipeline::notifyApplicationState(ApplicationState state)
     {
         // If shared memory in use, wait for it to finish before returning
         m_needDataRequestMap.clear();
+        // Playback sessions are destroyed on the server, pending seeks will not complete
+        m_pendingSeeks = 0;
     }
 }
 

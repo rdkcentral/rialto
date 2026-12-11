@@ -297,6 +297,12 @@ protected:
     std::unordered_map<MediaSourceType, std::unique_ptr<firebolt::rialto::common::ITimer>> m_needMediaDataTimers;
 
     /**
+     * @brief Number of setPosition calls whose SEEK_DONE has not been received yet. Accessed only on main thread.
+     *
+     */
+    std::uint32_t m_pendingSeeks{0};
+
+    /**
      * @brief Currently attached sources
      */
     std::map<MediaSourceType, std::int32_t> m_attachedSources;
@@ -550,18 +556,18 @@ protected:
     /**
      * @brief Notify need media data internally, only to be called on the main thread.
      *
-     * Nothing is sent if a request for the source is already outstanding.
+     * Nothing is sent if a setPosition is pending or a request for the source is already outstanding.
      *
      * @param[in] mediaSourceType    : The media source type.
      *
-     * @retval true if a request has been sent or is already outstanding.
+     * @retval true if a request has been sent, is already outstanding or is suppressed by a pending setPosition.
      */
     bool notifyNeedMediaDataInternal(MediaSourceType mediaSourceType);
 
     /**
      * @brief Notify need media data with delay internally, only to be called on the main thread.
      *
-     * Nothing is scheduled if a request for the source is already outstanding.
+     * Nothing is scheduled if a setPosition is pending or a request for the source is already outstanding.
      *
      * @param[in] mediaSourceType    : The media source type.
      */

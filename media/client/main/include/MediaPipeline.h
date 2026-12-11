@@ -271,6 +271,12 @@ protected:
     ApplicationState m_currentAppState;
 
     /**
+     * @brief Number of setPosition calls whose SEEK_DONE has not been received yet.
+     * Protected by m_needDataRequestMapMutex.
+     */
+    uint32_t m_pendingSeeks{0};
+
+    /**
      * @brief The need data request map mutex.
      */
     std::mutex m_needDataRequestMapMutex;

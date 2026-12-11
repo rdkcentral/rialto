@@ -218,6 +218,7 @@ bool MediaPipelineServerInternal::loadInternal(MediaType type, const std::string
     {
         m_gstPlayer.reset();
     }
+    m_pendingSeeks = 0;
 
     m_gstPlayer =
         m_kGstPlayerFactory
@@ -479,6 +480,11 @@ bool MediaPipelineServerInternal::setPositionInternal(int64_t position)
         RIALTO_SERVER_LOG_ERROR("Failed to set position - Gstreamer player has not been loaded");
         return false;
     }
+
+    ++m_pendingSeeks;
+    m_activeRequests->clear();
+    m_needMediaDataTimers.clear();
+    RIALTO_SERVER_LOG_MIL("setPosition pending (%u), NeedMediaData suspended until SEEK_DONE", m_pendingSeeks);
 
     m_gstPlayer->setPosition(position);
 
@@ -1615,6 +1621,20 @@ void MediaPipelineServerInternal::notifyPlaybackState(PlaybackState state)
         if (PlaybackState::SEEK_DONE == state)
         {
             m_activeRequests->clear();
+            if (m_pendingSeeks > 0)
+            {
+                --m_pendingSeeks;
+                if (0 == m_pendingSeeks)
+                {
+                    RIALTO_SERVER_LOG_MIL("SEEK_DONE, NeedMediaData resumed");
+                }
+            }
+        }
+        else if ((PlaybackState::FAILURE == state || PlaybackState::STOPPED == state) && m_pendingSeeks > 0)
+        {
+            RIALTO_SERVER_LOG_MIL("%s, dropping %u pending setPosition(s)",
+                                  PlaybackState::FAILURE == state ? "FAILURE" : "STOPPED", m_pendingSeeks);
+            m_pendingSeeks = 0;
         }
         if (m_mediaPipelineClient)
         {
@@ -1650,6 +1670,12 @@ bool MediaPipelineServerInternal::notifyNeedMediaData(MediaSourceType mediaSourc
 
 bool MediaPipelineServerInternal::notifyNeedMediaDataInternal(MediaSourceType mediaSourceType)
 {
+    if (m_pendingSeeks > 0)
+    {
+        RIALTO_SERVER_LOG_MIL("NeedMediaData not sent for %s - setPosition pending",
+                              common::convertMediaSourceType(mediaSourceType));
+        return true;
+    }
     if (m_activeRequests->hasRequest(mediaSourceType))
     {
         RIALTO_SERVER_LOG_MIL("NeedMediaData not sent for %s - request already pending",
@@ -1704,6 +1730,12 @@ bool MediaPipelineServerInternal::notifyNeedMediaDataWithDelay(MediaSourceType m
 
 bool MediaPipelineServerInternal::notifyNeedMediaDataWithDelayInternal(MediaSourceType mediaSourceType)
 {
+    if (m_pendingSeeks > 0)
+    {
+        RIALTO_SERVER_LOG_MIL("NeedMediaData not scheduled for %s - setPosition pending",
+                              common::convertMediaSourceType(mediaSourceType));
+        return true;
+    }
     if (m_activeRequests->hasRequest(mediaSourceType))
     {
         RIALTO_SERVER_LOG_MIL("NeedMediaData not scheduled for %s - request already pending",
@@ -1988,6 +2020,14 @@ void MediaPipelineServerInternal::scheduleNotifyNeedMediaData(MediaSourceType me
                                                 [this, mediaSourceType]()
                                                 {
                                                     m_needMediaDataTimers.erase(mediaSourceType);
+                                                    if (m_pendingSeeks > 0)
+                                                    {
+                                                        RIALTO_SERVER_LOG_MIL("Scheduled NeedMediaData for %s dropped "
+                                                                              "- setPosition pending",
+                                                                              common::convertMediaSourceType(
+                                                                                  mediaSourceType));
+                                                        return;
+                                                    }
                                                     if (!notifyNeedMediaDataInternal(mediaSourceType))
                                                     {
                                                         RIALTO_SERVER_LOG_WARN("Scheduled Need media data sending "
