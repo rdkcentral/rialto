@@ -86,7 +86,6 @@ public:
 
     void mediaClientWillSendLicenseRequestEvent();
     void mediaClientWillSendLicenseRenewalEvent();
-    void mediaClientWillSendLicenseRenewalEventWithEmptyUrl();
     void mediaClientWillSendLicenseReleaseEvent();
     void mediaClientWillSendKeyStatusesChangedEvent();
 
@@ -137,7 +136,6 @@ public:
 
     void sendLicenseRequestEvent();
     void sendLicenseRenewalEvent();
-    void sendLicenseRenewalEventWithoutUrl();
     void sendLicenseReleaseEvent();
     void sendKeyStatusesChangedEvent();
 

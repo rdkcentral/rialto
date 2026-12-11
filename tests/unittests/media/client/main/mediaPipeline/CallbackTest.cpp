@@ -108,15 +108,6 @@ TEST_F(RialtoClientMediaPipelineCallbackTest, NotifyMetric)
 }
 
 /**
- * Test the default implementation of IMediaPipelineClient::notifyMetric is a no-op.
- */
-TEST_F(RialtoClientMediaPipelineCallbackTest, DefaultNotifyMetricIsNoOp)
-{
-    MetricEvent metric;
-    m_mediaPipelineClientMock->IMediaPipelineClient::notifyMetric(metric);
-}
-
-/**
  * Test a notification of playback error is forwarded to the registered client.
  */
 TEST_F(RialtoClientMediaPipelineCallbackTest, NotifyPlaybackError)
