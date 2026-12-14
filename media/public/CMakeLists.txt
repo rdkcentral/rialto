@@ -62,6 +62,7 @@ add_library( RialtoPlayerDefaults
     SHARED
 
     source/ControlClientDefaults.cpp
+    source/MediaKeysClientDefaults.cpp
 )
 
 target_include_directories(
@@ -77,6 +78,17 @@ RialtoPlayerDefaults
 PROPERTIES LINK_FLAGS "-Wl,--unresolved-symbols=report-all"
             SOVERSION  ${PROJECT_VERSION_MAJOR}
             VERSION    ${CMAKE_PROJECT_VERSION}
+)
+
+set (
+        RIALTO_PLAYER_DEFAULTS_HEADERS
+        include/ControlClientDefaults.h
+        include/MediaKeysClientDefaults.h
+)
+
+install (
+        FILES  ${RIALTO_PLAYER_DEFAULTS_HEADERS}
+        DESTINATION  ${CMAKE_INSTALL_INCLUDEDIR}/rialto
 )
 
 include( GNUInstallDirs )
