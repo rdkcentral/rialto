@@ -237,6 +237,12 @@ MediaSourceVideoCapsBuilder::MediaSourceVideoCapsBuilder(
 GstCaps *MediaSourceVideoCapsBuilder::buildCaps()
 {
     GstCaps *caps = MediaSourceCapsBuilder::buildCaps();
+    std::string mimeType = m_attachedSource.getMimeType();
+    if ((mimeType == "video/mpeg") || (mimeType == "video/mp2v"))
+    {
+        m_gstWrapper->gstCapsSetSimple(caps, "mpegversion", G_TYPE_INT, 2, nullptr);
+        m_gstWrapper->gstCapsSetSimple(caps, "systemstream", G_TYPE_BOOLEAN, false, nullptr);
+    }
     if (m_attachedVideoSource.getWidth() != firebolt::rialto::kUndefinedSize)
         m_gstWrapper->gstCapsSetSimple(caps, "width", G_TYPE_INT, m_attachedVideoSource.getWidth(), nullptr);
     if (m_attachedVideoSource.getHeight() != firebolt::rialto::kUndefinedSize)
