@@ -347,10 +347,21 @@ bool MediaPipeline::getStats(int32_t sourceId, uint64_t &renderedFrames, uint64_
     return m_mediaPipelineIpc->getStats(sourceId, renderedFrames, droppedFrames);
 }
 
-bool MediaPipeline::getFrameCounters(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
-                                     uint64_t &corruptedFrames, uint64_t &timestamp)
+bool MediaPipeline::getFrameCounters(int32_t sourceId, VideoFrameCounters &out) const
 {
-    return m_mediaPipelineIpc->getFrameCounters(sourceId, renderedFrames, droppedFrames, corruptedFrames, timestamp);
+    uint64_t renderedFrames{0};
+    uint64_t droppedFrames{0};
+    uint64_t corruptedFrames{0};
+    uint64_t timestamp{0};
+    if (!m_mediaPipelineIpc->getFrameCounters(sourceId, renderedFrames, droppedFrames, corruptedFrames, timestamp))
+    {
+        return false;
+    }
+
+    out.renderedFrames = renderedFrames;
+    out.droppedFrames = droppedFrames;
+    out.corruptedFrames = corruptedFrames;
+    return true;
 }
 
 bool MediaPipeline::handleSetPosition(int64_t position)

@@ -91,11 +91,6 @@ void MediaKeysClient::onLicenseRequest(int32_t keySessionId, const std::vector<u
     m_ipcClient->sendEvent(event);
 }
 
-void MediaKeysClient::onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage)
-{
-    onLicenseRenewal(keySessionId, licenseRenewalMessage, std::string{});
-}
-
 void MediaKeysClient::onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage,
                                        const std::string &url)
 {
