@@ -24,6 +24,8 @@ add_gtests (
         RialtoPlayerCommonUnitTests
 
         # tests
+        defaults/ControlClientDefaultsTest.cpp
+
         mediaFrameWriterV1/CreateTest.cpp
         mediaFrameWriterV1/WriteFrameTest.cpp
 
@@ -41,6 +43,7 @@ target_include_directories(
         PRIVATE
         $<TARGET_PROPERTY:RialtoPlayerPublic,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoPlayerCommon,INCLUDE_DIRECTORIES>
+        $<TARGET_PROPERTY:RialtoPlayerDefaults,INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoTestCommonMatchers,INTERFACE_INCLUDE_DIRECTORIES>
 
         mocks
@@ -52,4 +55,5 @@ target_link_libraries(
         # # Link application source
         RialtoPlayerCommon
         RialtoProtobuf
+        RialtoPlayerDefaults
         )

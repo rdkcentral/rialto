@@ -57,3 +57,30 @@ install (
         FILES  ${RIALTO_PLAYER_PUBLIC_HEADERS}
         DESTINATION  ${CMAKE_INSTALL_INCLUDEDIR}/rialto
 )
+
+add_library( RialtoPlayerDefaults
+    SHARED
+
+    source/ControlClientDefaults.cpp
+)
+
+target_include_directories(
+    RialtoPlayerDefaults
+
+    PUBLIC
+    include
+
+)
+
+set_target_properties(
+RialtoPlayerDefaults
+PROPERTIES LINK_FLAGS "-Wl,--unresolved-symbols=report-all"
+            SOVERSION  ${PROJECT_VERSION_MAJOR}
+            VERSION    ${CMAKE_PROJECT_VERSION}
+)
+
+include( GNUInstallDirs )
+
+install( TARGETS RialtoPlayerDefaults LIBRARY
+         DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
