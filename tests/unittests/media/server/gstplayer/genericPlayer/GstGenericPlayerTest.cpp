@@ -352,6 +352,51 @@ TEST_F(GstGenericPlayerTest, shouldWaitForInFlightSubtitleClockResyncCallbackBef
     EXPECT_EQ(std::future_status::timeout, cancelStatus);
 }
 
+TEST_F(GstGenericPlayerTest, shouldCancelSubtitleClockTimerWithoutHoldingStateMutex)
+{
+    std::function<void()> timerCallback;
+    auto timer = std::make_unique<StrictMock<TimerMock>>();
+    auto *timerMock = timer.get();
+    EXPECT_CALL(*m_timerFactoryMock,
+                createTimer(std::chrono::milliseconds{10000}, _, firebolt::rialto::common::TimerType::PERIODIC))
+        .WillOnce(DoAll(SaveArg<1>(&timerCallback), Return(ByMove(std::move(timer)))));
+
+    auto *player = dynamic_cast<IGstGenericPlayerPrivate *>(m_sut.get());
+    ASSERT_NE(nullptr, player);
+    player->startSubtitleClockResyncTimer();
+    ASSERT_TRUE(timerCallback);
+
+    std::promise<void> callbackFinished;
+    auto callbackFinishedFuture = callbackFinished.get_future();
+    std::thread callbackThread;
+    bool callbackFinishedBeforeCancelReturned{false};
+    EXPECT_CALL(*timerMock, isActive()).WillOnce(Return(true));
+    EXPECT_CALL(*timerMock, cancel())
+        .WillOnce(Invoke(
+            [&timerCallback, &callbackFinished, &callbackFinishedFuture, &callbackThread,
+             &callbackFinishedBeforeCancelReturned]()
+            {
+                callbackThread = std::thread{[&timerCallback, &callbackFinished]()
+                                             {
+                                                 timerCallback();
+                                                 callbackFinished.set_value();
+                                             }};
+                callbackFinishedBeforeCancelReturned = callbackFinishedFuture.wait_for(std::chrono::seconds{2}) ==
+                                                       std::future_status::ready;
+            }));
+    EXPECT_CALL(m_workerThreadMock, enqueueTask(_)).Times(0);
+
+    player->stopSubtitleClockResyncTimer();
+    if (callbackThread.joinable())
+    {
+        callbackThread.join();
+    }
+    EXPECT_TRUE(callbackFinishedBeforeCancelReturned);
+
+    EXPECT_TRUE(testing::Mock::VerifyAndClearExpectations(&m_workerThreadMock));
+    executeTaskWhenEnqueued();
+}
+
 TEST_F(GstGenericPlayerTest, shouldIgnoreSubtitleClockResyncCallbackFromStoppedTimerAfterRestart)
 {
     std::function<void()> stoppedTimerCallback;

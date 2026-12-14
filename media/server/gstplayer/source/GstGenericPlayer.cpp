@@ -3040,18 +3040,18 @@ void GstGenericPlayer::stopSubtitleClockResyncTimer()
 void GstGenericPlayer::cancelSubtitleClockResyncTimer(bool shuttingDown)
 {
     const auto state = m_subtitleClockResyncTimerState;
-    std::lock_guard<std::mutex> lock{state->mutex};
-    state->isActive = false;
-    ++state->generation;
-    state->isShuttingDown = state->isShuttingDown || shuttingDown;
-
-    if (m_subtitleClockResyncTimer)
+    auto timer = [&]()
     {
-        if (m_subtitleClockResyncTimer->isActive())
-        {
-            m_subtitleClockResyncTimer->cancel();
-        }
-        m_subtitleClockResyncTimer.reset();
+        std::lock_guard<std::mutex> lock{state->mutex};
+        state->isActive = false;
+        ++state->generation;
+        state->isShuttingDown = state->isShuttingDown || shuttingDown;
+        return std::move(m_subtitleClockResyncTimer);
+    }();
+
+    if (timer && timer->isActive())
+    {
+        timer->cancel();
     }
 }
 
