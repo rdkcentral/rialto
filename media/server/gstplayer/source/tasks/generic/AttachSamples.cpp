@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -88,6 +89,15 @@ AttachSamples::~AttachSamples()
 void AttachSamples::execute() const
 {
     RIALTO_SERVER_LOG_DEBUG("Executing AttachSamples");
+    if (!m_audioData.empty())
+    {
+        m_player.markBatchEnd(firebolt::rialto::MediaSourceType::AUDIO, m_audioData.back().buffer);
+    }
+    if (!m_videoData.empty())
+    {
+        m_player.markBatchEnd(firebolt::rialto::MediaSourceType::VIDEO, m_videoData.back().buffer);
+    }
+
     for (AudioData audioData : m_audioData)
     {
         m_player.updateAudioCaps(audioData.rate, audioData.channels, audioData.codecData);

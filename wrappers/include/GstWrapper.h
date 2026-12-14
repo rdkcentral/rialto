@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -557,6 +558,21 @@ public:
         return gst_structure_has_field(structure, fieldname);
     }
 
+    const GstStructure *gstMessageGetStructure(GstMessage *message) const override
+    {
+        return gst_message_get_structure(message);
+    }
+
+    const gchar *gstStructureGetName(const GstStructure *structure) const override
+    {
+        return gst_structure_get_name(structure);
+    }
+
+    const GValue *gstStructureGetValue(const GstStructure *structure, const gchar *fieldname) const override
+    {
+        return gst_structure_get_value(structure, fieldname);
+    }
+
     gboolean gstSegmentDoSeek(GstSegment *segment, gdouble rate, GstFormat format, GstSeekFlags flags,
                               GstSeekType startType, guint64 start, GstSeekType stopType, guint64 stop,
                               gboolean *update) const override
@@ -615,6 +631,8 @@ public:
 
     gboolean gstIsBaseParse(GstElement *element) const { return GST_IS_BASE_PARSE(element); }
 
+    gboolean gstIsElement(GstObject *object) const override { return GST_IS_ELEMENT(object); }
+
     void gstBaseParseSetPtsInterpolation(GstBaseParse *parse, gboolean ptsInterpolate) const override
     {
         gst_base_parse_set_pts_interpolation(parse, ptsInterpolate);
@@ -643,6 +661,21 @@ public:
     }
 
     void gstPadRemoveProbe(GstPad *pad, gulong id) override { gst_pad_remove_probe(pad, id); }
+
+    GstFlowReturn gstPadPush(GstPad *pad, GstBuffer *buffer) override { return gst_pad_push(pad, buffer); }
+
+    gboolean gstPadSetCaps(GstPad *pad, GstCaps *caps) override { return gst_pad_set_caps(pad, caps); }
+
+    gboolean gstPadEventDefault(GstPad *pad, GstObject *parent, GstEvent *event) override
+    {
+        return gst_pad_event_default(pad, parent, event);
+    }
+
+    void gstEventParseCaps(GstEvent *event, GstCaps **caps) override { gst_event_parse_caps(event, caps); }
+
+    void gstEventUnref(GstEvent *event) override { gst_event_unref(event); }
+
+    gboolean gstCapsReplace(GstCaps **oldCaps, GstCaps *newCaps) override { return gst_caps_replace(oldCaps, newCaps); }
 };
 
 }; // namespace firebolt::rialto::wrappers

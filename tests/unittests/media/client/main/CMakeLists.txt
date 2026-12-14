@@ -39,9 +39,11 @@ add_gtests (
         mediaPipeline/GetDurationTest.cpp
         mediaPipeline/SetImmediateOutputTest.cpp
         mediaPipeline/GetImmediateOutputTest.cpp
+        mediaPipeline/SetBatchDecryptionTest.cpp
         mediaPipeline/SetReportDecodeErrorsTest.cpp
         mediaPipeline/GetQueuedFramesTest.cpp
         mediaPipeline/GetStatsTest.cpp
+        mediaPipeline/SetMetricSubscriptionTest.cpp
         mediaPipeline/RenderFrameTest.cpp
         mediaPipeline/SetVolumeTest.cpp
         mediaPipeline/GetVolumeTest.cpp

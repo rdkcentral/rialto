@@ -22,6 +22,8 @@
 #include "IGstGenericPlayerClient.h"
 #include "IGstWrapper.h"
 #include "RialtoServerLogging.h"
+#include "TypeConverters.h"
+#include <optional>
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -287,26 +289,13 @@ void HandleBusMessage::execute() const
     case GST_MESSAGE_APPLICATION:
     {
         const GstStructure *structure = gst_message_get_structure(m_message);
-        if (structure && m_gstWrapper->gstStructureHasName(structure, "HDCPProtectionFailure"))
+        if (structure && m_gstWrapper->gstStructureHasName(structure, "HDCPOutputRestricted"))
         {
-            if (m_gstPlayerClient)
-            {
-                const gchar *kElementName = GST_ELEMENT_NAME(GST_ELEMENT(GST_MESSAGE_SRC(m_message)));
-                if (g_strrstr(kElementName, "video"))
-                {
-                    m_gstPlayerClient->notifyPlaybackError(firebolt::rialto::MediaSourceType::VIDEO,
-                                                           PlaybackError::OUTPUT_PROTECTION);
-                }
-                else if (g_strrstr(kElementName, "audio"))
-                {
-                    m_gstPlayerClient->notifyPlaybackError(firebolt::rialto::MediaSourceType::AUDIO,
-                                                           PlaybackError::OUTPUT_PROTECTION);
-                }
-                else
-                {
-                    RIALTO_SERVER_LOG_WARN("Unknown source for HDCPProtectionFailure from '%s'", kElementName);
-                }
-            }
+            handleOutputProtectionMessage(true);
+        }
+        else if (structure && m_gstWrapper->gstStructureHasName(structure, "HDCPProtectionFailure"))
+        {
+            handleOutputProtectionMessage(false);
         }
         break;
     }
@@ -315,6 +304,41 @@ void HandleBusMessage::execute() const
     }
 
     m_gstWrapper->gstMessageUnref(m_message);
+}
+
+void HandleBusMessage::handleOutputProtectionMessage(bool restricted) const
+{
+    if (!m_gstPlayerClient)
+    {
+        return;
+    }
+    const gchar *kElementName = GST_ELEMENT_NAME(GST_ELEMENT(GST_MESSAGE_SRC(m_message)));
+    std::optional<MediaSourceType> sourceType;
+    if (g_strrstr(kElementName, "video"))
+    {
+        sourceType = MediaSourceType::VIDEO;
+    }
+    else if (g_strrstr(kElementName, "audio"))
+    {
+        sourceType = MediaSourceType::AUDIO;
+    }
+    if (!sourceType)
+    {
+        RIALTO_SERVER_LOG_WARN("Unknown source for output protection message from '%s'", kElementName);
+        return;
+    }
+
+    if (restricted)
+    {
+        RIALTO_SERVER_LOG_MIL("Output restricted on %s, protected frames are dropped",
+                              common::convertMediaSourceType(sourceType.value()));
+        m_gstPlayerClient->notifyPlaybackError(sourceType.value(), PlaybackError::OUTPUT_PROTECTION);
+    }
+    else
+    {
+        RIALTO_SERVER_LOG_MIL("Output restriction cleared on %s", common::convertMediaSourceType(sourceType.value()));
+        m_gstPlayerClient->notifyOutputRestrictionCleared(sourceType.value());
+    }
 }
 
 bool HandleBusMessage::allSourcesEos() const

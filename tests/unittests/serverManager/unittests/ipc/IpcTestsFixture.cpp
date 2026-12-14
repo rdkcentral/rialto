@@ -31,6 +31,8 @@ namespace
 constexpr int kServerId{3};
 constexpr int kPingId{12};
 constexpr bool kPingSuccess{true};
+constexpr std::chrono::milliseconds kDecryptionWaitTime{150};
+constexpr unsigned int kDecryptionMaxRetries{6};
 } // namespace
 
 IpcTests::IpcTests()
@@ -144,7 +146,7 @@ bool IpcTests::triggerPerformSetConfiguration()
     const std::string kAppId{"app"};
     return m_sut->performSetConfiguration(kServerId, kInitialState, kSocketName, kClientSocketName, kMaxResource,
                                           kSocketPermissions, kSocketOwner, kSocketGroup, kAppId, std::nullopt,
-                                          std::nullopt);
+                                          std::nullopt, kDecryptionWaitTime, kDecryptionMaxRetries);
 }
 
 bool IpcTests::triggerPerformSetConfigurationWithFd()
@@ -156,7 +158,8 @@ bool IpcTests::triggerPerformSetConfigurationWithFd()
     constexpr firebolt::rialto::common::MaxResourceCapabilitites kMaxResource{2, 1};
     const std::string kAppId{"app"};
     bool result = m_sut->performSetConfiguration(kServerId, kInitialState, socketFd, kClientSocketName, kMaxResource,
-                                                 kAppId, std::nullopt, std::nullopt);
+                                                 kAppId, std::nullopt, std::nullopt, kDecryptionWaitTime,
+                                                 kDecryptionMaxRetries);
     if (socketFd >= 0)
     {
         close(socketFd);

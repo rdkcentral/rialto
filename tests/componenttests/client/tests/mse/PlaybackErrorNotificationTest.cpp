@@ -92,4 +92,54 @@ TEST_F(PlaybackErrorNotificationTest, notifications)
     MediaPipelineTestMethods::shouldNotifyPlaybackErrorVideo();
     MediaPipelineTestMethods::sendNotifyPlaybackErrorVideo();
 }
+
+/*
+ * Component Test: Output restriction notifications
+ * Test Objective:
+ *  Test that output protection (HDCP) loss is reported as PlaybackError::OUTPUT_PROTECTION and that its recovery is
+ *  reported as notifyVideoData(true) / notifyAudioData(true), not as a playback error.
+ *
+ * Test Setup:
+ *  Language: C++
+ *  Testing Framework: Google Test
+ *  Components: MediaPipelineClient
+ *
+ * Test Initialize:
+ *  Initalise a audio video media session playing.
+ *
+ * Test Steps:
+ *  Step 1: Notify output protection video
+ *   Server notifies the client OUTPUT_PROTECTION for video.
+ *   Expect that the notification is propagated to the client.
+ *
+ *  Step 2: Notify video data
+ *   Server notifies the client that video data is available again.
+ *   Expect that notifyVideoData(true) is propagated to the client.
+ *
+ *  Step 3: Notify audio data
+ *   Server notifies the client that audio data is available again.
+ *   Expect that notifyAudioData(true) is propagated to the client.
+ *
+ * Test Tear-down:
+ *  Terminate the media session.
+ *
+ * Expected Results:
+ *  Output restriction loss and recovery are propagated to the application.
+ *
+ * Code:
+ */
+TEST_F(PlaybackErrorNotificationTest, outputRestrictionNotifications)
+{
+    // Step 1: Notify output protection video
+    MediaPipelineTestMethods::shouldNotifyOutputProtectionVideo();
+    MediaPipelineTestMethods::sendNotifyOutputProtectionVideo();
+
+    // Step 2: Notify video data
+    MediaPipelineTestMethods::shouldNotifyVideoData();
+    MediaPipelineTestMethods::sendNotifyVideoData();
+
+    // Step 3: Notify audio data
+    MediaPipelineTestMethods::shouldNotifyAudioData();
+    MediaPipelineTestMethods::sendNotifyAudioData();
+}
 } // namespace firebolt::rialto::client::ct

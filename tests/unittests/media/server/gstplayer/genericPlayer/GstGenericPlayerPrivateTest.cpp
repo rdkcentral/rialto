@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,8 +18,10 @@
  * limitations under the License.
  */
 
+#include "GstBatchDecryptionFlags.h"
 #include "GstExpect.h"
 #include "GstGenericPlayerTestCommon.h"
+#include "IRialtoMetrics.h"
 #include "Matchers.h"
 #include "MediaSourceUtil.h"
 #include "PlayerTaskMock.h"
@@ -32,6 +35,7 @@ using testing::Invoke;
 using testing::Return;
 using testing::StrEq;
 
+using ::firebolt::rialto::server::kBatchEndBufferFlag;
 using ::firebolt::rialto::server::testcommon::expectPropertyDoesntExist;
 using ::firebolt::rialto::server::testcommon::expectSetProperty;
 
@@ -207,6 +211,23 @@ protected:
         EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(G_OBJECT_GET_CLASS(m_realElement), StrEq(propertyName)))
             .WillOnce(Return(&m_rectangleSpec));
         EXPECT_CALL(*m_glibWrapperMock, gObjectSetStub(m_realElement, StrEq(propertyName))).Times(1);
+    }
+
+    void expectElementIsVideoSink(GstElement *element, bool isVideoSink)
+    {
+        EXPECT_CALL(*m_gstWrapperMock, gstElementGetFactory(element)).WillRepeatedly(Return(m_factory));
+        EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryListIsType(m_factory, _)).WillRepeatedly(Return(FALSE));
+        EXPECT_CALL(*m_gstWrapperMock, gstElementFactoryListIsType(m_factory, GST_ELEMENT_FACTORY_TYPE_SINK |
+                                                                                  GST_ELEMENT_FACTORY_TYPE_MEDIA_VIDEO))
+            .WillRepeatedly(Return(isVideoSink ? TRUE : FALSE));
+    }
+
+    void expectSetupElementTaskQueued(GstElement *element)
+    {
+        std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};
+        EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*task), execute());
+        EXPECT_CALL(*m_gstWrapperMock, gstObjectRef(element));
+        EXPECT_CALL(m_taskFactoryMock, createSetupElement(_, _, element)).WillOnce(Return(ByMove(std::move(task))));
     }
 
     GenericPlayerContext *getPlayerContext()
@@ -528,6 +549,65 @@ TEST_F(GstGenericPlayerPrivateTest, shouldSetImmediateOutput)
     expectSetProperty(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kImmediateOutputStr, true);
     EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(m_realElement)).Times(1);
     EXPECT_TRUE(m_sut->setImmediateOutput());
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldApplyRequestedImmediateOutputToVideoSinkInElementSetup)
+{
+    modifyContext([&](GenericPlayerContext &context) { context.requestedImmediateOutputForVideo = 1; });
+    expectElementIsVideoSink(m_realElement, true);
+    expectSetProperty(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kImmediateOutputStr, true);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->immediateOutputAppliedInElementSetup.load(), m_realElement);
+    EXPECT_TRUE(getPlayerContext()->immediateOutputValueAppliedInElementSetup.load());
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldApplyRequestedImmediateOutputFalseToVideoSinkInElementSetup)
+{
+    modifyContext([&](GenericPlayerContext &context) { context.requestedImmediateOutputForVideo = 0; });
+    expectElementIsVideoSink(m_realElement, true);
+    expectSetProperty(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kImmediateOutputStr, false);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->immediateOutputAppliedInElementSetup.load(), m_realElement);
+    EXPECT_FALSE(getPlayerContext()->immediateOutputValueAppliedInElementSetup.load());
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotApplyImmediateOutputInElementSetupWhenNotRequested)
+{
+    expectElementIsVideoSink(m_realElement, true);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->immediateOutputAppliedInElementSetup.load(), nullptr);
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotApplyImmediateOutputInElementSetupForNonVideoSink)
+{
+    modifyContext([&](GenericPlayerContext &context) { context.requestedImmediateOutputForVideo = 1; });
+    expectElementIsVideoSink(m_realElement, false);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->immediateOutputAppliedInElementSetup.load(), nullptr);
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotApplyImmediateOutputInElementSetupWhenSinkHasNoProperty)
+{
+    modifyContext([&](GenericPlayerContext &context) { context.requestedImmediateOutputForVideo = 1; });
+    expectElementIsVideoSink(m_realElement, true);
+    expectPropertyDoesntExist(m_glibWrapperMock, m_gstWrapperMock, m_realElement, kImmediateOutputStr);
+    expectSetupElementTaskQueued(m_realElement);
+
+    triggerSetupElement(m_realElement);
+
+    EXPECT_EQ(getPlayerContext()->immediateOutputAppliedInElementSetup.load(), nullptr);
 }
 
 TEST_F(GstGenericPlayerPrivateTest, shouldFailToSetReportDecodeErrorsIfPropertyDoesntExist)
@@ -1503,6 +1583,73 @@ TEST_F(GstGenericPlayerPrivateTest, shouldAttachVideoData)
     m_sut->attachData(firebolt::rialto::MediaSourceType::VIDEO);
 }
 
+TEST_F(GstGenericPlayerPrivateTest, shouldAttachVideoDataBufferByBufferWhenBatchDecryptionIsEnabled)
+{
+    GstBuffer buffer1{};
+    GstBuffer buffer2{};
+    GstAppSrc audioSrc{};
+    GstAppSrc videoSrc{};
+    modifyContext(
+        [&](GenericPlayerContext &context)
+        {
+            context.batchDecryption = true;
+            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].buffers.emplace_back(&buffer1);
+            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].buffers.emplace_back(&buffer2);
+            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].isDataNeeded = true;
+            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].appSrc = GST_ELEMENT(&videoSrc);
+            context.streamInfo[firebolt::rialto::MediaSourceType::AUDIO].appSrc = GST_ELEMENT(&audioSrc);
+        });
+    {
+        testing::InSequence s;
+        EXPECT_CALL(*m_gstWrapperMock, gstAppSrcPushBuffer(GST_APP_SRC(&videoSrc), &buffer1));
+        EXPECT_CALL(*m_gstWrapperMock, gstAppSrcPushBuffer(GST_APP_SRC(&videoSrc), &buffer2));
+    }
+    m_sut->attachData(firebolt::rialto::MediaSourceType::VIDEO);
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldMarkBatchEnd)
+{
+    GstBuffer buffer{};
+    modifyContext(
+        [&](GenericPlayerContext &context)
+        {
+            context.batchDecryption = true;
+            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].hasDrm = true;
+        });
+    m_sut->markBatchEnd(firebolt::rialto::MediaSourceType::VIDEO, &buffer);
+    EXPECT_TRUE(GST_BUFFER_FLAG_IS_SET(&buffer, kBatchEndBufferFlag));
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotMarkBatchEndWhenBatchDecryptionIsDisabled)
+{
+    GstBuffer buffer{};
+    modifyContext([&](GenericPlayerContext &context)
+                  { context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].hasDrm = true; });
+    m_sut->markBatchEnd(firebolt::rialto::MediaSourceType::VIDEO, &buffer);
+    EXPECT_FALSE(GST_BUFFER_FLAG_IS_SET(&buffer, kBatchEndBufferFlag));
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotMarkBatchEndWhenSourceHasNoDrm)
+{
+    GstBuffer buffer{};
+    modifyContext(
+        [&](GenericPlayerContext &context)
+        {
+            context.batchDecryption = true;
+            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].hasDrm = false;
+        });
+    m_sut->markBatchEnd(firebolt::rialto::MediaSourceType::VIDEO, &buffer);
+    EXPECT_FALSE(GST_BUFFER_FLAG_IS_SET(&buffer, kBatchEndBufferFlag));
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldNotMarkBatchEndWhenSourceIsNotPresent)
+{
+    GstBuffer buffer{};
+    modifyContext([&](GenericPlayerContext &context) { context.batchDecryption = true; });
+    m_sut->markBatchEnd(firebolt::rialto::MediaSourceType::VIDEO, &buffer);
+    EXPECT_FALSE(GST_BUFFER_FLAG_IS_SET(&buffer, kBatchEndBufferFlag));
+}
+
 TEST_F(GstGenericPlayerPrivateTest, shouldAttachVideoSample)
 {
     constexpr std::int64_t kPosition{124};
@@ -1943,6 +2090,64 @@ TEST_F(GstGenericPlayerPrivateTest, shouldNotUpdateVideoCapsNoChange)
     m_sut->updateVideoCaps(kWidth, kHeight, kFrameRate, kCodecDataWithBuffer);
 }
 
+TEST_F(GstGenericPlayerPrivateTest, shouldNotPushPendingVideoBuffersWhenCapsDoNotChangeAndBatchDecryptionIsEnabled)
+{
+    GstAppSrc audioSrc{};
+    GstAppSrc videoSrc{};
+    GstCaps dummyCaps1;
+    GstCaps dummyCaps2;
+    GstBuffer buffer{};
+    modifyContext(
+        [&](GenericPlayerContext &context)
+        {
+            context.batchDecryption = true;
+            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].buffers.emplace_back(&buffer);
+            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].isDataNeeded = true;
+            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].appSrc = GST_ELEMENT(&videoSrc);
+            context.streamInfo[firebolt::rialto::MediaSourceType::AUDIO].appSrc = GST_ELEMENT(&audioSrc);
+        });
+
+    EXPECT_CALL(*m_gstWrapperMock, gstAppSrcGetCaps(GST_APP_SRC(&videoSrc))).WillOnce(Return(&dummyCaps1));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsCopy(&dummyCaps1)).WillOnce(Return(&dummyCaps2));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleIntStub(&dummyCaps2, StrEq("width"), G_TYPE_INT, kWidth));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleIntStub(&dummyCaps2, StrEq("height"), G_TYPE_INT, kHeight));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleFractionStub(&dummyCaps2, StrEq("framerate"), GST_TYPE_FRACTION,
+                                                                kFrameRate.numerator, kFrameRate.denominator));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsIsEqual(&dummyCaps1, &dummyCaps2)).WillOnce(Return(true));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&dummyCaps1));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&dummyCaps2));
+
+    m_sut->updateVideoCaps(kWidth, kHeight, kFrameRate, kEmptyCodecData);
+
+    EXPECT_CALL(*m_gstWrapperMock, gstBufferUnref(&buffer));
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldUpdateVideoCapsWithoutPendingBuffersWhenBatchDecryptionIsEnabled)
+{
+    GstAppSrc videoSrc{};
+    GstCaps dummyCaps1;
+    GstCaps dummyCaps2;
+    modifyContext(
+        [&](GenericPlayerContext &context)
+        {
+            context.batchDecryption = true;
+            context.streamInfo[firebolt::rialto::MediaSourceType::VIDEO].appSrc = GST_ELEMENT(&videoSrc);
+        });
+
+    EXPECT_CALL(*m_gstWrapperMock, gstAppSrcGetCaps(GST_APP_SRC(&videoSrc))).WillOnce(Return(&dummyCaps1));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsCopy(&dummyCaps1)).WillOnce(Return(&dummyCaps2));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleIntStub(&dummyCaps2, StrEq("width"), G_TYPE_INT, kWidth));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleIntStub(&dummyCaps2, StrEq("height"), G_TYPE_INT, kHeight));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsSetSimpleFractionStub(&dummyCaps2, StrEq("framerate"), GST_TYPE_FRACTION,
+                                                                kFrameRate.numerator, kFrameRate.denominator));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsIsEqual(&dummyCaps1, &dummyCaps2)).WillOnce(Return(false));
+    EXPECT_CALL(*m_gstWrapperMock, gstAppSrcSetCaps(GST_APP_SRC(&videoSrc), &dummyCaps2));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&dummyCaps1));
+    EXPECT_CALL(*m_gstWrapperMock, gstCapsUnref(&dummyCaps2));
+
+    m_sut->updateVideoCaps(kWidth, kHeight, kFrameRate, kEmptyCodecData);
+}
+
 TEST_F(GstGenericPlayerPrivateTest, shouldNotUpdateAudioVideoCapsWhenNoSrc)
 {
     m_sut->updateVideoCaps(kWidth, kHeight, kFrameRate, kEmptyCodecData);
@@ -2225,6 +2430,52 @@ TEST_F(GstGenericPlayerPrivateTest, shouldAddAutoAudioSinkChildSink)
 
     m_sut->addAutoAudioSinkChild(G_OBJECT(m_realElement));
     EXPECT_EQ(context->autoAudioChildSink, m_realElement);
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldUntrackAutoVideoSinkWrapperWhenChildAdded)
+{
+    constexpr int32_t kSessionId{7};
+    constexpr int32_t kSourceId{11};
+    uint32_t sessionId{0};
+    uint32_t sourceId{0};
+    GstElement *wrapper{initRealElement()};
+    // Extra reference for the parent link, so unparenting does not free the fixture's element
+    gst_object_ref(m_realElement);
+    gst_object_set_parent(GST_OBJECT(m_realElement), GST_OBJECT(wrapper));
+    GST_OBJECT_FLAG_SET(GST_OBJECT(m_realElement), GST_ELEMENT_FLAG_SINK);
+    auto *player = dynamic_cast<GstGenericPlayer *>(m_sut.get());
+    ASSERT_NE(nullptr, player);
+    auto mapper = player->getRialtoMetrics()->getElementToSourceMapper();
+    mapper->RegisterElement(wrapper, kSessionId, kSourceId);
+
+    m_sut->addAutoVideoSinkChild(G_OBJECT(m_realElement));
+
+    EXPECT_FALSE(mapper->MapElement(wrapper, sessionId, sourceId));
+    gst_object_unparent(GST_OBJECT(m_realElement));
+    gst_object_unref(wrapper);
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldUntrackAutoAudioSinkWrapperWhenChildAdded)
+{
+    constexpr int32_t kSessionId{7};
+    constexpr int32_t kSourceId{11};
+    uint32_t sessionId{0};
+    uint32_t sourceId{0};
+    GstElement *wrapper{initRealElement()};
+    // Extra reference for the parent link, so unparenting does not free the fixture's element
+    gst_object_ref(m_realElement);
+    gst_object_set_parent(GST_OBJECT(m_realElement), GST_OBJECT(wrapper));
+    GST_OBJECT_FLAG_SET(GST_OBJECT(m_realElement), GST_ELEMENT_FLAG_SINK);
+    auto *player = dynamic_cast<GstGenericPlayer *>(m_sut.get());
+    ASSERT_NE(nullptr, player);
+    auto mapper = player->getRialtoMetrics()->getElementToSourceMapper();
+    mapper->RegisterElement(wrapper, kSessionId, kSourceId);
+
+    m_sut->addAutoAudioSinkChild(G_OBJECT(m_realElement));
+
+    EXPECT_FALSE(mapper->MapElement(wrapper, sessionId, sourceId));
+    gst_object_unparent(GST_OBJECT(m_realElement));
+    gst_object_unref(wrapper);
 }
 
 TEST_F(GstGenericPlayerPrivateTest, shouldNotAddAutoVideoSinkChildIfNotASink)

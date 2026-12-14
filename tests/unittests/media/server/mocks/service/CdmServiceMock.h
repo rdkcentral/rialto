@@ -33,6 +33,8 @@ class CdmServiceMock : public ICdmService
 public:
     MOCK_METHOD(bool, switchToActive, (), (override));
     MOCK_METHOD(void, switchToInactive, (), (override));
+    MOCK_METHOD(void, setDecryptionWaitTime, (std::chrono::milliseconds decryptionWaitTime), (override));
+    MOCK_METHOD(void, setDecryptionMaxRetries, (unsigned int decryptionMaxRetries), (override));
     MOCK_METHOD(bool, createMediaKeys, (int mediaKeysHandle, std::string keySystem), (override));
     MOCK_METHOD(bool, destroyMediaKeys, (int mediaKeysHandle), (override));
     MOCK_METHOD(MediaKeyErrorStatus, createKeySession,

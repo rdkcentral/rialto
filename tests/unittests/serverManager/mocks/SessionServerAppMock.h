@@ -53,6 +53,8 @@ public:
     MOCK_METHOD(int, getAppManagementSocketName, (), (const, override));
     MOCK_METHOD(int, getMaxPlaybackSessions, (), (const, override));
     MOCK_METHOD(int, getMaxWebAudioPlayers, (), (const, override));
+    MOCK_METHOD(std::chrono::milliseconds, getDecryptionWaitTime, (), (const, override));
+    MOCK_METHOD(unsigned int, getDecryptionMaxRetries, (), (const, override));
     MOCK_METHOD(void, cancelStartupTimer, (), (override));
     MOCK_METHOD(void, kill, (), (override));
     MOCK_METHOD(void, setExpectedState, (const firebolt::rialto::common::SessionServerState &state), (override));

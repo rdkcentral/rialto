@@ -44,7 +44,8 @@ public:
                      ISessionServerAppManager &sessionServerAppManager,
                      const std::list<std::string> &environmentVariables, const std::string &sessionServerPath,
                      std::chrono::milliseconds sessionServerStartupTimeout, unsigned int socketPermissions,
-                     const std::string &socketOwner, const std::string &socketGroup);
+                     const std::string &socketOwner, const std::string &socketGroup,
+                     std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries);
     SessionServerApp(const std::string &appName, const firebolt::rialto::common::SessionServerState &initialState,
                      const firebolt::rialto::common::AppConfig &appConfig,
                      const std::shared_ptr<firebolt::rialto::wrappers::ILinuxWrapper> &linuxWrapper,
@@ -53,6 +54,7 @@ public:
                      const std::list<std::string> &environmentVariables, const std::string &sessionServerPath,
                      std::chrono::milliseconds sessionServerStartupTimeout, unsigned int socketPermissions,
                      const std::string &socketOwner, const std::string &socketGroup,
+                     std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries,
                      std::unique_ptr<firebolt::rialto::ipc::INamedSocket> &&namedSocket);
     virtual ~SessionServerApp();
 
@@ -73,6 +75,8 @@ public:
     std::string getClientDisplayName() const override;
     int getMaxPlaybackSessions() const override;
     int getMaxWebAudioPlayers() const override;
+    std::chrono::milliseconds getDecryptionWaitTime() const override;
+    unsigned int getDecryptionMaxRetries() const override;
     void cancelStartupTimer() override;
     void kill() override;
     void setExpectedState(const firebolt::rialto::common::SessionServerState &state) override;
@@ -108,6 +112,8 @@ private:
     const unsigned int m_kSessionManagementSocketPermissions;
     const std::string m_kSessionManagementSocketOwner;
     const std::string m_kSessionManagementSocketGroup;
+    const std::chrono::milliseconds m_kDecryptionWaitTime;
+    const unsigned int m_kDecryptionMaxRetries;
     std::vector<char *> m_environmentVariables;
     mutable std::mutex m_timerMutex;
     std::unique_ptr<firebolt::rialto::common::ITimer> m_startupTimer;

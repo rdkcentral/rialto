@@ -19,6 +19,7 @@
 
 #include "Ocdm.h"
 #include "OcdmCommon.h"
+#include <dlfcn.h>
 
 namespace firebolt::rialto::wrappers
 {
@@ -43,6 +44,13 @@ MediaKeyErrorStatus Ocdm::isTypeSupported(const std::string &keySystem)
     // mimeType is currently ignored by ocdm
     OpenCDMError status = opencdm_is_type_supported(keySystem.c_str(), "");
     return convertOpenCdmError(status);
+}
+
+bool Ocdm::isBatchDecryptionSupported()
+{
+    void *handle = getOcdmLibraryHandle();
+    return handle && (dlsym(handle, "opencdm_gstreamer_session_decrypt_buffer_multi_once") ||
+                      dlsym(handle, "opencdm_gstreamer_session_decrypt_buffer_multi"));
 }
 
 } // namespace firebolt::rialto::wrappers

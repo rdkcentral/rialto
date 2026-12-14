@@ -22,6 +22,7 @@
 
 #include "INamedSocket.h"
 #include "SessionServerCommon.h"
+#include <chrono>
 #include <memory>
 #include <string>
 
@@ -55,6 +56,8 @@ public:
     virtual int getAppManagementSocketName() const = 0;
     virtual int getMaxPlaybackSessions() const = 0;
     virtual int getMaxWebAudioPlayers() const = 0;
+    virtual std::chrono::milliseconds getDecryptionWaitTime() const = 0;
+    virtual unsigned int getDecryptionMaxRetries() const = 0;
     virtual void cancelStartupTimer() = 0;
     virtual void kill() = 0;
     virtual void setExpectedState(const firebolt::rialto::common::SessionServerState &state) = 0;

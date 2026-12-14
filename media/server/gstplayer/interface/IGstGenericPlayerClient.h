@@ -162,6 +162,13 @@ public:
     virtual void notifyQos(MediaSourceType mediaSourceType, const QosInfo &qosInfo) = 0;
 
     /**
+     * @brief Notifies the client of a validated playback metric event.
+     *
+     * @param[in] metric       : The parsed and validated metric event.
+     */
+    virtual void notifyMetric(const MetricEvent &metric) = 0;
+
+    /**
      * @brief Notifies the client that buffer underflow occurred.
      *
      * Notification shall be sent whenever a video/audio buffer underflow occurs
@@ -188,6 +195,13 @@ public:
      * @param[in] error            : The type of error that occurred.
      */
     virtual void notifyPlaybackError(MediaSourceType mediaSourceType, PlaybackError error) = 0;
+
+    /**
+     * @brief Notifies the client that output protection (e.g. HDCP) has been restored after a restriction.
+     *
+     * @param[in] mediaSourceType : The media source type whose protected frames are decrypted again.
+     */
+    virtual void notifyOutputRestrictionCleared(MediaSourceType mediaSourceType) = 0;
 
     /**
      * @brief Notifies the client that the source has been flushed.

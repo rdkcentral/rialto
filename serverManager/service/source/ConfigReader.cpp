@@ -56,6 +56,8 @@ bool ConfigReader::read()
     parseNumOfPreloadedServers(root);
     parseLogLevel(root);
     parseNumOfPingsBeforeRecovery(root);
+    parseDecryptionWaitTime(root);
+    parseDecryptionMaxRetries(root);
 
     return true;
 }
@@ -162,6 +164,20 @@ void ConfigReader::parseNumOfPingsBeforeRecovery(const std::shared_ptr<firebolt:
     m_numOfPingsBeforeRecovery = getUInt(root, "numOfPingsBeforeRecovery");
 }
 
+void ConfigReader::parseDecryptionWaitTime(const std::shared_ptr<firebolt::rialto::wrappers::IJsonValueWrapper> &root)
+{
+    auto waitTime{getUInt(root, "decryptionWaitTimeMs")};
+    if (waitTime.has_value())
+    {
+        m_decryptionWaitTime = std::chrono::milliseconds{*waitTime};
+    }
+}
+
+void ConfigReader::parseDecryptionMaxRetries(const std::shared_ptr<firebolt::rialto::wrappers::IJsonValueWrapper> &root)
+{
+    m_decryptionMaxRetries = getUInt(root, "decryptionMaxRetries");
+}
+
 std::list<std::string> ConfigReader::getEnvironmentVariables()
 {
     return m_envVars;
@@ -215,6 +231,16 @@ std::optional<rialto::servermanager::service::LoggingLevels> ConfigReader::getLo
 std::optional<unsigned int> ConfigReader::getNumOfPingsBeforeRecovery()
 {
     return m_numOfPingsBeforeRecovery;
+}
+
+std::optional<std::chrono::milliseconds> ConfigReader::getDecryptionWaitTime()
+{
+    return m_decryptionWaitTime;
+}
+
+std::optional<unsigned int> ConfigReader::getDecryptionMaxRetries()
+{
+    return m_decryptionMaxRetries;
 }
 
 std::list<std::string>

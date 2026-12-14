@@ -63,6 +63,8 @@ public:
     virtual ~Ocdm() {}
 
     MediaKeyErrorStatus isTypeSupported(const std::string &keySystem) override;
+
+    bool isBatchDecryptionSupported() override;
 };
 
 }; // namespace firebolt::rialto::wrappers
