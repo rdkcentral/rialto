@@ -96,3 +96,15 @@ include( GNUInstallDirs )
 install( TARGETS RialtoPlayerDefaults LIBRARY
          DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
+
+add_library(
+        RialtoPlayerPublicMocks
+        INTERFACE
+    )
+
+target_include_directories(
+        RialtoPlayerPublicMocks
+
+        INTERFACE
+        tests/mocks
+    )
