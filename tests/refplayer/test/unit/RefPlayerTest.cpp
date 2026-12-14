@@ -7,6 +7,7 @@
 #include "RefPlayer.h"
 
 #include "IDemuxer.h"
+#include "IMediaCapabilities.h"
 #include "IMediaPipeline.h"
 #include "Mp4Demuxer.h"
 #include "SourceManager.h"
@@ -180,6 +181,7 @@ void resetMock()
     counters.segmentsAccepted = 0;
     counters.eosAcknowledged = 0;
     counters.stopsIssued = 0;
+    firebolt::rialto::resetMockMediaCapabilities();
 }
 
 // Load, play to PLAYING, pause, seek, resume, stop. Checks the sequence in the design (§4.3, §4.6, §4.7).
@@ -315,6 +317,80 @@ void testUnbackedCommandsReportNotSupported()
     CHECK(player.supportedSpeeds().size() == 1 && player.supportedSpeeds().front() == 1.0);
     CHECK(!player.textTracksJson().has_value());
     CHECK(!player.textTrack().has_value());
+}
+
+// initialize() fetches IMediaCapabilities once and the getters return it as JSON with Rialto's names.
+void testDecoderCapabilitiesJson()
+{
+    namespace common = firebolt::rialto::common;
+    resetMock();
+
+    common::AudioDecoderCapability audio;
+    audio.pcm = common::PcmCapability{{5000000000ULL, 8, 192000, 24}};
+    audio.aac = common::AacCapability{{{common::AacProfile::HE_V2, {128000, 2, 48000, 16}},
+                                       {common::AacProfile::LC, {576000, 6, 96000, 24}},
+                                       {static_cast<common::AacProfile>(99), {1, 1, 1, 1}}}};
+    firebolt::rialto::g_mockMediaCapabilities.audio = {"1.\"0\\", "s\t", {audio}};
+
+    common::VideoDecoderCapability video;
+    video.codecCapabilities.h265 = common::H265CodecCapability{
+        {{common::H265ProfileType::H265_MAIN_10, common::H265Level::H265_LEVEL_5_1, 40000000}},
+        {common::DynamicRange::SDR, common::DynamicRange::HDR10}};
+    video.codecCapabilities.h264 = common::H264CodecCapability{
+        {{common::H264ProfileType::H264_HIGH, common::H264Level::H264_LEVEL_4_1, 20000000}}, {}};
+    firebolt::rialto::g_mockMediaCapabilities.video = {"", "", {video, common::VideoDecoderCapability{}}};
+
+    rr::RefPlayer player(fakeDependencies(true));
+    CHECK(!player.supportedAudioCapabilitiesJson().has_value()); // nothing before initialize()
+    CHECK(!player.supportedVideoCapabilitiesJson().has_value());
+    CHECK(player.initialize(options()) == Result::Ok);
+
+    // Profiles appear in enumerator order; a value outside the enum is "UNKNOWN".
+    CHECK(player.supportedAudioCapabilitiesJson() ==
+          std::string(R"({"interfaceVersion":"1.\"0\\","schemaVersion":"s\u0009","capabilities":[{)"
+                      R"("pcm":{"base":{"maxBitrateInBps":5000000000,"maxChannels":8,"maxSampleRateInHz":192000,"maxBitDepth":24}},)"
+                      R"("aac":{"profiles":{)"
+                      R"("LC":{"maxBitrateInBps":576000,"maxChannels":6,"maxSampleRateInHz":96000,"maxBitDepth":24},)"
+                      R"("HE_V2":{"maxBitrateInBps":128000,"maxChannels":2,"maxSampleRateInHz":48000,"maxBitDepth":16},)"
+                      R"("UNKNOWN":{"maxBitrateInBps":1,"maxChannels":1,"maxSampleRateInHz":1,"maxBitDepth":1}}}}]})"));
+    // Codecs appear in struct order, not assignment order; an entry with no codec is an empty object.
+    CHECK(player.supportedVideoCapabilitiesJson() ==
+          std::string(R"({"interfaceVersion":"","schemaVersion":"","capabilities":[{"codecCapabilities":{)"
+                      R"("h264":{"profiles":[{"type":"H264_HIGH","maxLevel":"H264_LEVEL_4_1","maxBitrateInBps":20000000}],"dynamicRanges":[]},)"
+                      R"("h265":{"profiles":[{"type":"H265_MAIN_10","maxLevel":"H265_LEVEL_5_1","maxBitrateInBps":40000000}],)"
+                      R"("dynamicRanges":["SDR","HDR10"]}}},{"codecCapabilities":{}}]})"));
+
+    // Cached: a later change on the Rialto side is not seen.
+    firebolt::rialto::g_mockMediaCapabilities.video.capabilities.clear();
+    CHECK(player.supportedVideoCapabilitiesJson().value_or("").find("H265_MAIN_10") != std::string::npos);
+    player.destroy();
+    resetMock();
+}
+
+// A capabilities failure does not fail initialize(): the getters stay empty.
+void testDecoderCapabilitiesUnavailable()
+{
+    for (const bool factoryFails : {true, false})
+    {
+        resetMock();
+        firebolt::rialto::g_mockMediaCapabilities.factoryAvailable = !factoryFails;
+        firebolt::rialto::g_mockMediaCapabilities.objectAvailable = factoryFails;
+        rr::RefPlayer player(fakeDependencies(true));
+        CHECK(player.initialize(options()) == Result::Ok);
+        CHECK(!player.supportedAudioCapabilitiesJson().has_value());
+        CHECK(!player.supportedVideoCapabilitiesJson().has_value());
+        player.destroy();
+    }
+
+    // Rialto reports an IPC failure as an empty list, which is still JSON, not nullopt.
+    resetMock();
+    firebolt::rialto::g_mockMediaCapabilities.audio = {};
+    rr::RefPlayer player(fakeDependencies(true));
+    CHECK(player.initialize(options()) == Result::Ok);
+    CHECK(player.supportedAudioCapabilitiesJson() ==
+          std::string(R"({"interfaceVersion":"","schemaVersion":"","capabilities":[]})"));
+    player.destroy();
+    resetMock();
 }
 
 // destroy() is idempotent, releases a playing pipeline, and blocks later control calls.
@@ -1103,6 +1179,8 @@ int main()
     testUnsupportedSourceFails();
     testIllegalCommandsRaiseEvents();
     testUnbackedCommandsReportNotSupported();
+    testDecoderCapabilitiesJson();
+    testDecoderCapabilitiesUnavailable();
     testDestroyWhilePlaying();
     testRapidLoadStop();
     testStopThenLoadDoesNotWaitForTimeout();

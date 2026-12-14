@@ -1,6 +1,6 @@
 # Rialto Reference Player
 
-A playback library over the public Rialto client API (`IControl`, `IMediaPipeline`), with an AAMP-compatible JavaScript binding for the WPE WebProcess and a command-line front-end for debugging outside a browser.
+A playback library over the public Rialto client API (`IControl`, `IMediaPipeline`, and `IMediaCapabilities` for the decoder lists), with an AAMP-compatible JavaScript binding for the WPE WebProcess and a command-line front-end for debugging outside a browser.
 
 It was built to the phase-1 component design, `REFERENCE_PLAYER_COMPONENT_DESIGN.md` one level up. Phase 1 plays local non-fragmented MP4 files over MSE: H.264, H.265, VP9 or AV1 video, and AAC, MP3, Opus, E-AC-3, FLAC or integer PCM audio. Phases 2 to 5 are declared in the API and answer `NotSupported` until they are implemented.
 
@@ -9,7 +9,7 @@ It was built to the phase-1 component design, `REFERENCE_PLAYER_COMPONENT_DESIGN
 | Path | Contents |
 |------|----------|
 | `include/rialto_refplayer/` | Public library API: `IRefPlayer`, `RefPlayerTypes.h` (`PlayerState`, `Result`, `Options`), `RefPlayerEvent.h` (`Event`, `IRefPlayerClient`) |
-| `src/core/` | `libRialtoRefPlayer` internals: `RefPlayer` (command validation), `CommandWorker`, `PlayerStateMachine`, `EventBus`, `PositionTracker`, `RialtoSession`, `SourceManager`, `MediaFeeder`, `PipelineCallbacks`, `Logger` |
+| `src/core/` | `libRialtoRefPlayer` internals: `RefPlayer` (command validation), `CommandWorker`, `PlayerStateMachine`, `EventBus`, `PositionTracker`, `RialtoSession`, `SourceManager`, `MediaFeeder`, `PipelineCallbacks`, `DecoderCapabilities` (decoder lists as JSON), `Logger` |
 | `src/demux/` | `IDemuxer` seam, `TrackModel`, `DemuxerRegistry.cpp` (MP4 adapter), `Mp4Demuxer.{h,cpp}` (parser) |
 | `src/frontend/cli/` | `rialto_reference_player`: option parsing and driver (`main.cpp`), contract checks (`ContractValidator`), negative API suite (`NegativeChecks`), and the log helper (`CliLog.h`) |
 | `src/frontend/jsbinding/` | `libRialtoPlayerJSBindings.so`: JavaScriptCore class `RialtoMediaPlayer`, exports `RialtoPlayer_LoadJS` and `RialtoPlayer_UnloadJS` only |
@@ -20,7 +20,7 @@ It was built to the phase-1 component design, `REFERENCE_PLAYER_COMPONENT_DESIGN
 ## Threading and lifetime rules
 
 - **Control calls** (`load`, `play`, `pause`, `stop`, `seek`) validate what they can, enqueue on the command worker, and return. Completion and failure are events.
-- **Getters** (`positionMs`, `durationMs`, `state`) read cached atomics and never touch Rialto. `durationMs` comes from Rialto's `notifyDuration`; when the server sends none, the library uses the length of the parsed media at PREPARED and logs a warning. A later `notifyDuration` replaces it.
+- **Getters** (`positionMs`, `durationMs`, `state`) read cached atomics and never touch Rialto. `durationMs` comes from Rialto's `notifyDuration`; when the server sends none, the library uses the length of the parsed media at PREPARED and logs a warning. A later `notifyDuration` replaces it. The decoder capability getters return JSON that `initialize()` fetched once.
 - **State** moves only from Rialto callbacks, except for the states the worker owns (INITIALIZING, PREPARING, PREPARED, STOPPING, RELEASED, IDLE). Callbacks are dropped while INITIALIZING, so a stale PLAYING from the pipeline being replaced cannot land.
 - **Teardown order** is fixed: join the feeder, remove the sources, release the pipeline, and keep the control registration.
 - **JavaScriptCore** is touched only on the JS thread. Library events hop there with `g_idle_add_full`. Finalize only reads the private pointer.
@@ -56,9 +56,9 @@ cmake -S . -B build-test -DREFERENCE_PLAYER_USE_MOCKS=ON -DREFERENCE_PLAYER_BUIL
 cmake --build build-test && ctest --test-dir build-test --output-on-failure
 ```
 
-It covers play, pause, seek and stop with release, end of stream, reload without stop, an unsupported source, illegal commands, destroy during playback, rapid load and stop, and stop immediately followed by load. It has been run under AddressSanitizer, UBSan and ThreadSanitizer.
+It covers play, pause, seek and stop with release, end of stream, reload without stop, an unsupported source, illegal commands, destroy during playback, rapid load and stop, stop immediately followed by load, and the decoder capability JSON, including when `IMediaCapabilities` is unavailable. It has been run under AddressSanitizer, UBSan and ThreadSanitizer.
 
-The mock headers mirror only the subset of the Rialto v0.25.0 public headers that the code calls. Check them against the real headers before trusting a mock-mode run.
+The mock headers mirror only the subset of the Rialto v0.25.0 public headers that the code calls, plus the v1.0.0 decoder capability types in `IMediaCapabilities.h`. Check them against the real headers before trusting a mock-mode run.
 
 ## Running on target
 
@@ -84,6 +84,34 @@ The tune-time marker is printed once per load, at the first frame:
 
 Its format is a consumed interface for the test app's tune-time panel. Change it only together with `testutils.js`.
 
+## Decoder capabilities in JavaScript
+
+`RialtoMediaPlayer` has two methods that are not in AAMP: `getSupportedAudioCapabilities()` and `getSupportedVideoCapabilities()`. Each returns a JSON string of Rialto's `IMediaCapabilities` answer, which `initConfig()` fetches once with two blocking IPC calls. Later calls read the cached copy, also after `release()`.
+
+```js
+const player = new RialtoMediaPlayer();
+player.initConfig({});
+const audio = player.getSupportedAudioCapabilities(); // undefined before initConfig()
+if (audio !== undefined) {
+    const aac = JSON.parse(audio).capabilities.find((entry) => entry.aac)?.aac; // profiles keyed "LC", "HE_V1", ...
+}
+```
+
+The field names and enumerator names are Rialto's, from `AudioDecoderCapabilities.h` and `VideoDecoderCapabilities.h`. A codec the platform lacks is omitted. Audio profiles are keyed by name in enumerator order. A value outside the enum is `"UNKNOWN"`.
+
+```json
+{"interfaceVersion":"","schemaVersion":"","capabilities":[{
+  "pcm":{"base":{"maxBitrateInBps":1536000,"maxChannels":8,"maxSampleRateInHz":192000,"maxBitDepth":24}},
+  "aac":{"profiles":{"LC":{"maxBitrateInBps":576000,"maxChannels":6,"maxSampleRateInHz":96000,"maxBitDepth":24}}}}]}
+
+{"interfaceVersion":"","schemaVersion":"","capabilities":[{"codecCapabilities":{
+  "h265":{"profiles":[{"type":"H265_MAIN_10","maxLevel":"H265_LEVEL_5_1","maxBitrateInBps":40000000}],
+          "dynamicRanges":["SDR","HDR10"]}}}]}
+```
+
+- `undefined` means the methods were called before `initConfig()`, or Rialto could not create the capabilities factory or object. The library logs a warning, and `initConfig()` still succeeds.
+- An empty `capabilities` array means Rialto reported no decoders, or the IPC call failed. Rialto does not tell the two apart.
+
 ## Command-line front-end
 
 `rialto_reference_player` drives the library through the public API, with bounded waits, and runs the contract checks and the negative suite. It is a debugging aid, not the acceptance gate.
@@ -94,6 +122,8 @@ The pipeline contract checks run on the pipeline that is playing the media, not 
 - **While PLAYING:** low latency, sync, mute and stream sync mode (on the audio source, and put back afterwards), volume, the video sink controls and statistics (`setImmediateOutput` with read-back and put back, `setReportDecodeErrors` set and put back, `getStats` with a rendered count above zero, and `getQueuedFrames`, logged), buffering limit, use-buffering, duration, and a position that has to advance. Text track and subtitle offset are skipped because the media has no subtitle source; mute and stream sync mode are skipped for media without audio, and the video sink group for media without video.
 
 Capability, web audio and logging checks do not involve the player's pipeline and run after them. Every group runs even when an earlier one fails.
+
+The capability probe logs the pipeline MIME types, properties and video-master flag, the key systems, and the audio and video decoder capabilities from `IMediaCapabilities`. It fails when a factory or capabilities object is null, or when a decoder list is empty while the pipeline capabilities report MIME types of the same kind.
 
 ```bash
 rialto_reference_player --url file:///media/clip.mp4 --set-volume 0.5 --seek 2000000000
@@ -134,3 +164,4 @@ The negative API suite runs only against the real client, and only with `--negat
 - `load()` takes no MIME type or live flag. The library plays only non-live `video/mp4` in phase 1.
 - The contract checks register a Rialto client-log handler. That can displace the library's client-log forwarding for the rest of the process.
 - The injected-bundle hook that calls `RialtoPlayer_LoadJS` is owned by the WPE/browser team and is not in this recipe.
+- The decoder capability JSON is tested only against the mock. It has not been read from a real Rialto server, and the two JavaScript methods have not run in JavaScriptCore.

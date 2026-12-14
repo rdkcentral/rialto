@@ -62,6 +62,7 @@ set(REFERENCE_PLAYER_CORE_SOURCES
     src/core/SourceManager.cpp
     src/core/MediaFeeder.cpp
     src/core/PipelineCallbacks.cpp
+    src/core/DecoderCapabilities.cpp
     src/core/RefPlayer.cpp
     src/demux/DemuxerRegistry.cpp
     src/demux/Mp4Demuxer.cpp

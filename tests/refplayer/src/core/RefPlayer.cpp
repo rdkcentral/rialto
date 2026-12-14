@@ -1,5 +1,6 @@
 #include "RefPlayer.h"
 
+#include "DecoderCapabilities.h"
 #include "RialtoNames.h"
 
 #include "IDemuxer.h"
@@ -136,6 +137,11 @@ Result RefPlayer::initialize(const Options &options)
     if (!ensurePipeline())
     {
         return Result::RialtoError;
+    }
+    if (const auto capabilities = fetchDecoderCapabilities(*m_logger))
+    {
+        m_audioCapabilitiesJson = capabilities->audio;
+        m_videoCapabilitiesJson = capabilities->video;
     }
     m_initialized = true;
     return Result::Ok;
@@ -311,6 +317,24 @@ std::optional<std::string> RefPlayer::textTracksJson() const
 std::optional<int> RefPlayer::textTrack() const
 {
     return std::nullopt;
+}
+
+std::optional<std::string> RefPlayer::supportedAudioCapabilitiesJson() const
+{
+    if (!m_initialized)
+    {
+        return std::nullopt;
+    }
+    return m_audioCapabilitiesJson;
+}
+
+std::optional<std::string> RefPlayer::supportedVideoCapabilitiesJson() const
+{
+    if (!m_initialized)
+    {
+        return std::nullopt;
+    }
+    return m_videoCapabilitiesJson;
 }
 
 void RefPlayer::setClient(std::weak_ptr<IRefPlayerClient> client)

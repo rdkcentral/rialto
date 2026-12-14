@@ -591,6 +591,36 @@ JSValueRef jsSetClosedCaptionStatus(JSContextRef ctx, JSObjectRef /*function*/, 
     return boolResult(ctx, "setClosedCaptionStatus", self->core->player->setClosedCaptions(booleanArgument(ctx, argumentCount, arguments, 0)));
 }
 
+// undefined before initConfig() or when Rialto could not create the capabilities object.
+JSValueRef jsonOrUndefined(JSContextRef ctx, const std::optional<std::string> &json)
+{
+    if (!json)
+    {
+        return JSValueMakeUndefined(ctx);
+    }
+    return makeString(ctx, *json);
+}
+
+JSValueRef jsGetSupportedAudioCapabilities(JSContextRef ctx, JSObjectRef /*function*/, JSObjectRef thisObject, size_t /*argumentCount*/, const JSValueRef * /*arguments*/, JSValueRef *exception)
+{
+    RialtoPlayerPrivate *self = selfOf(ctx, thisObject, "getSupportedAudioCapabilities", exception);
+    if (!self)
+    {
+        return JSValueMakeUndefined(ctx);
+    }
+    return jsonOrUndefined(ctx, self->core->player->supportedAudioCapabilitiesJson());
+}
+
+JSValueRef jsGetSupportedVideoCapabilities(JSContextRef ctx, JSObjectRef /*function*/, JSObjectRef thisObject, size_t /*argumentCount*/, const JSValueRef * /*arguments*/, JSValueRef *exception)
+{
+    RialtoPlayerPrivate *self = selfOf(ctx, thisObject, "getSupportedVideoCapabilities", exception);
+    if (!self)
+    {
+        return JSValueMakeUndefined(ctx);
+    }
+    return jsonOrUndefined(ctx, self->core->player->supportedVideoCapabilitiesJson());
+}
+
 const JSStaticFunction kMethods[] = {
     {"initConfig", jsInitConfig, kMethodAttributes},
     {"load", jsLoad, kMethodAttributes},
@@ -614,6 +644,8 @@ const JSStaticFunction kMethods[] = {
     {"setTextTrack", jsSetTextTrack, kMethodAttributes},
     {"getTextTrack", jsGetTextTrack, kMethodAttributes},
     {"setClosedCaptionStatus", jsSetClosedCaptionStatus, kMethodAttributes},
+    {"getSupportedAudioCapabilities", jsGetSupportedAudioCapabilities, kMethodAttributes},
+    {"getSupportedVideoCapabilities", jsGetSupportedVideoCapabilities, kMethodAttributes},
     {nullptr, nullptr, 0},
 };
 

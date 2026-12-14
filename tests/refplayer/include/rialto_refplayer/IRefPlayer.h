@@ -36,7 +36,8 @@ struct PipelineSources
 using PipelineTask = std::function<void(firebolt::rialto::IMediaPipeline &, const PipelineSources &)>;
 
 // Threading contract:
-//  - initialize() is the only call that may block. It connects to Rialto.
+//  - initialize() is the only call that may block. It connects to Rialto and fetches the
+//    decoder capabilities once.
 //  - Control calls validate what they can, enqueue the work, and return. Completion
 //    and failure after acceptance are reported as events, never as exceptions.
 //  - Getters are lock-free reads of cached values. They never touch Rialto.
@@ -72,6 +73,12 @@ public:
     virtual std::vector<double> supportedSpeeds() const = 0;        // phase 2; {1.0} before
     virtual std::optional<std::string> textTracksJson() const = 0;  // phase 4
     virtual std::optional<int> textTrack() const = 0;               // phase 4
+
+    // Rialto's IMediaCapabilities decoder lists as JSON, fetched once by initialize(). Field and
+    // enumerator names are Rialto's. nullopt before initialize() succeeds, or when Rialto could not
+    // create the capabilities object.
+    virtual std::optional<std::string> supportedAudioCapabilitiesJson() const = 0;
+    virtual std::optional<std::string> supportedVideoCapabilitiesJson() const = 0;
 
     virtual void setClient(std::weak_ptr<IRefPlayerClient> client) = 0;
 

@@ -5,9 +5,12 @@
 
 #include "IClientLogControl.h"
 #include "IClientLogHandler.h"
+#include "IMediaCapabilities.h"
 #include "IMediaKeysCapabilities.h"
 #include "IMediaPipelineCapabilities.h"
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -15,6 +18,8 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace rialto_refplayer_cli
@@ -126,6 +131,207 @@ void validateVideoSink(PipelineChecks &checks, firebolt::rialto::IMediaPipeline 
     {
         cliLog("[pipeline] queuedFrames=" + std::to_string(queuedFrames));
     }
+}
+
+std::vector<const char *> presentCodecs(const std::vector<std::pair<const char *, bool>> &codecs)
+{
+    std::vector<const char *> names;
+    for (const auto &[name, present] : codecs)
+    {
+        if (present)
+        {
+            names.push_back(name);
+        }
+    }
+    return names;
+}
+
+std::vector<const char *> codecNames(const firebolt::rialto::common::AudioDecoderCapability &entry)
+{
+    return presentCodecs({{"pcm", entry.pcm.has_value()},
+                          {"aac", entry.aac.has_value()},
+                          {"mpeg-audio", entry.mpegAudio.has_value()},
+                          {"mp3", entry.mp3.has_value()},
+                          {"alac", entry.alac.has_value()},
+                          {"sbc", entry.sbc.has_value()},
+                          {"ac3", entry.dolbyAc3.has_value()},
+                          {"ac4", entry.dolbyAc4.has_value()},
+                          {"eac3", entry.dolbyEac3.has_value()},
+                          {"truehd", entry.dolbyTruehd.has_value()},
+                          {"flac", entry.flac.has_value()},
+                          {"vorbis", entry.vorbis.has_value()},
+                          {"opus", entry.opus.has_value()},
+                          {"real-audio", entry.realAudio.has_value()},
+                          {"usac", entry.usac.has_value()},
+                          {"dts", entry.dts.has_value()},
+                          {"avs", entry.avs.has_value()}});
+}
+
+std::vector<const char *> codecNames(const firebolt::rialto::common::VideoDecoderCapability &entry)
+{
+    const auto &codecs = entry.codecCapabilities;
+    return presentCodecs({{"mpeg2", codecs.mpeg2.has_value()},
+                          {"h264", codecs.h264.has_value()},
+                          {"h265", codecs.h265.has_value()},
+                          {"vp9", codecs.vp9.has_value()},
+                          {"av1", codecs.av1.has_value()}});
+}
+
+template <typename T, typename = void> struct HasBaseProfile : std::false_type
+{
+};
+template <typename T> struct HasBaseProfile<T, std::void_t<decltype(std::declval<T>().base)>> : std::true_type
+{
+};
+
+template <typename Enum> std::string enumText(Enum value)
+{
+    return std::to_string(static_cast<int>(value));
+}
+
+std::string describe(const firebolt::rialto::common::AudioProfileCapability &profile)
+{
+    return "maxBitrate=" + std::to_string(profile.maxBitrateInBps) + "bps maxChannels=" +
+           std::to_string(profile.maxChannels) + " maxSampleRate=" + std::to_string(profile.maxSampleRateInHz) +
+           "Hz maxBitDepth=" + std::to_string(profile.maxBitDepth);
+}
+
+// Audio codecs carry either a single "base" profile or a map of profiles keyed by profile enum.
+template <typename Codec> std::string describeAudioCodec(const Codec &codec)
+{
+    if constexpr (HasBaseProfile<Codec>::value)
+    {
+        return describe(codec.base);
+    }
+    else
+    {
+        std::string text;
+        for (const auto &[profile, capability] : codec.profiles)
+        {
+            text += " [profile=" + enumText(profile) + " " + describe(capability) + "]";
+        }
+        return text.empty() ? std::string("<no profiles>") : text;
+    }
+}
+
+// Video codecs carry a list of profiles and the dynamic ranges supported by the codec.
+template <typename Codec> std::string describeVideoCodec(const Codec &codec)
+{
+    std::string text;
+    for (const auto &profile : codec.profiles)
+    {
+        text += " [profile=" + enumText(profile.type) + " maxLevel=" + enumText(profile.maxLevel) +
+                " maxBitrate=" + std::to_string(profile.maxBitrateInBps) + "bps]";
+    }
+    if (text.empty())
+    {
+        text = " <no profiles>";
+    }
+    text += " dynamicRanges:";
+    for (const auto &range : codec.dynamicRanges)
+    {
+        text += " " + enumText(range);
+    }
+    if (codec.dynamicRanges.empty())
+    {
+        text += " <none>";
+    }
+    return text;
+}
+
+// Prints every value received from the server so that the decoder capabilities can be checked against the
+// platform configuration. Enum values are printed as their numeric value in the Rialto headers.
+void logDecoderEntry(const std::string &kind, std::size_t index,
+                     const firebolt::rialto::common::AudioDecoderCapability &entry)
+{
+    const auto log = [&](const char *name, const auto &codec)
+    {
+        if (codec.has_value())
+        {
+            cliLog(kind + " decoder[" + std::to_string(index) + "] " + name + ": " + describeAudioCodec(*codec));
+        }
+    };
+    log("pcm", entry.pcm);
+    log("aac", entry.aac);
+    log("mpeg-audio", entry.mpegAudio);
+    log("mp3", entry.mp3);
+    log("alac", entry.alac);
+    log("sbc", entry.sbc);
+    log("ac3", entry.dolbyAc3);
+    log("ac4", entry.dolbyAc4);
+    log("eac3", entry.dolbyEac3);
+    log("truehd", entry.dolbyTruehd);
+    log("flac", entry.flac);
+    log("vorbis", entry.vorbis);
+    log("opus", entry.opus);
+    log("real-audio", entry.realAudio);
+    log("usac", entry.usac);
+    log("dts", entry.dts);
+    log("avs", entry.avs);
+}
+
+void logDecoderEntry(const std::string &kind, std::size_t index,
+                     const firebolt::rialto::common::VideoDecoderCapability &entry)
+{
+    const auto log = [&](const char *name, const auto &codec)
+    {
+        if (codec.has_value())
+        {
+            cliLog(kind + " decoder[" + std::to_string(index) + "] " + name + ":" + describeVideoCodec(*codec));
+        }
+    };
+    const auto &codecs = entry.codecCapabilities;
+    log("mpeg2", codecs.mpeg2);
+    log("h264", codecs.h264);
+    log("h265", codecs.h265);
+    log("vp9", codecs.vp9);
+    log("av1", codecs.av1);
+}
+
+// Rialto returns an empty list both when the IPC call fails and when the server has no decoder of that kind.
+// Without a preloaded HFP config the server builds one entry per supported MIME type of the same kind, so an
+// empty list fails only when the pipeline capabilities report MIME types of that kind.
+template <typename DecoderCapabilities>
+bool checkDecoderCapabilities(const std::string &kind, const DecoderCapabilities &capabilities, bool hasMimeTypes)
+{
+    const auto orNone = [](const std::string &value) { return value.empty() ? std::string("<none>") : value; };
+
+    std::vector<std::string> codecs;
+    for (const auto &entry : capabilities.capabilities)
+    {
+        for (const char *name : codecNames(entry))
+        {
+            if (std::find(codecs.begin(), codecs.end(), name) == codecs.end())
+            {
+                codecs.emplace_back(name);
+            }
+        }
+    }
+    std::string codecText;
+    for (const auto &codec : codecs)
+    {
+        codecText += " " + codec;
+    }
+
+    cliLog(kind + " decoder capabilities: interfaceVersion=" + orNone(capabilities.interfaceVersion) +
+           ", schemaVersion=" + orNone(capabilities.schemaVersion) +
+           ", entries=" + std::to_string(capabilities.capabilities.size()) +
+           ", codecs:" + (codecText.empty() ? std::string(" <none>") : codecText));
+    for (std::size_t i = 0; i < capabilities.capabilities.size(); ++i)
+    {
+        logDecoderEntry(kind, i, capabilities.capabilities[i]);
+    }
+
+    if (capabilities.capabilities.empty() && hasMimeTypes)
+    {
+        std::string lowerKind = kind;
+        lowerKind[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(lowerKind[0])));
+        cliLog("IMediaCapabilities::getSupported" + kind +
+               "Capabilities() returned no decoders, but the pipeline capabilities report " + lowerKind +
+               " MIME types");
+        return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -324,7 +530,27 @@ bool validateCapabilities(const ContractOptions &options)
 
     const auto keySystems = keyCaps->getSupportedKeySystems();
     cliLog("Key systems supported: " + std::to_string(keySystems.size()));
-    return true;
+
+    auto mediaCapsFactory = firebolt::rialto::IMediaCapabilitiesFactory::createFactory();
+    if (!mediaCapsFactory)
+    {
+        cliLog("IMediaCapabilitiesFactory::createFactory() returned null");
+        return false;
+    }
+
+    auto mediaCaps = mediaCapsFactory->createMediaCapabilities();
+    if (!mediaCaps)
+    {
+        cliLog("createMediaCapabilities() returned null");
+        return false;
+    }
+
+    // Both lists are checked so that a failure in one does not hide the other.
+    const bool audioPassed =
+        checkDecoderCapabilities("Audio", mediaCaps->getSupportedAudioCapabilities(), !audioMimeTypes.empty());
+    const bool videoPassed =
+        checkDecoderCapabilities("Video", mediaCaps->getSupportedVideoCapabilities(), !videoMimeTypes.empty());
+    return audioPassed && videoPassed;
 }
 
 bool validateWebAudio(const ContractOptions &options)

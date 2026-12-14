@@ -65,6 +65,8 @@ public:
     std::vector<double> supportedSpeeds() const override;
     std::optional<std::string> textTracksJson() const override;
     std::optional<int> textTrack() const override;
+    std::optional<std::string> supportedAudioCapabilitiesJson() const override;
+    std::optional<std::string> supportedVideoCapabilitiesJson() const override;
 
     void setClient(std::weak_ptr<IRefPlayerClient> client) override;
     Result runOnPipeline(const PipelineTask &task, std::chrono::milliseconds timeout) override;
@@ -96,6 +98,10 @@ private:
 
     mutable std::mutex m_optionsMutex;
     Options m_options;
+
+    // Written by initialize() before m_initialized is set, and never again.
+    std::optional<std::string> m_audioCapabilitiesJson;
+    std::optional<std::string> m_videoCapabilitiesJson;
 
     std::atomic<bool> m_initialized{false};
     std::atomic<bool> m_destroyed{false};
