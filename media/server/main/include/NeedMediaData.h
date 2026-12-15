@@ -46,7 +46,7 @@ private:
     std::uint32_t m_frameCount;
     std::int32_t m_sourceId;
     std::uint32_t m_maxMediaBytes;
-    std::shared_ptr<MediaPlayerShmInfo> m_shmInfo;
+    MediaPlayerShmInfo m_shmInfo;
     bool m_isValid;
 };
 } // namespace firebolt::rialto::server
