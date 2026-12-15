@@ -195,6 +195,36 @@ struct GenericPlayerContext
     std::optional<bool> pendingLowLatencyForAudioSink{};
 
     /**
+     * @brief Requested low latency for MediaSourceType::AUDIO (-1 not requested, 0 false, 1 true)
+     */
+    std::atomic<int> requestedLowLatencyForAudio{-1};
+
+    /**
+     * @brief Audio decoder that got low latency properties in element-setup callback
+     */
+    std::atomic<GstElement *> lowLatencyAudioDecoderAppliedInElementSetup{nullptr};
+
+    /**
+     * @brief Low latency value set on audio decoder in element-setup callback
+     */
+    std::atomic<bool> lowLatencyAudioDecoderValueAppliedInElementSetup{false};
+
+    /**
+     * @brief Audio sink that got low latency properties in element-setup callback
+     */
+    std::atomic<GstElement *> lowLatencyAudioSinkAppliedInElementSetup{nullptr};
+
+    /**
+     * @brief Low latency value set on audio sink in element-setup callback
+     */
+    std::atomic<bool> lowLatencyAudioSinkValueAppliedInElementSetup{false};
+
+    /**
+     * @brief Attached audio source is 6 channel PCM
+     */
+    std::atomic<bool> isSixChannelPcmAudio{false};
+
+    /**
      * @brief Pending report decode errors for MediaSourceType::VIDEO
      */
     std::optional<bool> pendingReportDecodeErrorsForVideo{};
