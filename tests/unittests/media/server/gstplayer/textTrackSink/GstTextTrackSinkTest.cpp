@@ -516,3 +516,37 @@ TEST_F(GstTextTrackSinkTest, dropsRenderThatResumesAfterFlush)
     EXPECT_CALL(*m_textTrackWrapper, closeSession(kSessionId)).WillOnce(Return(kNoError));
     EXPECT_TRUE(GST_BASE_SINK_GET_CLASS(m_sink)->stop(GST_BASE_SINK(m_sink)));
 }
+
+TEST_F(GstTextTrackSinkTest, clearsInterruptedFlushWhenSinkRestarts)
+{
+    EXPECT_CALL(*m_textTrackWrapper, resetSession(kSessionId)).WillOnce(Return(kNoError));
+    EXPECT_TRUE(GST_BASE_SINK_GET_CLASS(m_sink)->event(GST_BASE_SINK(m_sink), gst_event_new_flush_start()));
+
+    EXPECT_CALL(*m_textTrackWrapper, closeSession(kSessionId)).WillOnce(Return(kNoError));
+    EXPECT_TRUE(GST_BASE_SINK_GET_CLASS(m_sink)->stop(GST_BASE_SINK(m_sink)));
+
+    EXPECT_CALL(*m_textTrackWrapper, openSession(_, _))
+        .WillOnce(Invoke(
+            [](const std::string &, std::uint32_t &sessionId)
+            {
+                sessionId = kSessionId;
+                return kNoError;
+            }));
+    EXPECT_TRUE(GST_BASE_SINK_GET_CLASS(m_sink)->start(GST_BASE_SINK(m_sink)));
+
+    EXPECT_CALL(*m_textTrackWrapper, unmuteSession(kSessionId)).WillOnce(Return(kNoError));
+    EXPECT_CALL(*m_textTrackWrapper, setSessionWebVTTSelection(kSessionId)).WillOnce(Return(kNoError));
+    GstCaps *webVttCaps = gst_caps_from_string("text/vtt");
+    ASSERT_NE(webVttCaps, nullptr);
+    EXPECT_TRUE(GST_BASE_SINK_GET_CLASS(m_sink)->set_caps(GST_BASE_SINK(m_sink), webVttCaps));
+    gst_caps_unref(webVttCaps);
+
+    EXPECT_CALL(*m_textTrackWrapper, sendSessionData(_, _, _, _)).WillOnce(Return(kNoError));
+    GstBuffer *buffer = gst_buffer_new_allocate(nullptr, 1, nullptr);
+    ASSERT_NE(buffer, nullptr);
+    EXPECT_EQ(GST_BASE_SINK_GET_CLASS(m_sink)->render(GST_BASE_SINK(m_sink), buffer), GST_FLOW_OK);
+    gst_buffer_unref(buffer);
+
+    EXPECT_CALL(*m_textTrackWrapper, closeSession(kSessionId)).WillOnce(Return(kNoError));
+    EXPECT_TRUE(GST_BASE_SINK_GET_CLASS(m_sink)->stop(GST_BASE_SINK(m_sink)));
+}

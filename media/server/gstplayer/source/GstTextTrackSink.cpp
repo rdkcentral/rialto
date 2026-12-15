@@ -174,9 +174,14 @@ static gboolean gst_rialto_text_track_sink_start(GstBaseSink *sink) // NOLINT(bu
         return true;
     }
     {
-        std::unique_lock lock{self->priv->m_mutex};
-        previousSession = std::move(self->priv->m_textTrackSession);
-        self->priv->m_textTrackSession = std::move(session);
+        std::unique_lock sessionConfigLock{self->priv->m_sessionConfigMutex};
+        {
+            std::unique_lock lock{self->priv->m_mutex};
+            previousSession = std::move(self->priv->m_textTrackSession);
+            self->priv->m_textTrackSession = std::move(session);
+        }
+        ++self->priv->m_flushGeneration;
+        self->priv->m_isFlushing = false;
     }
     previousSession.reset();
 
@@ -204,15 +209,6 @@ static GstFlowReturn gst_rialto_text_track_sink_render(GstBaseSink *sink, GstBuf
     std::shared_ptr<firebolt::rialto::server::ITextTrackSession> session;
     std::uint64_t flushGeneration{0};
     {
-        std::unique_lock lock{textTrackSink->priv->m_mutex};
-        session = textTrackSink->priv->m_textTrackSession;
-    }
-    if (!session)
-    {
-        GST_LOG_OBJECT(textTrackSink, "No TextTrack session, dropping buffer");
-        return GST_FLOW_OK;
-    }
-    {
         std::unique_lock sessionConfigLock{textTrackSink->priv->m_sessionConfigMutex};
         if (textTrackSink->priv->m_isFlushing)
         {
@@ -220,6 +216,13 @@ static GstFlowReturn gst_rialto_text_track_sink_render(GstBaseSink *sink, GstBuf
             return GST_FLOW_OK;
         }
         flushGeneration = textTrackSink->priv->m_flushGeneration;
+        std::unique_lock lock{textTrackSink->priv->m_mutex};
+        session = textTrackSink->priv->m_textTrackSession;
+    }
+    if (!session)
+    {
+        GST_LOG_OBJECT(textTrackSink, "No TextTrack session, dropping buffer");
+        return GST_FLOW_OK;
     }
 
     GstMapInfo info;
