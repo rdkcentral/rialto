@@ -68,13 +68,20 @@ NeedMediaData::NeedMediaData(std::weak_ptr<IMediaPipelineClient> client, IActive
 
 bool NeedMediaData::send() const
 {
-    auto client = m_client.lock();
-    if (client && m_isValid)
+    if(!m_isValid)
     {
-        client->notifyNeedMediaData(m_sourceId, m_frameCount,
-                                    m_activeRequests.insert(m_mediaSourceType, m_maxMediaBytes, m_frameCount), &m_shmInfo);
-        return true;
+        return false;
     }
-    return false;
+
+    auto client = m_client.lock();
+    if (!client)
+    {
+        return false;
+    }
+
+    client->notifyNeedMediaData(m_sourceId, m_frameCount,
+                                m_activeRequests.insert(m_mediaSourceType, m_maxMediaBytes, m_frameCount), &m_shmInfo);
+    
+    return true;
 }
 } // namespace firebolt::rialto::server
