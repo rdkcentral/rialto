@@ -30,6 +30,7 @@
 #include "MediaPipelineServerInternal.h"
 #include "NeedMediaData.h"
 #include "RialtoServerLogging.h"
+#include "SqoeeeCollector.h"
 #include "TypeConverters.h"
 
 namespace
@@ -105,7 +106,8 @@ MediaPipelineServerInternalFactory::createMediaPipeline(std::weak_ptr<IMediaPipe
 
 std::unique_ptr<server::IMediaPipelineServerInternal> MediaPipelineServerInternalFactory::createMediaPipelineServerInternal(
     std::weak_ptr<IMediaPipelineClient> client, const VideoRequirements &videoRequirements, int sessionId,
-    const std::shared_ptr<ISharedMemoryBuffer> &shmBuffer, IDecryptionService &decryptionService) const
+    const std::shared_ptr<ISharedMemoryBuffer> &shmBuffer, IDecryptionService &decryptionService,
+    const std::string &appId) const
 {
     std::shared_ptr<IMediaPipelineClient> sharedClient = client.lock();
     if (!sharedClient)
@@ -124,7 +126,8 @@ std::unique_ptr<server::IMediaPipelineServerInternal> MediaPipelineServerInterna
                                                                   server::IMainThreadFactory::createFactory(),
                                                                   common::ITimerFactory::getFactory(),
                                                                   std::make_unique<DataReaderFactory>(),
-                                                                  std::make_unique<ActiveRequests>(), decryptionService);
+                                                                  std::make_unique<ActiveRequests>(), decryptionService,
+                                                                  appId);
     }
     catch (const std::exception &e)
     {
@@ -139,13 +142,15 @@ MediaPipelineServerInternal::MediaPipelineServerInternal(
     const std::shared_ptr<IGstGenericPlayerFactory> &gstPlayerFactory, int sessionId,
     const std::shared_ptr<ISharedMemoryBuffer> &shmBuffer, const std::shared_ptr<IMainThreadFactory> &mainThreadFactory,
     const std::shared_ptr<common::ITimerFactory> &timerFactory, std::unique_ptr<IDataReaderFactory> &&dataReaderFactory,
-    std::unique_ptr<IActiveRequests> &&activeRequests, IDecryptionService &decryptionService)
+    std::unique_ptr<IActiveRequests> &&activeRequests, IDecryptionService &decryptionService,
+    const std::string &appId)
     : m_mediaPipelineClient(client), m_kGstPlayerFactory(gstPlayerFactory), m_kVideoRequirements(videoRequirements),
       m_sessionId{sessionId}, m_shmBuffer{shmBuffer}, m_dataReaderFactory{std::move(dataReaderFactory)},
       m_timerFactory{timerFactory}, m_activeRequests{std::move(activeRequests)}, m_decryptionService{decryptionService},
       m_currentPlaybackState{PlaybackState::UNKNOWN}, m_wasAllSourcesAttachedCalled{false}
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
+    m_appId = appId;
 
     m_mainThread = mainThreadFactory->getMainThread();
     if (!m_mainThread)
@@ -293,6 +298,20 @@ bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<Med
                             common::convertMediaSourceType(source->getType()), source->getId());
     m_attachedSources.emplace(source->getType(), source->getId());
 
+    if (source->getType() == MediaSourceType::VIDEO)
+    {
+        if (const auto *videoSource = dynamic_cast<const MediaSourceVideo *>(source.get()))
+        {
+            m_sqoeeeResolution =
+                std::to_string(videoSource->getWidth()) + "x" + std::to_string(videoSource->getHeight());
+        }
+        m_sqoeeeDolbyVision = dynamic_cast<const MediaSourceVideoDolbyVision *>(source.get()) != nullptr;
+    }
+    else if (source->getType() == MediaSourceType::AUDIO)
+    {
+        m_sqoeeeAudioFormat = source->getMimeType();
+    }
+
     return true;
 }
 
@@ -360,6 +379,8 @@ bool MediaPipelineServerInternal::allSourcesAttachedInternal()
 
     m_gstPlayer->allSourcesAttached();
     m_wasAllSourcesAttachedCalled = true;
+    sqoeee::reportMediaPipelineCreate(m_appId, m_sessionId, m_sqoeeeResolution, m_IsLowLatencyVideoPlayer,
+                                      m_sqoeeeDolbyVision, m_sqoeeeAudioFormat);
     return true;
 }
 
@@ -1894,6 +1915,10 @@ void MediaPipelineServerInternal::notifyFirstFrameReceived(MediaSourceType media
                 RIALTO_SERVER_LOG_WARN("First frame notification failed - sourceId not found for %s",
                                        common::convertMediaSourceType(mediaSourceType));
                 return;
+            }
+            if (mediaSourceType == MediaSourceType::VIDEO)
+            {
+                sqoeee::reportFirstFrameReceived(m_appId, m_sessionId);
             }
             m_mediaPipelineClient->notifyFirstFrameReceived(kSourceIter->second);
         }

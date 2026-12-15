@@ -60,6 +60,7 @@ add_library(
         source/LogMetricsReporter.cpp
         source/CompositeMetricsReporter.cpp
         source/MetricsThresholdChecker.cpp
+        source/SqoeeeCollector.cpp
         )
 
 target_include_directories(

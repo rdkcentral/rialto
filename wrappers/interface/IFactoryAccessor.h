@@ -26,6 +26,7 @@
 #include "IOcdm.h"
 #include "IOcdmSystem.h"
 #include "IRdkGstreamerUtilsWrapper.h"
+#include "ISqoeePluginWrapper.h"
 #include "ITextTrackPluginWrapper.h"
 #include "IThunderWrapper.h"
 #include "IYamlCppWrapper.h"
@@ -104,6 +105,13 @@ public:
      * @retval non-const (by purpose) reference to the factory instance ptr
      */
     virtual std::shared_ptr<ITextTrackPluginWrapperFactory> &textTrackPluginWrapperFactory() = 0;
+
+    /**
+     * @brief Access the ISqoeePluginWrapperFactory instance.
+     *
+     * @retval non-const (by purpose) reference to the factory instance ptr
+     */
+    virtual std::shared_ptr<ISqoeePluginWrapperFactory> &sqoeePluginWrapperFactory() = 0;
 
     /** @brief Access the IThunderWrapperFactory instance.
      *

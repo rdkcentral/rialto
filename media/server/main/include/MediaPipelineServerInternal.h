@@ -54,7 +54,8 @@ public:
 
     std::unique_ptr<server::IMediaPipelineServerInternal> createMediaPipelineServerInternal(
         std::weak_ptr<IMediaPipelineClient> client, const VideoRequirements &videoRequirements, int sessionId,
-        const std::shared_ptr<ISharedMemoryBuffer> &shmBuffer, IDecryptionService &decryptionService) const override;
+        const std::shared_ptr<ISharedMemoryBuffer> &shmBuffer, IDecryptionService &decryptionService,
+        const std::string &appId) const override;
 
     /**
      * @brief Create the generic media player factory object.
@@ -82,6 +83,7 @@ public:
      * @param[in] dataReaderFactory : The data reader factory
      * @param[in] activeRequests    : The active requests
      * @param[in] decryptionService : The decryption service
+     * @param[in] appId             : The application id the SQoEEE reports are attributed to
      */
     MediaPipelineServerInternal(const std::shared_ptr<IMediaPipelineClient> &client,
                                 const VideoRequirements &videoRequirements,
@@ -90,7 +92,8 @@ public:
                                 const std::shared_ptr<IMainThreadFactory> &mainThreadFactory,
                                 const std::shared_ptr<common::ITimerFactory> &timerFactory,
                                 std::unique_ptr<IDataReaderFactory> &&dataReaderFactory,
-                                std::unique_ptr<IActiveRequests> &&activeRequests, IDecryptionService &decryptionService);
+                                std::unique_ptr<IActiveRequests> &&activeRequests, IDecryptionService &decryptionService,
+                                const std::string &appId);
 
     /**
      * @brief Virtual destructor.
@@ -319,6 +322,26 @@ protected:
      * @brief Flag used to check if low latency is set for audio source
      */
     bool m_IsLowLatencyAudioPlayer{false};
+
+    /**
+     * @brief SQoEEE video resolution (WIDTHxHEIGHT) captured when the video source is attached
+     */
+    std::string m_sqoeeeResolution;
+
+    /**
+     * @brief SQoEEE flag set when the attached video source is Dolby Vision
+     */
+    bool m_sqoeeeDolbyVision{false};
+
+    /**
+     * @brief SQoEEE audio MIME type captured when the audio source is attached
+     */
+    std::string m_sqoeeeAudioFormat;
+
+    /**
+     * @brief Application id the SQoEEE reports are attributed to
+     */
+    std::string m_appId;
 
     /**
      * @brief Map of flags used to check if Eos has been set on the media type for this playback

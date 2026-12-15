@@ -105,6 +105,17 @@ if (TEXT_TRACK_INCLUDE_DIR)
     add_compile_definitions(RIALTO_ENABLE_TEXT_TRACK)
 endif()
 
+# SQoEEE collector is opt-in (-DRIALTO_ENABLE_SQOEEE=ON). Requires the Thunder Sqoeee interface.
+option( RIALTO_ENABLE_SQOEEE "Enable SQoEEE playback notifications" OFF )
+if (RIALTO_ENABLE_SQOEEE)
+    find_path( SQOEEE_INCLUDE_DIR NAMES WPEFramework/interfaces/ISqoeee.h )
+    if (NOT SQOEEE_INCLUDE_DIR)
+        message(FATAL_ERROR "RIALTO_ENABLE_SQOEEE is ON but WPEFramework/interfaces/ISqoeee.h was not found")
+    endif()
+    message("ENABLE RIALTO_ENABLE_SQOEEE")
+    add_compile_definitions(RIALTO_ENABLE_SQOEEE)
+endif()
+
 # Retrieve the commit ID
 execute_process(
     COMMAND git rev-parse HEAD

@@ -75,6 +75,7 @@ if( NOT CMAKE_BUILD_FLAG STREQUAL "UnitTests" AND NOT CMAKE_BUILD_FLAG STREQUAL 
         source/OcdmSystem.cpp
         source/OcdmSession.cpp
         source/RdkGstreamerUtilsWrapper.cpp
+        source/SqoeePluginWrapper.cpp
         source/TextTrackPluginWrapper.cpp
         source/TextTrackWrapper.cpp
         source/ThunderWrapper.cpp
@@ -92,6 +93,7 @@ add_library(
         source/OcdmAccessor.cpp
         source/OcdmSystemAccessor.cpp
         source/RdkGstreamerUtilsWrapperAccessor.cpp
+        source/SqoeePluginWrapperFactoryAccessor.cpp
         source/TextTrackPluginWrapperFactoryAccessor.cpp
         source/ThunderWrapperFactoryAccessor.cpp
         source/YamlCppWrapperAccessor.cpp

@@ -67,12 +67,14 @@ public:
      * @param[in] sessionId         : The session id for this MediaPipeline.
      * @param[in] shmBuffer         : The shared buffer object.
      * @param[in] decryptionService : The decryption service object.
+     * @param[in] appId             : The application id the SQoEEE reports are attributed to.
      *
      * @retval the new backend instance or null on error.
      */
     virtual std::unique_ptr<IMediaPipelineServerInternal> createMediaPipelineServerInternal(
         std::weak_ptr<IMediaPipelineClient> client, const VideoRequirements &videoRequirements, int sessionId,
-        const std::shared_ptr<ISharedMemoryBuffer> &shmBuffer, IDecryptionService &decryptionService) const = 0;
+        const std::shared_ptr<ISharedMemoryBuffer> &shmBuffer, IDecryptionService &decryptionService,
+        const std::string &appId) const = 0;
 };
 
 /**

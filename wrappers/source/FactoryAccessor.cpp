@@ -26,6 +26,7 @@
 #include "Ocdm.h"
 #include "OcdmSystem.h"
 #include "RdkGstreamerUtilsWrapper.h"
+#include "SqoeePluginWrapperFactory.h"
 #include "TextTrackPluginWrapperFactory.h"
 #include "ThunderWrapper.h"
 #include "YamlCppWrapper.h"
@@ -103,6 +104,17 @@ std::shared_ptr<IRdkGstreamerUtilsWrapperFactory> &FactoryAccessor::rdkGstreamer
     }
 #endif // WRAPPERS_ENABLED
     return m_rdkGstreamerUtilsWrapperFactory;
+}
+
+std::shared_ptr<ISqoeePluginWrapperFactory> &FactoryAccessor::sqoeePluginWrapperFactory()
+{
+#ifdef WRAPPERS_ENABLED
+    if (!m_sqoeePluginWrapperFactory)
+    {
+        m_sqoeePluginWrapperFactory = std::make_shared<SqoeePluginWrapperFactory>();
+    }
+#endif // WRAPPERS_ENABLED
+    return m_sqoeePluginWrapperFactory;
 }
 
 std::shared_ptr<ITextTrackPluginWrapperFactory> &FactoryAccessor::textTrackPluginWrapperFactory()
