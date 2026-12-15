@@ -19,8 +19,11 @@
 
 #include "IpcClient.h"
 #include "RialtoClientLogging.h"
+#include <algorithm>
 #include <cerrno>
+#include <cstring>
 #include <sched.h>
+#include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <utility>
@@ -39,19 +42,76 @@ namespace
  */
 constexpr int kIpcThreadRealtimePriority{23};
 
+/**
+ * @brief Gives the calling thread the SCHED_RR policy at the given priority.
+ *
+ * @retval 0 on success, the errno value otherwise.
+ */
+int setCurrentThreadRealtimePriority(int priority)
+{
+    struct sched_param param{};
+    param.sched_priority = priority;
+    return (sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &param) == 0) ? 0 : errno;
+}
+
+/**
+ * @brief Gets the real-time priority of the calling thread.
+ *
+ * @retval 0 if the thread does not have a real-time policy.
+ */
+int getCurrentThreadRealtimePriority()
+{
+    const int kPolicy{sched_getscheduler(0)};
+    struct sched_param param{};
+    const bool kIsRealtime{kPolicy >= 0 && ((kPolicy & ~SCHED_RESET_ON_FORK) == SCHED_RR ||
+                                            (kPolicy & ~SCHED_RESET_ON_FORK) == SCHED_FIFO)};
+    return (kIsRealtime && sched_getparam(0, &param) == 0) ? param.sched_priority : 0;
+}
+
+/**
+ * @brief Gives the IPC thread its real-time priority, or the highest one this process is allowed to use.
+ *
+ * Applications usually run unprivileged in a container that limits the priority (RLIMIT_RTPRIO). Any real-time priority
+ * still runs ahead of every normal thread.
+ */
 void setIpcThreadRealtimePriority()
 {
     const pid_t kThreadId{static_cast<pid_t>(syscall(SYS_gettid))};
-    struct sched_param param{};
-    param.sched_priority = kIpcThreadRealtimePriority;
-    if (sched_setscheduler(0, SCHED_RR | SCHED_RESET_ON_FORK, &param) != 0)
+    const int kInheritedPriority{getCurrentThreadRealtimePriority()};
+    if (kInheritedPriority >= kIpcThreadRealtimePriority)
     {
-        RIALTO_CLIENT_LOG_SYS_WARN(errno, "Failed to set real-time priority SCHED_RR %d for the IPC thread %d",
-                                   kIpcThreadRealtimePriority, kThreadId);
+        // Inherited from the thread that connected: never lower it
+        RIALTO_CLIENT_LOG_MIL("IPC thread %d already has real-time priority %d", kThreadId, kInheritedPriority);
         return;
     }
-    RIALTO_CLIENT_LOG_MIL("IPC thread %d set to real-time priority SCHED_RR %d", kThreadId,
-                          kIpcThreadRealtimePriority);
+    const int kError{setCurrentThreadRealtimePriority(kIpcThreadRealtimePriority)};
+    if (0 == kError)
+    {
+        RIALTO_CLIENT_LOG_MIL("IPC thread %d set to real-time priority SCHED_RR %d", kThreadId,
+                              kIpcThreadRealtimePriority);
+        return;
+    }
+
+    struct rlimit limit{};
+    if (getrlimit(RLIMIT_RTPRIO, &limit) != 0)
+    {
+        limit.rlim_cur = limit.rlim_max = 0;
+    }
+    const int kAllowedPriority{
+        static_cast<int>(std::min(limit.rlim_cur, static_cast<rlim_t>(kIpcThreadRealtimePriority)))};
+    if (kAllowedPriority > kInheritedPriority && 0 == setCurrentThreadRealtimePriority(kAllowedPriority))
+    {
+        RIALTO_CLIENT_LOG_MIL("IPC thread %d set to real-time priority SCHED_RR %d, the highest allowed (%d refused: "
+                              "%s, RLIMIT_RTPRIO %llu)",
+                              kThreadId, kAllowedPriority, kIpcThreadRealtimePriority, strerror(kError),
+                              static_cast<unsigned long long>(limit.rlim_cur)); // NOLINT(runtime/int)
+        return;
+    }
+    RIALTO_CLIENT_LOG_WARN("Failed to set real-time priority SCHED_RR %d for the IPC thread %d: %s, RLIMIT_RTPRIO %llu, "
+                           "keeping priority %d",
+                           kIpcThreadRealtimePriority, kThreadId, strerror(kError),
+                           static_cast<unsigned long long>(limit.rlim_cur), // NOLINT(runtime/int)
+                           kInheritedPriority);
 }
 } // namespace
 
