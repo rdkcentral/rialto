@@ -55,8 +55,7 @@ NeedMediaData::NeedMediaData(std::weak_ptr<IMediaPipelineClient> client, IActive
         auto metadataOffset =
             shmBuffer.getDataOffset(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, sessionId, mediaSourceType);
         auto mediadataOffset = metadataOffset + getMaxMetadataBytes();
-        m_shmInfo = std::make_shared<MediaPlayerShmInfo>(
-            MediaPlayerShmInfo{getMaxMetadataBytes(), metadataOffset, mediadataOffset, m_maxMediaBytes});
+        m_shmInfo = MediaPlayerShmInfo{getMaxMetadataBytes(), metadataOffset, mediadataOffset, m_maxMediaBytes};
         m_isValid = true;
     }
     catch (const std::exception &e)
@@ -73,7 +72,7 @@ bool NeedMediaData::send() const
     if (client && m_isValid)
     {
         client->notifyNeedMediaData(m_sourceId, m_frameCount,
-                                    m_activeRequests.insert(m_mediaSourceType, m_maxMediaBytes, m_frameCount), m_shmInfo);
+                                    m_activeRequests.insert(m_mediaSourceType, m_maxMediaBytes, m_frameCount), &m_shmInfo);
         return true;
     }
     return false;
