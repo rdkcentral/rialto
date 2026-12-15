@@ -41,6 +41,74 @@ using testing::StrictMock;
 
 namespace
 {
+struct BlockingMapState
+{
+    std::promise<void> mapStarted;
+    std::shared_future<void> continueMap;
+};
+
+struct BlockingAllocator
+{
+    GstAllocator parent;
+    BlockingMapState *state;
+};
+
+struct BlockingAllocatorClass
+{
+    GstAllocatorClass parentClass;
+};
+
+struct BlockingMemory
+{
+    GstMemory memory;
+    BlockingMapState *state;
+    guint8 *data;
+};
+
+G_DEFINE_TYPE(BlockingAllocator, blocking_allocator, GST_TYPE_ALLOCATOR)
+
+GstMemory *blockingAllocatorAlloc(GstAllocator *allocator, gsize size, GstAllocationParams *params)
+{
+    auto *blockingAllocator = reinterpret_cast<BlockingAllocator *>(allocator);
+    auto *memory = new BlockingMemory{};
+    memory->state = blockingAllocator->state;
+    memory->data = static_cast<guint8 *>(g_malloc0(size));
+    gst_memory_init(&memory->memory, GST_MEMORY_FLAG_NO_SHARE, allocator, nullptr, size, params->align, 0, size);
+    return &memory->memory;
+}
+
+void blockingAllocatorFree(GstAllocator *, GstMemory *memory)
+{
+    auto *blockingMemory = reinterpret_cast<BlockingMemory *>(memory);
+    g_free(blockingMemory->data);
+    delete blockingMemory;
+}
+
+gpointer blockingMemoryMap(GstMemory *memory, gsize, GstMapFlags)
+{
+    auto *blockingMemory = reinterpret_cast<BlockingMemory *>(memory);
+    blockingMemory->state->mapStarted.set_value();
+    blockingMemory->state->continueMap.wait();
+    return blockingMemory->data;
+}
+
+void blockingMemoryUnmap(GstMemory *) {}
+
+void blocking_allocator_class_init(BlockingAllocatorClass *klass) // NOLINT(build/function_format)
+{
+    auto *allocatorClass = GST_ALLOCATOR_CLASS(klass);
+    allocatorClass->alloc = blockingAllocatorAlloc;
+    allocatorClass->free = blockingAllocatorFree;
+}
+
+void blocking_allocator_init(BlockingAllocator *allocator) // NOLINT(build/function_format)
+{
+    GST_ALLOCATOR(allocator)->mem_type = "BlockingMap";
+    GST_ALLOCATOR(allocator)->mem_map = blockingMemoryMap;
+    GST_ALLOCATOR(allocator)->mem_unmap = blockingMemoryUnmap;
+    GST_OBJECT_FLAG_SET(allocator, GST_ALLOCATOR_FLAG_CUSTOM_ALLOC);
+}
+
 constexpr std::uint32_t kSessionId{1};
 constexpr std::uint32_t kNoError{0};
 constexpr std::chrono::milliseconds kWaitTimeout{1000};
@@ -387,6 +455,63 @@ TEST_F(GstTextTrackSinkTest, serializesFlushWithInFlightRender)
     EXPECT_TRUE(flushWasCompleted);
     EXPECT_TRUE(flushResult);
     EXPECT_EQ(renderResult, GST_FLOW_OK);
+
+    EXPECT_CALL(*m_textTrackWrapper, closeSession(kSessionId)).WillOnce(Return(kNoError));
+    EXPECT_TRUE(GST_BASE_SINK_GET_CLASS(m_sink)->stop(GST_BASE_SINK(m_sink)));
+}
+
+TEST_F(GstTextTrackSinkTest, dropsRenderThatResumesAfterFlush)
+{
+    EXPECT_CALL(*m_textTrackWrapper, unmuteSession(kSessionId)).Times(2).WillRepeatedly(Return(kNoError));
+    GstCaps *webVttCaps = gst_caps_from_string("text/vtt");
+    ASSERT_NE(webVttCaps, nullptr);
+    EXPECT_CALL(*m_textTrackWrapper, setSessionWebVTTSelection(kSessionId)).Times(2).WillRepeatedly(Return(kNoError));
+    ASSERT_TRUE(GST_BASE_SINK_GET_CLASS(m_sink)->set_caps(GST_BASE_SINK(m_sink), webVttCaps));
+    gst_caps_unref(webVttCaps);
+
+    BlockingMapState mapState;
+    std::promise<void> continueMap;
+    mapState.continueMap = continueMap.get_future().share();
+    auto *allocator = reinterpret_cast<BlockingAllocator *>(g_object_new(blocking_allocator_get_type(), nullptr));
+    ASSERT_NE(allocator, nullptr);
+    allocator->state = &mapState;
+    GstMemory *memory = gst_allocator_alloc(GST_ALLOCATOR(allocator), 1, nullptr);
+    gst_object_unref(allocator);
+    ASSERT_NE(memory, nullptr);
+
+    GstBuffer *buffer = gst_buffer_new();
+    ASSERT_NE(buffer, nullptr);
+    gst_buffer_append_memory(buffer, memory);
+    EXPECT_CALL(*m_textTrackWrapper, resetSession(kSessionId)).WillOnce(Return(kNoError));
+    EXPECT_CALL(*m_textTrackWrapper, sendSessionData(_, _, _, _)).Times(0);
+
+    GstFlowReturn renderResult{GST_FLOW_ERROR};
+    std::thread renderThread{[&]
+                             { renderResult = GST_BASE_SINK_GET_CLASS(m_sink)->render(GST_BASE_SINK(m_sink), buffer); }};
+    auto mapStartedFuture = mapState.mapStarted.get_future();
+    const bool mapWasStarted = mapStartedFuture.wait_for(kWaitTimeout) == std::future_status::ready;
+
+    gboolean flushStartResult{FALSE};
+    gboolean flushStopResult{FALSE};
+    if (mapWasStarted)
+    {
+        flushStartResult = GST_BASE_SINK_GET_CLASS(m_sink)->event(GST_BASE_SINK(m_sink), gst_event_new_flush_start());
+        flushStopResult = GST_BASE_SINK_GET_CLASS(m_sink)->event(GST_BASE_SINK(m_sink), gst_event_new_flush_stop(TRUE));
+    }
+    continueMap.set_value();
+    renderThread.join();
+    gst_buffer_unref(buffer);
+
+    EXPECT_TRUE(mapWasStarted);
+    EXPECT_TRUE(flushStartResult);
+    EXPECT_TRUE(flushStopResult);
+    EXPECT_EQ(renderResult, GST_FLOW_OK);
+
+    EXPECT_CALL(*m_textTrackWrapper, sendSessionData(_, _, _, _)).WillOnce(Return(kNoError));
+    GstBuffer *freshBuffer = gst_buffer_new_allocate(nullptr, 1, nullptr);
+    ASSERT_NE(freshBuffer, nullptr);
+    EXPECT_EQ(GST_BASE_SINK_GET_CLASS(m_sink)->render(GST_BASE_SINK(m_sink), freshBuffer), GST_FLOW_OK);
+    gst_buffer_unref(freshBuffer);
 
     EXPECT_CALL(*m_textTrackWrapper, closeSession(kSessionId)).WillOnce(Return(kNoError));
     EXPECT_TRUE(GST_BASE_SINK_GET_CLASS(m_sink)->stop(GST_BASE_SINK(m_sink)));

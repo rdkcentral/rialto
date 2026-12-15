@@ -43,6 +43,8 @@ struct GstRialtoTextTrackSinkPrivate
     std::mutex m_mutex;
     std::mutex m_sessionConfigMutex;
     std::mutex m_positionMutex;
+    std::uint64_t m_flushGeneration{0};
+    bool m_isFlushing{false};
 };
 }; // namespace firebolt::rialto::server
 

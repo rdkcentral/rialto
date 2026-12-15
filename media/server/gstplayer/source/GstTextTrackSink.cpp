@@ -202,6 +202,7 @@ static GstFlowReturn gst_rialto_text_track_sink_render(GstBaseSink *sink, GstBuf
 {
     GstRialtoTextTrackSink *textTrackSink = GST_RIALTO_TEXT_TRACK_SINK(sink);
     std::shared_ptr<firebolt::rialto::server::ITextTrackSession> session;
+    std::uint64_t flushGeneration{0};
     {
         std::unique_lock lock{textTrackSink->priv->m_mutex};
         session = textTrackSink->priv->m_textTrackSession;
@@ -210,6 +211,15 @@ static GstFlowReturn gst_rialto_text_track_sink_render(GstBaseSink *sink, GstBuf
     {
         GST_LOG_OBJECT(textTrackSink, "No TextTrack session, dropping buffer");
         return GST_FLOW_OK;
+    }
+    {
+        std::unique_lock sessionConfigLock{textTrackSink->priv->m_sessionConfigMutex};
+        if (textTrackSink->priv->m_isFlushing)
+        {
+            GST_LOG_OBJECT(textTrackSink, "Flush in progress, dropping buffer");
+            return GST_FLOW_OK;
+        }
+        flushGeneration = textTrackSink->priv->m_flushGeneration;
     }
 
     GstMapInfo info;
@@ -223,7 +233,14 @@ static GstFlowReturn gst_rialto_text_track_sink_render(GstBaseSink *sink, GstBuf
         }
         {
             std::unique_lock sessionConfigLock{textTrackSink->priv->m_sessionConfigMutex};
-            session->sendData(data, 0 - displayOffset);
+            if (textTrackSink->priv->m_isFlushing || flushGeneration != textTrackSink->priv->m_flushGeneration)
+            {
+                GST_LOG_OBJECT(textTrackSink, "Dropping buffer from before flush");
+            }
+            else
+            {
+                session->sendData(data, 0 - displayOffset);
+            }
         }
 
         gst_buffer_unmap(buffer, &info);
@@ -358,6 +375,8 @@ static gboolean gst_rialto_text_track_sink_event(GstBaseSink *sink, GstEvent *ev
     {
         std::shared_ptr<firebolt::rialto::server::ITextTrackSession> session;
         std::unique_lock sessionConfigLock{textTrackSink->priv->m_sessionConfigMutex};
+        textTrackSink->priv->m_isFlushing = true;
+        ++textTrackSink->priv->m_flushGeneration;
         {
             std::unique_lock lock{textTrackSink->priv->m_mutex};
             session = textTrackSink->priv->m_textTrackSession;
@@ -370,6 +389,8 @@ static gboolean gst_rialto_text_track_sink_event(GstBaseSink *sink, GstEvent *ev
     }
     case GST_EVENT_FLUSH_STOP:
     {
+        std::unique_lock sessionConfigLock{textTrackSink->priv->m_sessionConfigMutex};
+        textTrackSink->priv->m_isFlushing = false;
         break;
     }
     case GST_EVENT_CUSTOM_DOWNSTREAM:
