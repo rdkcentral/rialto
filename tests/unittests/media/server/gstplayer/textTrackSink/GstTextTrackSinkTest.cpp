@@ -27,6 +27,7 @@
 #include <chrono>
 #include <future>
 #include <gst/base/gstbasesink.h>
+#include <gst/gst.h>
 #include <gtest/gtest.h>
 #include <memory>
 #include <thread>
@@ -63,6 +64,17 @@ struct BlockingMemory
     GstMemory memory;
     BlockingMapState *state;
     guint8 *data;
+};
+
+struct GstElementUnref
+{
+    void operator()(GstElement *element) const
+    {
+        if (element)
+        {
+            gst_object_unref(element);
+        }
+    }
 };
 
 G_DEFINE_TYPE(BlockingAllocator, blocking_allocator, GST_TYPE_ALLOCATOR)
@@ -549,4 +561,91 @@ TEST_F(GstTextTrackSinkTest, clearsInterruptedFlushWhenSinkRestarts)
 
     EXPECT_CALL(*m_textTrackWrapper, closeSession(kSessionId)).WillOnce(Return(kNoError));
     EXPECT_TRUE(GST_BASE_SINK_GET_CLASS(m_sink)->stop(GST_BASE_SINK(m_sink)));
+}
+
+TEST_F(GstTextTrackSinkTest, pipelineShutdownWaitsForInFlightSessionCall)
+{
+    EXPECT_CALL(*m_textTrackWrapper, closeSession(kSessionId)).WillOnce(Return(kNoError));
+    ASSERT_TRUE(GST_BASE_SINK_GET_CLASS(m_sink)->stop(GST_BASE_SINK(m_sink)));
+
+    std::unique_ptr<GstElement, GstElementUnref> pipeline{gst_pipeline_new("text-track-test")};
+    std::unique_ptr<GstElement, GstElementUnref> source{gst_element_factory_make("appsrc", "subtitle-source")};
+    ASSERT_NE(pipeline, nullptr);
+    ASSERT_NE(source, nullptr);
+
+    GstCaps *caps = gst_caps_from_string("text/vtt");
+    ASSERT_NE(caps, nullptr);
+    g_object_set(source.get(), "caps", caps, "is-live", TRUE, nullptr);
+    gst_caps_unref(caps);
+
+    GstElement *sourceElement = source.get();
+    ASSERT_TRUE(gst_bin_add(GST_BIN(pipeline.get()), sourceElement));
+    source.release();
+    gst_object_ref(m_sink);
+    if (!gst_bin_add(GST_BIN(pipeline.get()), m_sink))
+    {
+        gst_object_unref(m_sink);
+        FAIL() << "Failed to add text track sink to pipeline";
+    }
+    ASSERT_TRUE(gst_element_link(sourceElement, m_sink));
+
+    EXPECT_CALL(*m_textTrackWrapper, openSession(_, _))
+        .WillOnce(Invoke(
+            [](const std::string &, std::uint32_t &sessionId)
+            {
+                sessionId = kSessionId;
+                return kNoError;
+            }));
+    EXPECT_CALL(*m_textTrackWrapper, unmuteSession(kSessionId)).Times(testing::AtLeast(1)).WillRepeatedly(Return(kNoError));
+    EXPECT_CALL(*m_textTrackWrapper, setSessionWebVTTSelection(kSessionId))
+        .Times(testing::AtLeast(1))
+        .WillRepeatedly(Return(kNoError));
+    EXPECT_CALL(*m_textTrackWrapper, resetSession(kSessionId)).Times(testing::AtMost(1)).WillRepeatedly(Return(kNoError));
+    EXPECT_CALL(*m_textTrackWrapper, resumeSession(kSessionId)).WillOnce(Return(kNoError));
+    EXPECT_CALL(*m_textTrackWrapper, pauseSession(kSessionId)).WillOnce(Return(kNoError));
+
+    std::promise<void> sendStarted;
+    std::promise<void> continueSend;
+    auto continueSendFuture = continueSend.get_future().share();
+    EXPECT_CALL(*m_textTrackWrapper, sendSessionData(_, _, _, _))
+        .WillOnce(Invoke(
+            [&](std::uint32_t, ITextTrackWrapper::DataType, std::int64_t, const std::string &)
+            {
+                sendStarted.set_value();
+                continueSendFuture.wait();
+                return kNoError;
+            }));
+    EXPECT_CALL(*m_textTrackWrapper, closeSession(kSessionId)).WillOnce(Return(kNoError));
+
+    ASSERT_NE(gst_element_set_state(pipeline.get(), GST_STATE_PLAYING), GST_STATE_CHANGE_FAILURE);
+
+    GstBuffer *buffer = gst_buffer_new_allocate(nullptr, 1, nullptr);
+    ASSERT_NE(buffer, nullptr);
+    GstFlowReturn pushResult{GST_FLOW_ERROR};
+    g_signal_emit_by_name(sourceElement, "push-buffer", buffer, &pushResult);
+    gst_buffer_unref(buffer);
+    ASSERT_EQ(pushResult, GST_FLOW_OK);
+
+    auto sendStartedFuture = sendStarted.get_future();
+    const bool sendWasStarted = sendStartedFuture.wait_for(kWaitTimeout) == std::future_status::ready;
+
+    std::promise<GstStateChangeReturn> stateChangeDone;
+    auto stateChangeDoneFuture = stateChangeDone.get_future();
+    std::thread stateChangeThread{[&]
+                                  { stateChangeDone.set_value(gst_element_set_state(pipeline.get(), GST_STATE_NULL)); }};
+    const bool shutdownWaitedForRender = stateChangeDoneFuture.wait_for(std::chrono::milliseconds{100}) ==
+                                         std::future_status::timeout;
+    continueSend.set_value();
+    const bool shutdownCompleted = stateChangeDoneFuture.wait_for(kWaitTimeout) == std::future_status::ready;
+    GstStateChangeReturn stateChangeResult{GST_STATE_CHANGE_FAILURE};
+    if (shutdownCompleted)
+    {
+        stateChangeResult = stateChangeDoneFuture.get();
+    }
+    stateChangeThread.join();
+
+    EXPECT_TRUE(sendWasStarted);
+    EXPECT_TRUE(shutdownWaitedForRender);
+    EXPECT_TRUE(shutdownCompleted);
+    EXPECT_NE(stateChangeResult, GST_STATE_CHANGE_FAILURE);
 }
