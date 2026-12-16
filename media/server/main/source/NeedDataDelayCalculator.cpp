@@ -28,15 +28,14 @@ constexpr std::chrono::milliseconds kMaxDelayMs{500};
 
 namespace firebolt::rialto::server
 {
+NeedDataDelayCalculator::NeedDataDelayCalculator()
+{
+    m_delays.fill(kDefaultNeedMediaDataResendTimeMs);
+}
+
 std::chrono::milliseconds NeedDataDelayCalculator::getNeedMediaDataDelay(MediaSourceType mediaSourceType)
 {
-    auto it = m_delays.find(mediaSourceType);
-    if (it == m_delays.end())
-    {
-        m_delays[mediaSourceType] = kDefaultNeedMediaDataResendTimeMs;
-        return kDefaultNeedMediaDataResendTimeMs;
-    }
-    return it->second;
+    return m_delays[static_cast<std::size_t>(mediaSourceType)];
 }
 
 void NeedDataDelayCalculator::increaseNeedMediaDataDelay(MediaSourceType mediaSourceType)
@@ -57,15 +56,11 @@ void NeedDataDelayCalculator::increaseNeedMediaDataDelay(MediaSourceType mediaSo
             sourceType = "UNKNOWN";
     }*/
 
-    auto it = m_delays.find(mediaSourceType);
-    if (it == m_delays.end())
+    auto &delay = m_delays[static_cast<std::size_t>(mediaSourceType)];
+
+    if (delay * 2 < kMaxDelayMs)
     {
-        m_delays[mediaSourceType] = kDefaultNeedMediaDataResendTimeMs;
-        return;
-    }
-    if (it->second * 2 < kMaxDelayMs)
-    {
-        it->second *= 2;
+        delay *= 2;
         // fprintf(stderr, "bvanav-dbg: increaseNeedMediaDataDelay source: %s interval: %d \n", sourceType, static_cast<int>((it->second).count()));
     }
 }
@@ -88,24 +83,23 @@ void NeedDataDelayCalculator::decreaseNeedMediaDataDelay(MediaSourceType mediaSo
             sourceType = "UNKNOWN";
     }*/
 
-    auto it = m_delays.find(mediaSourceType);
-    if (it != m_delays.end() && it->second / 2 >= kDefaultNeedMediaDataResendTimeMs)
+    auto &delay = m_delays[static_cast<std::size_t>(mediaSourceType)];
+    if (delay / 2 >= kDefaultNeedMediaDataResendTimeMs)
     {
-        it->second /= 2;
+        delay /= 2;
         // fprintf(stderr, "bvanav-dbg: decreaseNeedMediaDataDelay source: %s interval: %d \n", sourceType, static_cast<int>((it->second).count()));
     }
 }
 
 void NeedDataDelayCalculator::resetMediaDataDelay(MediaSourceType mediaSourceType)
 {
-    m_delays[mediaSourceType] = kDefaultNeedMediaDataResendTimeMs;
+    m_delays[static_cast<std::size_t>(mediaSourceType)] = kDefaultNeedMediaDataResendTimeMs;
 }
 
 void NeedDataDelayCalculator::resetMediaDataDelay()
 {
-    for (auto &delay : m_delays)
-    {
-        delay.second = kDefaultNeedMediaDataResendTimeMs;
-    }
+
+    m_delays.fill(kDefaultNeedMediaDataResendTimeMs);
+
 }
 } // namespace firebolt::rialto::server
