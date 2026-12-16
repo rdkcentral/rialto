@@ -179,11 +179,11 @@ MediaPipelineServerInternal::~MediaPipelineServerInternal()
     auto task = [&]()
     {
         RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::~MediaPipelineServerInternal");
-        for (const auto &timer : m_needMediaDataTimers)
+        for (auto &timer : m_needMediaDataTimers)
         {
-            if (timer.second && timer.second->isActive())
+            if (timer && timer->isActive())
             {
-                timer.second->cancel();
+                timer->cancel();
             }
         }
         if (!m_shmBuffer->unmapPartition(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_sessionId))
@@ -341,7 +341,7 @@ bool MediaPipelineServerInternal::removeSourceInternal(int32_t id)
     MediaSourceType type = sourceIter->first;
 
     m_gstPlayer->removeSource(type);
-    m_needMediaDataTimers.erase(type);
+    m_needMediaDataTimers[static_cast<std::size_t>(type)].reset();
     m_noAvailableSamplesCounter.erase(type);
     m_isMediaTypeEosMap.erase(type);
 
@@ -1312,7 +1312,7 @@ bool MediaPipelineServerInternal::flushInternal(int32_t sourceId, bool resetTime
 
     m_gstPlayer->flush(sourceIter->first, resetTime, async);
 
-    m_needMediaDataTimers.erase(sourceIter->first);
+    m_needMediaDataTimers[static_cast<std::size_t>(sourceIter->first)].reset();
 
     // Reset Eos on flush
     auto it = m_isMediaTypeEosMap.find(sourceIter->first);
@@ -1625,7 +1625,7 @@ bool MediaPipelineServerInternal::notifyNeedMediaData(MediaSourceType mediaSourc
 
 bool MediaPipelineServerInternal::notifyNeedMediaDataInternal(MediaSourceType mediaSourceType)
 {
-    m_needMediaDataTimers.erase(mediaSourceType);
+    m_needMediaDataTimers[static_cast<std::size_t>(mediaSourceType)].reset();
     m_shmBuffer->clearData(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_sessionId, mediaSourceType);
     const auto kSourceIter = m_attachedSources.find(mediaSourceType);
 
@@ -1677,7 +1677,7 @@ bool MediaPipelineServerInternal::notifyNeedMediaDataWithDelay(MediaSourceType m
 
 bool MediaPipelineServerInternal::notifyNeedMediaDataWithDelayInternal(MediaSourceType mediaSourceType)
 {
-    m_needMediaDataTimers.erase(mediaSourceType);
+    m_needMediaDataTimers[static_cast<std::size_t>(mediaSourceType)].reset();
     m_shmBuffer->clearData(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_sessionId, mediaSourceType);
     const auto kSourceIter = m_attachedSources.find(mediaSourceType);
 
@@ -1888,15 +1888,15 @@ void MediaPipelineServerInternal::notifyPlaybackInfo(const PlaybackInfo &playbac
 void MediaPipelineServerInternal::scheduleNotifyNeedMediaData(MediaSourceType mediaSourceType)
 {
     RIALTO_SERVER_LOG_DEBUG("entry:");
-    auto timer = m_needMediaDataTimers.find(mediaSourceType);
-    if (m_needMediaDataTimers.end() != timer && timer->second && timer->second->isActive())
+    auto &timer = m_needMediaDataTimers[static_cast<std::size_t>(mediaSourceType)];
+    if (timer && timer->isActive())
     {
         RIALTO_SERVER_LOG_DEBUG("Skip scheduling need media data for %s - it is already scheduled",
                                 common::convertMediaSourceType(mediaSourceType));
         return;
     }
 
-    m_needMediaDataTimers[mediaSourceType] =
+    timer =
         m_timerFactory
             ->createTimer(getNeedMediaDataTimeout(mediaSourceType),
                           [this, mediaSourceType]()
@@ -1906,7 +1906,7 @@ void MediaPipelineServerInternal::scheduleNotifyNeedMediaData(MediaSourceType me
                                                 [this, mediaSourceType]()
                                                 {
                                                     RDKPerf perf("MainThreadTask::MediaPipelineServerInternal::scheduleNotifyNeedMediaData");
-                                                    m_needMediaDataTimers.erase(mediaSourceType);
+                                                    m_needMediaDataTimers[static_cast<std::size_t>(mediaSourceType)].reset();
                                                     if (!notifyNeedMediaDataInternal(mediaSourceType))
                                                     {
                                                         RIALTO_SERVER_LOG_WARN("Scheduled Need media data sending "
