@@ -135,7 +135,6 @@ bool SessionServerManager::configureServices(const common::SessionServerState &s
                                              unsigned int decryptionMaxRetries)
 {
     firebolt::rialto::logging::setApplicationName(appName.c_str());
-    m_playbackService.getMediaPipelineService().setAppId(appName);
     m_sessionManagementServer->start();
     m_playbackService.setMaxPlaybacks(maxResource.maxPlaybacks);
     m_playbackService.setMaxWebAudioPlayers(maxResource.maxWebAudioPlayers);

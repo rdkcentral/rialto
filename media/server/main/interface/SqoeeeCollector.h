@@ -25,26 +25,31 @@
 namespace firebolt::rialto::server::sqoeee
 {
 /**
+ * @brief Get the application ID from the ESSRMGR_APPID environment variable, as read by the resource manager.
+ */
+std::string getAppIdFromEnvironment();
+
+/**
  * @brief Report that a media pipeline was created.
  *
  * Non-blocking. Does nothing when built without RIALTO_ENABLE_SQOEEE.
  */
-void reportMediaPipelineCreate(const std::string &appId, int pipelineId, const std::string &resolution,
-                               bool lowLatency, bool dolbyVision, const std::string &audioFormat);
+void reportMediaPipelineCreate(const std::string &appId, const std::string &resolution, bool lowLatency,
+                               bool dolbyVision, const std::string &audioFormat);
 
 /**
  * @brief Report that a media pipeline was destroyed.
  *
  * Non-blocking. Does nothing when built without RIALTO_ENABLE_SQOEEE.
  */
-void reportMediaPipelineDestroy(const std::string &appId, int pipelineId);
+void reportMediaPipelineDestroy(const std::string &appId);
 
 /**
  * @brief Report that the first video frame was received by a media pipeline.
  *
  * Non-blocking. Does nothing when built without RIALTO_ENABLE_SQOEEE.
  */
-void reportFirstFrameReceived(const std::string &appId, int pipelineId);
+void reportFirstFrameReceived(const std::string &appId);
 } // namespace firebolt::rialto::server::sqoeee
 
 #endif // FIREBOLT_RIALTO_SERVER_SQOEEE_COLLECTOR_H_

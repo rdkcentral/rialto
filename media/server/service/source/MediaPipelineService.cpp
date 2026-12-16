@@ -72,6 +72,7 @@ bool MediaPipelineService::createSession(int sessionId, const std::shared_ptr<IM
         RIALTO_SERVER_LOG_ERROR("Skip to create session with id: %d - Session Server in Inactive state", sessionId);
         return false;
     }
+    const std::string appId{sqoeee::getAppIdFromEnvironment()};
 
     {
         std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
@@ -94,7 +95,7 @@ bool MediaPipelineService::createSession(int sessionId, const std::shared_ptr<IM
                                                                                                    mediaPipelineClient,
                                                                                                    m_metricsService),
                                                                    VideoRequirements{maxWidth, maxHeight}, sessionId,
-                                                                   shmBuffer, m_decryptionService, m_appId)));
+                                                                   shmBuffer, m_decryptionService, appId)));
         if (!m_mediaPipelines.at(sessionId))
         {
             RIALTO_SERVER_LOG_ERROR("Could not create MediaPipeline for session with id: %d", sessionId);
@@ -105,11 +106,6 @@ bool MediaPipelineService::createSession(int sessionId, const std::shared_ptr<IM
 
     RIALTO_SERVER_LOG_INFO("New session with id: %d created", sessionId);
     return true;
-}
-
-void MediaPipelineService::setAppId(const std::string &appId)
-{
-    m_appId = appId;
 }
 
 bool MediaPipelineService::destroySession(int sessionId)
@@ -125,7 +121,7 @@ bool MediaPipelineService::destroySession(int sessionId)
         }
         m_mediaPipelines.erase(mediaPipelineIter);
     }
-    sqoeee::reportMediaPipelineDestroy(m_appId, sessionId);
+    sqoeee::reportMediaPipelineDestroy(sqoeee::getAppIdFromEnvironment());
     RIALTO_SERVER_LOG_INFO("Session with id: %d destroyed", sessionId);
     return true;
 }

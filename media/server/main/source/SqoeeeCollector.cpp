@@ -20,6 +20,8 @@
 #include "SqoeeeCollector.h"
 #include "RialtoServerLogging.h"
 
+#include <cstdlib>
+
 #ifdef RIALTO_ENABLE_SQOEEE
 #include "ISqoeePluginWrapper.h"
 #include <chrono>
@@ -39,6 +41,7 @@ namespace
 {
 constexpr std::size_t kMaxQueuedEvents{256};
 const std::string kSourceId{"video"};
+const std::string kUnsupportedPipelineId{"unsupported"};
 
 enum class EventType
 {
@@ -51,7 +54,6 @@ struct Event
 {
     EventType type;
     std::string appId;
-    std::string pipelineId;
     std::string resolution;
     bool lowLatency;
     bool dolbyVision;
@@ -152,21 +154,22 @@ private:
         switch (event.type)
         {
         case EventType::CREATE:
-            result = m_plugin->notifyMediaPipelineCreate(event.appId, event.pipelineId, kSourceId, event.resolution,
-                                                         event.lowLatency, event.dolbyVision, event.audioFormat,
-                                                         event.timestampMs);
+            result = m_plugin->notifyMediaPipelineCreate(event.appId, kUnsupportedPipelineId, kSourceId,
+                                                         event.resolution, event.lowLatency, event.dolbyVision,
+                                                         event.audioFormat, event.timestampMs);
             break;
         case EventType::DESTROY:
-            result = m_plugin->notifyMediaPipelineDestroy(event.appId, event.pipelineId, kSourceId, event.timestampMs);
+            result = m_plugin->notifyMediaPipelineDestroy(event.appId, kUnsupportedPipelineId, kSourceId,
+                                                          event.timestampMs);
             break;
         case EventType::FIRST_FRAME:
-            result = m_plugin->notifyFirstFrameReceived(event.appId, event.pipelineId, kSourceId, event.timestampMs);
+            result = m_plugin->notifyFirstFrameReceived(event.appId, kUnsupportedPipelineId, kSourceId,
+                                                        event.timestampMs);
             break;
         }
         if (result != 0)
         {
-            RIALTO_SERVER_LOG_WARN("SQoEEE notification for pipeline %s failed with code %u", event.pipelineId.c_str(),
-                                   result);
+            RIALTO_SERVER_LOG_WARN("SQoEEE notification failed with code %u", result);
         }
     }
 
@@ -180,15 +183,20 @@ private:
 } // namespace
 #endif // RIALTO_ENABLE_SQOEEE
 
-void reportMediaPipelineCreate(const std::string &appId, int pipelineId, const std::string &resolution,
-                               bool lowLatency, bool dolbyVision, const std::string &audioFormat)
+std::string getAppIdFromEnvironment()
+{
+    const char *appId = std::getenv("ESSRMGR_APPID");
+    return appId ? appId : "";
+}
+
+void reportMediaPipelineCreate(const std::string &appId, const std::string &resolution, bool lowLatency,
+                               bool dolbyVision, const std::string &audioFormat)
 {
 #ifdef RIALTO_ENABLE_SQOEEE
-    Collector::instance().enqueue(Event{EventType::CREATE, appId, std::to_string(pipelineId), resolution, lowLatency,
-                                        dolbyVision, audioFormat, currentTimeMs()});
+    Collector::instance().enqueue(
+        Event{EventType::CREATE, appId, resolution, lowLatency, dolbyVision, audioFormat, currentTimeMs()});
 #else
     (void)appId;
-    (void)pipelineId;
     (void)resolution;
     (void)lowLatency;
     (void)dolbyVision;
@@ -196,25 +204,21 @@ void reportMediaPipelineCreate(const std::string &appId, int pipelineId, const s
 #endif // RIALTO_ENABLE_SQOEEE
 }
 
-void reportMediaPipelineDestroy(const std::string &appId, int pipelineId)
+void reportMediaPipelineDestroy(const std::string &appId)
 {
 #ifdef RIALTO_ENABLE_SQOEEE
-    Collector::instance().enqueue(Event{EventType::DESTROY, appId, std::to_string(pipelineId), {}, false, false, {},
-                                        currentTimeMs()});
+    Collector::instance().enqueue(Event{EventType::DESTROY, appId, {}, false, false, {}, currentTimeMs()});
 #else
     (void)appId;
-    (void)pipelineId;
 #endif // RIALTO_ENABLE_SQOEEE
 }
 
-void reportFirstFrameReceived(const std::string &appId, int pipelineId)
+void reportFirstFrameReceived(const std::string &appId)
 {
 #ifdef RIALTO_ENABLE_SQOEEE
-    Collector::instance().enqueue(Event{EventType::FIRST_FRAME, appId, std::to_string(pipelineId), {}, false, false,
-                                        {}, currentTimeMs()});
+    Collector::instance().enqueue(Event{EventType::FIRST_FRAME, appId, {}, false, false, {}, currentTimeMs()});
 #else
     (void)appId;
-    (void)pipelineId;
 #endif // RIALTO_ENABLE_SQOEEE
 }
 } // namespace firebolt::rialto::server::sqoeee

@@ -379,8 +379,8 @@ bool MediaPipelineServerInternal::allSourcesAttachedInternal()
 
     m_gstPlayer->allSourcesAttached();
     m_wasAllSourcesAttachedCalled = true;
-    sqoeee::reportMediaPipelineCreate(m_appId, m_sessionId, m_sqoeeeResolution, m_IsLowLatencyVideoPlayer,
-                                      m_sqoeeeDolbyVision, m_sqoeeeAudioFormat);
+    sqoeee::reportMediaPipelineCreate(m_appId, m_sqoeeeResolution, m_IsLowLatencyVideoPlayer, m_sqoeeeDolbyVision,
+                                      m_sqoeeeAudioFormat);
     return true;
 }
 
@@ -1918,7 +1918,7 @@ void MediaPipelineServerInternal::notifyFirstFrameReceived(MediaSourceType media
             }
             if (mediaSourceType == MediaSourceType::VIDEO)
             {
-                sqoeee::reportFirstFrameReceived(m_appId, m_sessionId);
+                sqoeee::reportFirstFrameReceived(m_appId);
             }
             m_mediaPipelineClient->notifyFirstFrameReceived(kSourceIter->second);
         }

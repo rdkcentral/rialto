@@ -61,7 +61,6 @@ public:
     bool createSession(int sessionId, const std::shared_ptr<IMediaPipelineClient> &mediaPipelineClient,
                        std::uint32_t maxWidth, std::uint32_t maxHeight) override;
     bool destroySession(int sessionId) override;
-    void setAppId(const std::string &appId) override;
     bool load(int sessionId, MediaType type, const std::string &mimeType, const std::string &url, bool isLive) override;
     bool attachSource(int sessionId, const std::unique_ptr<IMediaPipeline::MediaSource> &source) override;
     bool removeSource(int sessionId, std::int32_t sourceId) override;
@@ -132,7 +131,6 @@ private:
     IPrivateMetricsService &m_metricsService;
     std::map<int, std::unique_ptr<IMediaPipelineServerInternal>> m_mediaPipelines;
     std::mutex m_mediaPipelineMutex;
-    std::string m_appId;
 };
 } // namespace firebolt::rialto::server::service
 
