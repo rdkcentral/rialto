@@ -58,6 +58,13 @@ void ControlServiceTests::controlServerInternalFactoryWillCreateControlServerInt
     EXPECT_CALL(*m_controlServerInternalMock, setApplicationState(_));
 }
 
+void ControlServiceTests::mainThreadFactoryWillFailToCreateMainThread(int id)
+{
+    EXPECT_CALL(*m_mainThreadFactoryMock, createMainThread()).WillOnce(Return(nullptr));
+    EXPECT_CALL(*m_controlServerInternalFactoryMock, createControlServerInternal(Eq(nullptr), id, _))
+        .WillOnce(Return(nullptr));
+}
+
 void ControlServiceTests::controlServerInternalWillAck()
 {
     EXPECT_CALL(*m_controlServerInternalMock, ack(kPingId));

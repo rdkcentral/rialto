@@ -70,7 +70,7 @@ TEST_F(RialtoServerCreateMediaKeysTest, InternalFactoryFails)
 
 /**
  * Test that a MediaKeys object throws an exeption if failure occurs during construction.
- * In this case, getMainThread fails, returning a nullptr.
+ * In this case, the main thread is a nullptr.
  */
 TEST_F(RialtoServerCreateMediaKeysTest, GetMainThreadFailure)
 {

@@ -50,6 +50,7 @@ public:
 
     void controlServerInternalFactoryWillCreateControlServerInternal(int id);
     void controlServerInternalFactoryWillCreateControlServerInternalWithSetState(int id);
+    void mainThreadFactoryWillFailToCreateMainThread(int id);
     void controlServerInternalWillAck();
     void controlServerInternalWillSetApplicationState();
     void controlServerInternalWillPing();

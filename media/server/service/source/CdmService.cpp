@@ -36,8 +36,8 @@ CdmService::CdmService(std::shared_ptr<IMediaKeysServerInternalFactory> &&mediaK
                        const std::shared_ptr<IMainThreadFactory> &mainThreadFactory)
     : m_mediaKeysFactory{std::move(mediaKeysFactory)},
       m_mediaKeysCapabilitiesFactory{std::move(mediaKeysCapabilitiesFactory)}, m_ocdmFactory{std::move(ocdmFactory)},
-      m_mainThreadFactory{mainThreadFactory},
-      m_isActive{false}, m_decryptionWaitTime{std::chrono::milliseconds{150}}, m_decryptionMaxRetries{6}
+      m_mainThreadFactory{mainThreadFactory}, m_isActive{false}, m_decryptionWaitTime{std::chrono::milliseconds{150}},
+      m_decryptionMaxRetries{6}
 {
     RIALTO_SERVER_LOG_DEBUG("CdmService is constructed");
 }
