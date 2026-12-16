@@ -549,10 +549,27 @@ bool MediaPipelineServerInternal::getStatsInternal(int32_t sourceId, uint64_t &r
     return m_gstPlayer->getStats(sourceIter->first, renderedFrames, droppedFrames);
 }
 
-bool MediaPipelineServerInternal::getFrameCounters(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
-                                                   uint64_t &corruptedFrames, uint64_t &timestamp)
+bool MediaPipelineServerInternal::getFrameCounters(int32_t sourceId, VideoFrameCounters &out) const
 {
-    return getFrameCounters(m_sessionId, sourceId, renderedFrames, droppedFrames, corruptedFrames, timestamp);
+    uint64_t renderedFrames{0};
+    uint64_t droppedFrames{0};
+    uint64_t corruptedFrames{0};
+    uint64_t timestamp{0};
+    bool result{false};
+    auto task = [&]()
+    {
+        result =
+            getFrameCountersInternal(m_sessionId, sourceId, renderedFrames, droppedFrames, corruptedFrames, timestamp);
+    };
+
+    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
+    if (result)
+    {
+        out.renderedFrames = renderedFrames;
+        out.droppedFrames = droppedFrames;
+        out.corruptedFrames = corruptedFrames;
+    }
+    return result;
 }
 
 bool MediaPipelineServerInternal::getFrameCounters(int32_t sessionId, int32_t sourceId, uint64_t &renderedFrames,
@@ -570,7 +587,7 @@ bool MediaPipelineServerInternal::getFrameCounters(int32_t sessionId, int32_t so
 
 bool MediaPipelineServerInternal::getFrameCountersInternal(int32_t sessionId, int32_t sourceId,
                                                            uint64_t &renderedFrames, uint64_t &droppedFrames,
-                                                           uint64_t &corruptedFrames, uint64_t &timestamp)
+                                                           uint64_t &corruptedFrames, uint64_t &timestamp) const
 {
     if (!m_gstPlayer)
     {
@@ -593,6 +610,24 @@ bool MediaPipelineServerInternal::getFrameCountersInternal(int32_t sessionId, in
         return false;
     }
 
+    if (sourceIter->first != MediaSourceType::VIDEO)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to get frame counters - sourceId: %d is not a video source", sourceId);
+        return false;
+    }
+
+    if (!m_wasAllSourcesAttachedCalled)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to get frame counters - allSourcesAttached has not been called");
+        return false;
+    }
+
+    if (m_currentPlaybackState == PlaybackState::FAILURE)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to get frame counters - playback is in FAILURE state");
+        return false;
+    }
+
     const auto metrics = m_gstPlayer->getRialtoMetrics();
     if (!metrics)
     {
@@ -601,7 +636,7 @@ bool MediaPipelineServerInternal::getFrameCountersInternal(int32_t sessionId, in
     }
 
     CounterSnapshot counters;
-    if (!metrics->getFrameCounters(sessionId, sourceId, sourceIter->first, counters))
+    if (!metrics->getFrameCounters(sessionId, sourceId, counters))
     {
         RIALTO_SERVER_LOG_ERROR("Failed to get frame counters - no cached metrics for sessionId: %d, sourceId: %d",
                                 sessionId, sourceId);

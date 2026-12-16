@@ -261,7 +261,7 @@ TEST(RialtoMetricsTest, IgnoresMalformedElementMetricMessage)
 
     EXPECT_FALSE(parsed.has_value());
     CounterSnapshot counters;
-    EXPECT_FALSE(metrics.getFrameCounters(7, 11, MediaSourceType::VIDEO, counters));
+    EXPECT_FALSE(metrics.getFrameCounters(7, 11, counters));
 }
 
 TEST(RialtoMetricsTest, AcceptsValidMessageAfterRejectedMessage)
@@ -321,7 +321,7 @@ TEST(RialtoMetricsTest, CountsVideoDecodeErrorOccurrencesAsCorrupted)
 
     gst_object_unref(source);
     CounterSnapshot counters;
-    ASSERT_TRUE(metrics.getFrameCounters(7, 11, MediaSourceType::VIDEO, counters));
+    ASSERT_TRUE(metrics.getFrameCounters(7, 11, counters));
     EXPECT_EQ(2U, counters.counters.corruptedFrames);
     EXPECT_EQ(0U, counters.counters.droppedFrames);
 }
@@ -358,7 +358,7 @@ TEST(RialtoMetricsTest, RepeatedMessagesWithIncreasingPtsDoNotChangeOrDuplicateC
         postMetric(1U, 1U);
     }
     CounterSnapshot counters;
-    EXPECT_FALSE(metrics.getFrameCounters(7, 11, MediaSourceType::VIDEO, counters));
+    EXPECT_FALSE(metrics.getFrameCounters(7, 11, counters));
 
     // Each decode error must increment corrupted exactly once, regardless of interleaved drops.
     postMetric(3U, 1U);
@@ -366,7 +366,7 @@ TEST(RialtoMetricsTest, RepeatedMessagesWithIncreasingPtsDoNotChangeOrDuplicateC
     postMetric(3U, 1U);
     postMetric(3U, 1U);
 
-    ASSERT_TRUE(metrics.getFrameCounters(7, 11, MediaSourceType::VIDEO, counters));
+    ASSERT_TRUE(metrics.getFrameCounters(7, 11, counters));
     EXPECT_EQ(3U, counters.counters.corruptedFrames);
     EXPECT_EQ(0U, counters.counters.droppedFrames);
 
@@ -380,12 +380,12 @@ TEST(RialtoMetricsTest, ReturnsLatestSnapshotForSessionAndSource)
     metrics.updateFrameCounters(7, 11, CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 5, 6, 7}, 8});
 
     CounterSnapshot counters;
-    ASSERT_TRUE(metrics.getFrameCounters(7, 11, MediaSourceType::VIDEO, counters));
+    ASSERT_TRUE(metrics.getFrameCounters(7, 11, counters));
     EXPECT_EQ(5U, counters.counters.renderedFrames);
     EXPECT_EQ(6U, counters.counters.droppedFrames);
     EXPECT_EQ(7U, counters.counters.corruptedFrames);
     EXPECT_EQ(8U, counters.timestamp);
-    EXPECT_FALSE(metrics.getFrameCounters(7, 12, MediaSourceType::VIDEO, counters));
+    EXPECT_FALSE(metrics.getFrameCounters(7, 12, counters));
 }
 
 TEST(RialtoMetricsTest, UpdatingSinkStatsUsesServerTimestampAndPreservesCorruption)
@@ -395,7 +395,7 @@ TEST(RialtoMetricsTest, UpdatingSinkStatsUsesServerTimestampAndPreservesCorrupti
     metrics.updateSinkStats(7, 11, 9, 6);
 
     CounterSnapshot counters;
-    ASSERT_TRUE(metrics.getFrameCounters(7, 11, MediaSourceType::VIDEO, counters));
+    ASSERT_TRUE(metrics.getFrameCounters(7, 11, counters));
     EXPECT_EQ(9U, counters.counters.renderedFrames);
     EXPECT_EQ(6U, counters.counters.droppedFrames);
     EXPECT_EQ(3U, counters.counters.corruptedFrames);
@@ -403,7 +403,7 @@ TEST(RialtoMetricsTest, UpdatingSinkStatsUsesServerTimestampAndPreservesCorrupti
 
     const std::uint64_t lastTimestamp{counters.timestamp};
     metrics.updateSinkStats(7, 11, 0, 0);
-    ASSERT_TRUE(metrics.getFrameCounters(7, 11, MediaSourceType::VIDEO, counters));
+    ASSERT_TRUE(metrics.getFrameCounters(7, 11, counters));
     EXPECT_EQ(9U, counters.counters.renderedFrames);
     EXPECT_EQ(6U, counters.counters.droppedFrames);
     EXPECT_EQ(3U, counters.counters.corruptedFrames);
@@ -422,13 +422,13 @@ TEST(RialtoMetricsTest, GetFrameCountersRefreshesCacheFromSinkStatsAndKeepsCorru
     metrics.updateFrameCounters(7, 11, CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 1, 2, 3}, 4});
 
     CounterSnapshot counters;
-    ASSERT_TRUE(metrics.getFrameCounters(7, 11, MediaSourceType::VIDEO, counters));
+    ASSERT_TRUE(metrics.getFrameCounters(7, 11, counters));
     EXPECT_EQ(20U, counters.counters.renderedFrames);
     EXPECT_EQ(5U, counters.counters.droppedFrames);
     EXPECT_EQ(3U, counters.counters.corruptedFrames);
 }
 
-TEST(RialtoMetricsTest, GetFrameCountersRequestsSinkStatsForRequestedSourceType)
+TEST(RialtoMetricsTest, GetFrameCountersRequestsVideoSinkStats)
 {
     MediaSourceType requestedType{MediaSourceType::UNKNOWN};
     RialtoMetrics metrics = makeMetrics(
@@ -442,8 +442,8 @@ TEST(RialtoMetricsTest, GetFrameCountersRequestsSinkStatsForRequestedSourceType)
     metrics.updateFrameCounters(7, 11, CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 1, 2, 3}, 4});
 
     CounterSnapshot counters;
-    ASSERT_TRUE(metrics.getFrameCounters(7, 11, MediaSourceType::AUDIO, counters));
-    EXPECT_EQ(MediaSourceType::AUDIO, requestedType);
+    ASSERT_TRUE(metrics.getFrameCounters(7, 11, counters));
+    EXPECT_EQ(MediaSourceType::VIDEO, requestedType);
 }
 
 TEST(RialtoMetricsTest, GetFrameCountersRetainsCachedCountsWhenSinkStatsUnavailable)
@@ -452,7 +452,7 @@ TEST(RialtoMetricsTest, GetFrameCountersRetainsCachedCountsWhenSinkStatsUnavaila
     metrics.updateFrameCounters(7, 11, CounterSnapshot{{static_cast<uint32_t>(sizeof(VideoFrameCounters)), 1, 2, 3}, 4});
 
     CounterSnapshot counters;
-    ASSERT_TRUE(metrics.getFrameCounters(7, 11, MediaSourceType::VIDEO, counters));
+    ASSERT_TRUE(metrics.getFrameCounters(7, 11, counters));
     EXPECT_EQ(1U, counters.counters.renderedFrames);
     EXPECT_EQ(2U, counters.counters.droppedFrames);
 }
@@ -466,7 +466,7 @@ TEST(RialtoMetricsTest, FrameCountersNeverDecrease)
     metrics.updateSinkStats(7, 11, 7, 3);
 
     CounterSnapshot counters;
-    ASSERT_TRUE(metrics.getFrameCounters(7, 11, MediaSourceType::VIDEO, counters));
+    ASSERT_TRUE(metrics.getFrameCounters(7, 11, counters));
     EXPECT_EQ(10U, counters.counters.renderedFrames);
     EXPECT_EQ(5U, counters.counters.droppedFrames);
     EXPECT_EQ(3U, counters.counters.corruptedFrames);
@@ -502,7 +502,7 @@ TEST(RialtoMetricsTest, ConcurrentQueriesReadConsistentSnapshots)
                 for (std::uint64_t i = 0; i < kIterations; ++i)
                 {
                     CounterSnapshot counters;
-                    if (!metrics.getFrameCounters(kSessionId, kSourceId, MediaSourceType::VIDEO, counters) ||
+                    if (!metrics.getFrameCounters(kSessionId, kSourceId, counters) ||
                         counters.counters.droppedFrames != counters.counters.renderedFrames + 1 ||
                         counters.counters.corruptedFrames != counters.counters.renderedFrames + 2 ||
                         counters.timestamp != counters.counters.renderedFrames + 3)
@@ -597,7 +597,7 @@ TEST(RialtoMetricsTest, RapidBusBurstOfValidAndInvalidMessagesLeavesStateConsist
     EXPECT_EQ(kMessageCount / 2, parsedCount);
 
     CounterSnapshot counters;
-    ASSERT_TRUE(metrics.getFrameCounters(7, 11, MediaSourceType::VIDEO, counters));
+    ASSERT_TRUE(metrics.getFrameCounters(7, 11, counters));
     EXPECT_EQ(static_cast<std::uint64_t>(kMessageCount / 2), counters.counters.corruptedFrames);
     EXPECT_EQ(0U, counters.counters.droppedFrames);
 

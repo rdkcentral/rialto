@@ -10,7 +10,7 @@ The Broadcom Westeros sink posts `media-pipeline-metric` element messages with t
 [Bus Message Fields](#bus-message-fields). Rialto validates the message fields and enriches the event with the session and source IDs registered
 for the posting element in the `ElementToSourceMapper`. If the element is not registered, Rialto logs a warning and
 uses `0` for both IDs instead of rejecting the message.
-Snapshot queries are restricted to the active pipeline and an attached source (video or audio). Rialto interprets occurrence (`observation-kind` 1)
+Snapshot queries are restricted to the active pipeline and an attached video source. Rialto interprets occurrence (`observation-kind` 1)
 video-decode-error messages as one corrupted frame. Started/resolved episode messages do not increment that counter.
 Rendered and dropped frame counts are read from the sink's existing `stats` property via `getStats` only when a
 snapshot query (`GetFrameCounters`) refreshes the cache. Processing a metric message does not read sink stats; it only
@@ -30,10 +30,9 @@ corruption count or the last metric PTS.
 The implementation gaps were mismatches between the producer contract, the query response, and the GStreamer
 consumer tests:
 
-- **Source scope:** `GetFrameCounters` supports an attached video or audio source. The query passes the attached
-    source's media type to the sink stats getter, so each source reads its own sink's `stats`. Rendered and dropped
-    counts for an audio source therefore come from the audio sink. Corruption counts are only incremented by
-    occurrence `video-decode-error` messages, so an audio snapshot always reports `corrupted_frames` as 0.
+- **Source scope:** `GetFrameCounters` supports only an attached video source. The server rejects a source ID that is
+    not attached or that is not a video source. The query always reads the video sink's `stats`
+    (`MediaSourceType::VIDEO`). Corruption counts are only incremented by occurrence `video-decode-error` messages.
 - **Timestamp meaning:** A producer PTS and a server snapshot time are different values. `GetFrameCountersResponse`
     returns the Rialto server's monotonic timestamp for when the cached snapshot was updated. Push notifications retain
     the producer PTS in `pts_ns`.
@@ -49,7 +48,7 @@ synchronous `GetFrameCounters` query; Rialto does not poll that property automat
 asynchronous push path. In the GStreamer client, the event is converted to a `media-pipeline-metric` application-bus
 message for consumers that handle pipeline bus messages. Receiving a push event does not invoke the query property.
 
-The focused regression coverage checks audio snapshot queries reading the audio sink's stats, preservation of counters across stale
+The focused regression coverage checks video snapshot queries reading the video sink's stats, preservation of counters across stale
 sink-stat values, separate PTS and query timestamp values, and the GStreamer bus-message field types.
 
 ## Snapshot Query

@@ -1223,15 +1223,11 @@ public:
      * This method is synchronous, it returns rendered, dropped, and corrupted frame counts
      *
      * @param[in] sourceId  : The source id. Value should be set to the MediaSource.id returned after attachSource()
-     * @param[out] renderedFrames : The number of rendered frames
-     * @param[out] droppedFrames : The number of dropped frames
-     * @param[out] corruptedFrames : The number of corrupted frames (decode errors)
-     * @param[out] timestamp : Server timestamp in nanoseconds
+     * @param[out] out : The frame counters (renderedFrames, droppedFrames, corruptedFrames)
      *
      * @retval true on success.
      */
-    virtual bool getFrameCounters(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
-                                  uint64_t &corruptedFrames, uint64_t &timestamp) = 0;
+    virtual bool getFrameCounters(int32_t sourceId, VideoFrameCounters &out) const = 0;
 
     /**
      * @brief Sets the "Immediate Output" property for this source.
@@ -1610,14 +1606,9 @@ public:
      * @param[in] batchDecryption      : true if batch decryption enabled.
      *
      * @retval true on success, false if called after allSourcesAttached() or if batch
-     *         decryption is not supported by the platform. The default implementation
-     *         returns false, so that existing implementations of this interface still compile.
+     *         decryption is not supported by the platform.
      */
-    virtual bool setBatchDecryption(bool batchDecryption)
-    {
-        static_cast<void>(batchDecryption);
-        return false;
-    }
+    virtual bool setBatchDecryption(bool batchDecryption) = 0;
 };
 
 }; // namespace firebolt::rialto
