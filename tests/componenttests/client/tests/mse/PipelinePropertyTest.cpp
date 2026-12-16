@@ -125,6 +125,10 @@ public:
  *   SetBatchDecryption
  *   Expect that SetBatchDecryption propagated to the server and sets the property
  *
+ *  Step 17: Set Zorder
+ *   Set zorder
+ *   Expect that Set zorder propagated to the server and sets the property
+ *
  * Test Teardown:
  *  Terminate the media session.
  *  Memory region created for the shared buffer is closed.
@@ -211,5 +215,10 @@ TEST_F(PipelinePropertyTest, setAndGetPipelineProperties)
     bool batchDecryption{true};
     MediaPipelineTestMethods::shouldSetBatchDecryption(batchDecryption);
     MediaPipelineTestMethods::setBatchDecryption(batchDecryption);
+
+    // Step 17: Set Zorder
+    constexpr float kZorder{0.5f};
+    MediaPipelineTestMethods::shouldSetZorder(kZorder);
+    MediaPipelineTestMethods::setZorder(kZorder);
 }
 } // namespace firebolt::rialto::client::ct
