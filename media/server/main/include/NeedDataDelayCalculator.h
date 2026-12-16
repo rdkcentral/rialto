@@ -22,14 +22,14 @@
 
 #include "MediaCommon.h"
 #include <chrono>
-#include <map>
+#include <array>
 
 namespace firebolt::rialto::server
 {
 class NeedDataDelayCalculator
 {
 public:
-    NeedDataDelayCalculator() = default;
+    NeedDataDelayCalculator();
     ~NeedDataDelayCalculator() = default;
 
     std::chrono::milliseconds getNeedMediaDataDelay(MediaSourceType mediaSourceType);
@@ -39,7 +39,7 @@ public:
     void resetMediaDataDelay();
 
 private:
-    std::map<MediaSourceType, std::chrono::milliseconds> m_delays;
+    std::array<std::chrono::milliseconds, getMediaSourceTypeCount()> m_delays;
 };
 } // namespace firebolt::rialto::server
 
