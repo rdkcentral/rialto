@@ -20,19 +20,14 @@
 #include "IpcServiceExecutor.h"
 #include "IpcLogging.h"
 
-#include <pthread.h>
-
 #include <exception>
 #include <utility>
 
 namespace firebolt::rialto::ipc
 {
-ServiceExecutor::ServiceExecutor(const std::string &threadName)
+ServiceExecutor::ServiceExecutor()
 {
     m_thread = std::thread(&ServiceExecutor::run, this);
-
-    constexpr size_t kMaxThreadNameLength{15};
-    pthread_setname_np(m_thread.native_handle(), threadName.substr(0, kMaxThreadNameLength).c_str());
 }
 
 ServiceExecutor::~ServiceExecutor()

@@ -78,7 +78,7 @@ public:
     bool wait(int timeoutMSecs) override;
     bool process() override;
 
-    bool addServiceExecutor(const std::string &serviceName, const std::string &threadName) override;
+    bool addServiceExecutor(const std::string &serviceName) override;
 
 protected:
     friend class ClientImpl;

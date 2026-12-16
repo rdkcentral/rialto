@@ -234,14 +234,10 @@ public:
      * Must be called before process() is first called.
      *
      * @param[in] serviceName : Full name of the protobuf service (google::protobuf::ServiceDescriptor::full_name()).
-     * @param[in] threadName  : Name of the thread, for debugging (at most 15 characters are used).
      *
      * @retval true if the service thread was created, false otherwise (calls then stay on the IPC thread).
      */
-    virtual bool addServiceExecutor(const std::string & /*serviceName*/, const std::string & /*threadName*/)
-    {
-        return false;
-    }
+    virtual bool addServiceExecutor(const std::string & /*serviceName*/) { return false; }
 };
 
 } // namespace firebolt::rialto::ipc

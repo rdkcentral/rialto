@@ -1010,9 +1010,8 @@ void ServerImpl::processMethodCall(const std::shared_ptr<ClientImpl> &client, co
 
         if (kExecutor)
         {
-            kExecutor->enqueue(
-                [this, service, kMethod, controller, requestMessage, requestFds, kNoReply]()
-                { callServiceMethod(service, kMethod, controller, requestMessage.get(), kNoReply); });
+            kExecutor->enqueue([this, service, kMethod, controller, requestMessage, requestFds, kNoReply]()
+                               { callServiceMethod(service, kMethod, controller, requestMessage.get(), kNoReply); });
         }
         else
         {
@@ -1049,8 +1048,7 @@ void ServerImpl::callServiceMethod(const std::shared_ptr<google::protobuf::Servi
 
         // this is finally where we call the service implementation to process the request
         service->CallMethod(method, controller, request, responseMessage,
-                            google::protobuf::NewCallback(this, &ServerImpl::handleResponse, controller,
-                                                          responseMessage));
+                            google::protobuf::NewCallback(this, &ServerImpl::handleResponse, controller, responseMessage));
     }
 }
 
@@ -1059,7 +1057,7 @@ void ServerImpl::callServiceMethod(const std::shared_ptr<google::protobuf::Servi
     Creates a dedicated thread for the method calls of the service \a serviceName. See IServer::addServiceExecutor().
 
  */
-bool ServerImpl::addServiceExecutor(const std::string &serviceName, const std::string &threadName)
+bool ServerImpl::addServiceExecutor(const std::string &serviceName)
 {
     std::lock_guard<std::mutex> locker(m_serviceExecutorsLock);
     if (m_serviceExecutors.find(serviceName) != m_serviceExecutors.end())
@@ -1069,7 +1067,7 @@ bool ServerImpl::addServiceExecutor(const std::string &serviceName, const std::s
     }
     try
     {
-        m_serviceExecutors.emplace(serviceName, std::make_shared<ServiceExecutor>(threadName));
+        m_serviceExecutors.emplace(serviceName, std::make_shared<ServiceExecutor>());
     }
     catch (const std::exception &e)
     {
@@ -1077,8 +1075,7 @@ bool ServerImpl::addServiceExecutor(const std::string &serviceName, const std::s
                              serviceName.c_str(), e.what());
         return false;
     }
-    RIALTO_IPC_LOG_MIL("method calls of service '%s' are handled on thread '%s'", serviceName.c_str(),
-                       threadName.c_str());
+    RIALTO_IPC_LOG_MIL("method calls of service '%s' are handled on a dedicated thread", serviceName.c_str());
     return true;
 }
 

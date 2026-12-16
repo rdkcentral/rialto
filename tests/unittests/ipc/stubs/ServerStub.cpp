@@ -62,12 +62,17 @@ ServerStub::ServerStub()
 
 ServerStub::ServerStub(std::shared_ptr<::firebolt::rialto::TestModule> moduleMock) : m_testMock{moduleMock} {}
 
-void ServerStub::init()
+void ServerStub::init(bool useServiceExecutor)
 {
     m_clientConnected = false;
     m_running = true;
     auto factory = ::firebolt::rialto::ipc::IServerFactory::createFactory();
     m_server = factory->create();
+
+    if (useServiceExecutor)
+    {
+        m_server->addServiceExecutor(::firebolt::rialto::TestModule::descriptor()->full_name());
+    }
 
     const char *kRialtoPath = getenv("RIALTO_SOCKET_PATH");
     m_server->addSocket(kRialtoPath, std::bind(&ServerStub::clientConnected, this, std::placeholders::_1),
@@ -110,6 +115,26 @@ ServerStub::~ServerStub()
         m_running = false;
         m_serverThread.join();
     }
+}
+
+std::thread::id ServerStub::getServerThreadId() const
+{
+    return m_serverThread.get_id();
+}
+
+bool ServerStub::isClientConnected() const
+{
+    return m_clientConnected.load();
+}
+
+bool ServerStub::waitForClientDisconnected(std::chrono::milliseconds timeout)
+{
+    const auto kDeadline{std::chrono::steady_clock::now() + timeout};
+    while (m_clientConnected.load() && std::chrono::steady_clock::now() < kDeadline)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds{1});
+    }
+    return !m_clientConnected.load();
 }
 
 void ServerStub::sendSingleVarEvent(int32_t var1)

@@ -68,15 +68,15 @@ SessionManagementServer::SessionManagementServer(
     {
         if (m_webAudioPlayerModule)
         {
-            m_ipcServer->addServiceExecutor(m_webAudioPlayerModule->GetDescriptor()->full_name(), "rlt-wa-ipc");
+            m_ipcServer->addServiceExecutor(m_webAudioPlayerModule->GetDescriptor()->full_name());
         }
         if (m_mediaPipelineModule)
         {
-            m_ipcServer->addServiceExecutor(m_mediaPipelineModule->GetDescriptor()->full_name(), "rlt-pipe-ipc");
+            m_ipcServer->addServiceExecutor(m_mediaPipelineModule->GetDescriptor()->full_name());
         }
         if (m_mediaKeysModule)
         {
-            m_ipcServer->addServiceExecutor(m_mediaKeysModule->GetDescriptor()->full_name(), "rlt-cdm-ipc");
+            m_ipcServer->addServiceExecutor(m_mediaKeysModule->GetDescriptor()->full_name());
         }
     }
 }

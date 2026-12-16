@@ -24,7 +24,6 @@
 #include <deque>
 #include <functional>
 #include <mutex>
-#include <string>
 #include <thread>
 
 namespace firebolt::rialto::ipc
@@ -39,10 +38,8 @@ class ServiceExecutor
 public:
     /**
      * @brief Starts the executor thread.
-     *
-     * @param[in] threadName : Name given to the thread (at most 15 characters are used).
      */
-    explicit ServiceExecutor(const std::string &threadName);
+    ServiceExecutor();
 
     /**
      * @brief Runs the tasks still queued, then stops and joins the thread.
