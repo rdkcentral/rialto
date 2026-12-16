@@ -63,7 +63,7 @@ public:
             .WillOnce(Invoke(this, &MediaPipelineTest::workerFinished));
     }
 
-    void willSetVolumeWhenVolumeDurationMoreThanZero()
+    void willSetVolumeWithFade(uint32_t expectedFadeDuration)
     {
         mockAudioSink();
         EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq("audio-fade"))).WillOnce(Return(nullptr));
@@ -72,7 +72,7 @@ public:
         firebolt::rialto::wrappers::rgu_Ease convertedEaseType =
             static_cast<firebolt::rialto::wrappers::rgu_Ease>(kEaseType);
 
-        EXPECT_CALL(*m_rdkGstreamerUtilsWrapperMock, doAudioEasingonSoc(kVolume, kVolumeDuration, convertedEaseType));
+        EXPECT_CALL(*m_rdkGstreamerUtilsWrapperMock, doAudioEasingonSoc(kVolume, expectedFadeDuration, convertedEaseType));
         EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(m_audioSink))
             .WillOnce(Invoke(this, &MediaPipelineTest::workerFinished));
     }
@@ -113,6 +113,12 @@ public:
     void setVolumeWithFade()
     {
         ConfigureAction<SetVolume>(m_clientStub).send(createSetVolumeWithFadeRequest(m_sessionId)).expectSuccess();
+        waitWorker();
+    }
+
+    void setVolumeWithInstantFade()
+    {
+        ConfigureAction<SetVolume>(m_clientStub).send(createSetVolumeWithInstantFadeRequest(m_sessionId)).expectSuccess();
         waitWorker();
     }
 
@@ -187,18 +193,23 @@ private:
  *  Step 8: Get Fade Volume
  *   Send GetVolumeReq and expect successful response and fade volume level
  *
- *  Step 9: Remove sources
+ *  Step 9: Set volume with instant fade
+ *   Set the volume with the volume duration that requests a zero duration fade
+ *   Send SetVolumeReq and expect successful response
+ *   Expect that the fade is applied with zero duration
+ *
+ *  Step 10: Remove sources
  *   Remove the audio source.
  *   Expect that audio source is removed.
  *   Remove the video source.
  *   Expect that video source is removed.
  *
- *  Step 10: Stop
+ *  Step 11: Stop
  *   Stop the playback.
  *   Expect that stop propagated to the gstreamer pipeline.
  *   Expect that server notifies the client that the Playback state has changed to STOPPED.
  *
- *  Step 11: Destroy media session
+ *  Step 12: Destroy media session
  *   Send DestroySessionRequest.
  *   Expect that the session is destroyed on the server.
  *
@@ -245,22 +256,27 @@ TEST_F(VolumeTest, Volume)
     getVolume();
 
     // Step 7: Set volume with fade
-    willSetVolumeWhenVolumeDurationMoreThanZero();
+    willSetVolumeWithFade(kVolumeDuration);
     setVolumeWithFade();
 
     // Step 8: Get fade volume
     willGetFadeVolume();
     getVolume();
 
-    // Step 9: Remove sources
+    // Step 9: Set volume with instant fade
+    constexpr uint32_t kExpectedInstantFadeDuration{0};
+    willSetVolumeWithFade(kExpectedInstantFadeDuration);
+    setVolumeWithInstantFade();
+
+    // Step 10: Remove sources
     removeSource(m_audioSourceId);
     removeSource(m_videoSourceId);
 
-    // Step 10: Stop
+    // Step 11: Stop
     willStop();
     stop();
 
-    // Step 11: Destroy media session
+    // Step 12: Destroy media session
     gstPlayerWillBeDestructed();
     destroySession();
 }

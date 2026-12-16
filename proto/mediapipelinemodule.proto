@@ -427,7 +427,8 @@ message RenderFrameResponse {
  *
  * @param[in] session_id  The id of the A/V session the request is for.
  * @param[in] volume : Target volume level (0.0 - 1.0)
- * @param[in] volume_duration : Duration of the volume transition in milliseconds
+ * @param[in] volume_duration : Duration of the volume transition in milliseconds. 0 changes the stream volume
+ *                              immediately. The maximum uint32 value requests an audio fade with zero duration.
  * @param[in] ease_type : Easing type for the volume transition
  *
  */

@@ -174,6 +174,11 @@ protected:
     void shouldSetAudioFadeInSocWithLinearEaseType();
     void shouldSetAudioFadeInSocWithCubicInEaseType();
     void shouldSetAudioFadeInSocWithCubicOutEaseType();
+    void triggerSetVolumeWithInstantFadeDuration();
+    void shouldSetInstantAudioFade();
+    void shouldSetInstantAudioFadeInSoc();
+    void triggerSetVolumeWithOneMsDuration();
+    void shouldSetOneMsAudioFade();
 
     // AttachSamples test methods
     void shouldAttachAllAudioSamples();

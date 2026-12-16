@@ -70,6 +70,7 @@
 #include <algorithm>
 #include <gst/gst.h>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -85,6 +86,8 @@ std::shared_ptr<GenericTasksTestsContext> testContext;
 constexpr firebolt::rialto::server::Rectangle kRectangle{1, 2, 3, 4};
 constexpr double kVolume{0.7};
 constexpr uint32_t kVolumeDuration{1000};
+constexpr uint32_t kInstantAudioFadeDuration{std::numeric_limits<uint32_t>::max()};
+constexpr uint32_t kOneMsVolumeDuration{1};
 constexpr uint32_t kNoVolumeDuration{0};
 constexpr firebolt::rialto::EaseType kEaseLinearType{firebolt::rialto::EaseType::EASE_LINEAR};
 constexpr firebolt::rialto::EaseType kEaseInCubicType{firebolt::rialto::EaseType::EASE_IN_CUBIC};
@@ -1613,6 +1616,40 @@ void GenericTasksTestsBase::shouldSetAudioFadeInSocWithCubicOutEaseType()
                 doAudioEasingonSoc(kVolume, kVolumeDuration, convertedEaseType));
 }
 
+void GenericTasksTestsBase::shouldSetInstantAudioFade()
+{
+    EXPECT_CALL(testContext->m_gstPlayer, getSink(firebolt::rialto::MediaSourceType::AUDIO))
+        .WillOnce(Return(testContext->m_element));
+    EXPECT_CALL(*testContext->m_glibWrapper,
+                gObjectClassFindProperty(G_OBJECT_GET_CLASS(testContext->m_element), StrEq("audio-fade")))
+        .WillOnce(Return(&testContext->m_paramSpec));
+    EXPECT_CALL(*testContext->m_glibWrapper,
+                gObjectSetStrStub(testContext->m_element, StrEq("audio-fade"),
+                                  StrEq(getFadeString(kVolume, 0, kEaseLinearType).c_str())));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstObjectUnref(GST_OBJECT(testContext->m_element)));
+}
+
+void GenericTasksTestsBase::shouldSetOneMsAudioFade()
+{
+    EXPECT_CALL(testContext->m_gstPlayer, getSink(firebolt::rialto::MediaSourceType::AUDIO))
+        .WillOnce(Return(testContext->m_element));
+    EXPECT_CALL(*testContext->m_glibWrapper,
+                gObjectClassFindProperty(G_OBJECT_GET_CLASS(testContext->m_element), StrEq("audio-fade")))
+        .WillOnce(Return(&testContext->m_paramSpec));
+    EXPECT_CALL(*testContext->m_glibWrapper,
+                gObjectSetStrStub(testContext->m_element, StrEq("audio-fade"),
+                                  StrEq(getFadeString(kVolume, kOneMsVolumeDuration, kEaseLinearType).c_str())));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstObjectUnref(GST_OBJECT(testContext->m_element)));
+}
+
+void GenericTasksTestsBase::shouldSetInstantAudioFadeInSoc()
+{
+    firebolt::rialto::wrappers::rgu_Ease convertedEaseType = convertEaseType(kEaseLinearType);
+    EXPECT_CALL(testContext->m_gstPlayer, getSink(firebolt::rialto::MediaSourceType::AUDIO)).WillOnce(Return(nullptr));
+    EXPECT_CALL(*testContext->m_rdkGstreamerUtilsWrapper, isSocAudioFadeSupported()).WillOnce(Return(true));
+    EXPECT_CALL(*testContext->m_rdkGstreamerUtilsWrapper, doAudioEasingonSoc(kVolume, 0, convertedEaseType));
+}
+
 void GenericTasksTestsBase::shouldSetGstVolume()
 {
     EXPECT_CALL(testContext->m_gstPlayer, getSink(firebolt::rialto::MediaSourceType::AUDIO)).WillOnce(Return(nullptr));
@@ -1641,6 +1678,32 @@ void GenericTasksTestsBase::triggerSetVolumeEaseTypeLinear()
                                                              testContext->m_rdkGstreamerUtilsWrapper,
                                                              kVolume,
                                                              kVolumeDuration,
+                                                             kEaseLinearType};
+    task.execute();
+}
+
+void GenericTasksTestsBase::triggerSetVolumeWithInstantFadeDuration()
+{
+    firebolt::rialto::server::tasks::generic::SetVolume task{testContext->m_context,
+                                                             testContext->m_gstPlayer,
+                                                             testContext->m_gstWrapper,
+                                                             testContext->m_glibWrapper,
+                                                             testContext->m_rdkGstreamerUtilsWrapper,
+                                                             kVolume,
+                                                             kInstantAudioFadeDuration,
+                                                             kEaseLinearType};
+    task.execute();
+}
+
+void GenericTasksTestsBase::triggerSetVolumeWithOneMsDuration()
+{
+    firebolt::rialto::server::tasks::generic::SetVolume task{testContext->m_context,
+                                                             testContext->m_gstPlayer,
+                                                             testContext->m_gstWrapper,
+                                                             testContext->m_glibWrapper,
+                                                             testContext->m_rdkGstreamerUtilsWrapper,
+                                                             kVolume,
+                                                             kOneMsVolumeDuration,
                                                              kEaseLinearType};
     task.execute();
 }

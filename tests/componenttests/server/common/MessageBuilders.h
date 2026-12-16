@@ -63,6 +63,7 @@ namespace firebolt::rialto::server::ct
 ::firebolt::rialto::RenderFrameRequest createRenderFrameRequest(int sessionId);
 ::firebolt::rialto::SetVolumeRequest createSetVolumeNormalRequest(int sessionId);
 ::firebolt::rialto::SetVolumeRequest createSetVolumeWithFadeRequest(int sessionId);
+::firebolt::rialto::SetVolumeRequest createSetVolumeWithInstantFadeRequest(int sessionId);
 ::firebolt::rialto::GetVolumeRequest createGetVolumeRequest(int sessionId);
 ::firebolt::rialto::SetMuteRequest createSetMuteRequest(int sessionId, int sourceId);
 ::firebolt::rialto::GetMuteRequest createGetMuteRequest(int sessionId, int sourceId);
