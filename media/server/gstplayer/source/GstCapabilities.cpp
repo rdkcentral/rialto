@@ -448,6 +448,15 @@ void GstCapabilities::fillSupportedCapabilities()
                 videoCap.codecCapabilities.av1 = firebolt::rialto::common::Av1CodecCapability{};
                 videoCap.codecCapabilities.av1->profiles.push_back(profile);
             }
+            else if (mimeType == "video/mp2v")
+            {
+                firebolt::rialto::common::Mpeg2Profile profile;
+                profile.type = firebolt::rialto::common::Mpeg2ProfileType::MPEG2_MAIN;
+                profile.maxLevel = firebolt::rialto::common::Mpeg2Level::MPEG2_LEVEL_HIGH;
+                profile.maxBitrateInBps = 0; // No bitrate limit
+                videoCap.codecCapabilities.mpeg2 = firebolt::rialto::common::Mpeg2CodecCapability{};
+                videoCap.codecCapabilities.mpeg2->profiles.push_back(profile);
+            }
             else
             {
                 RIALTO_SERVER_LOG_WARN("Unknown video MIME type '%s', using H.264 as fallback", mimeType.c_str());
