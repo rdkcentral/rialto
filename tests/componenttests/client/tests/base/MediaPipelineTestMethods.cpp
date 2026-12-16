@@ -1610,18 +1610,13 @@ void MediaPipelineTestMethods::shouldGetFrameCounters(uint64_t renderedFrames, u
 }
 
 void MediaPipelineTestMethods::getFrameCounters(uint64_t expectedRendered, uint64_t expectedDropped,
-                                                uint64_t expectedCorrupted, uint64_t expectedTimestamp)
+                                                uint64_t expectedCorrupted)
 {
-    uint64_t returnRendered;
-    uint64_t returnDropped;
-    uint64_t returnCorrupted;
-    uint64_t returnTimestamp;
-    EXPECT_TRUE(m_mediaPipeline->getFrameCounters(kVideoSourceId, returnRendered, returnDropped, returnCorrupted,
-                                                  returnTimestamp));
-    EXPECT_EQ(returnRendered, expectedRendered);
-    EXPECT_EQ(returnDropped, expectedDropped);
-    EXPECT_EQ(returnCorrupted, expectedCorrupted);
-    EXPECT_EQ(returnTimestamp, expectedTimestamp);
+    firebolt::rialto::VideoFrameCounters counters{};
+    EXPECT_TRUE(m_mediaPipeline->getFrameCounters(kVideoSourceId, counters));
+    EXPECT_EQ(counters.renderedFrames, expectedRendered);
+    EXPECT_EQ(counters.droppedFrames, expectedDropped);
+    EXPECT_EQ(counters.corruptedFrames, expectedCorrupted);
 }
 
 namespace

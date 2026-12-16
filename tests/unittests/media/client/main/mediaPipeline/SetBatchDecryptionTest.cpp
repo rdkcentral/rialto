@@ -55,11 +55,3 @@ TEST_F(RialtoClientMediaPipelineSetBatchDecryptionTest, SetBatchDecryptionFailur
     EXPECT_CALL(*m_mediaPipelineIpcMock, setBatchDecryption(false)).WillOnce(Return(false));
     EXPECT_FALSE(m_mediaPipeline->setBatchDecryption(false));
 }
-
-/**
- * Test that the default implementation of IMediaPipeline::setBatchDecryption returns failure.
- */
-TEST_F(RialtoClientMediaPipelineSetBatchDecryptionTest, DefaultSetBatchDecryptionReturnsFailure)
-{
-    EXPECT_FALSE(m_mediaPipeline->IMediaPipeline::setBatchDecryption(true));
-}
