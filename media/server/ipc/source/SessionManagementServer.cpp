@@ -64,6 +64,21 @@ SessionManagementServer::SessionManagementServer(
       m_controlModule{controlModuleFactory->create(playbackService, controlService)}
 {
     m_ipcServer = ipcFactory->create();
+    if (m_ipcServer)
+    {
+        if (m_webAudioPlayerModule)
+        {
+            m_ipcServer->addServiceExecutor(m_webAudioPlayerModule->GetDescriptor()->full_name());
+        }
+        if (m_mediaPipelineModule)
+        {
+            m_ipcServer->addServiceExecutor(m_mediaPipelineModule->GetDescriptor()->full_name());
+        }
+        if (m_mediaKeysModule)
+        {
+            m_ipcServer->addServiceExecutor(m_mediaKeysModule->GetDescriptor()->full_name());
+        }
+    }
 }
 
 SessionManagementServer::~SessionManagementServer()

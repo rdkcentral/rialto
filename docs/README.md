@@ -140,6 +140,9 @@ graph TD
 - **Worker Threads**:
   - _`WorkerThread`_: One per `GstGenericPlayer` instance; processes GStreamer player tasks (attach source, push buffer, seek, set rate, flush, etc.) from a `std::queue`. All GStreamer element state changes and data operations are posted to this thread.
   - _`GstDispatcherThread`_: One per GStreamer pipeline; attaches a GLib bus watch (`gstBusCreateWatch`) to a private `GMainContext` and runs a `GMainLoop`, delivering bus messages (EOS, errors, state changes, QoS events) to the `GstGenericPlayer` client callbacks.
+- **Session IPC Threads**:
+  - _Session IPC thread_: Owned by `SessionManagementServer`; reads all requests of the client, and handles those of the control, capabilities and metrics modules itself.
+  - _`ServiceExecutor`_: One thread each for the `MediaPipeline`, `MediaKeys` and `WebAudioPlayer` modules. Requests of one module run in order; requests of different modules do not wait for each other on the session IPC thread. The client connected and disconnected callbacks run only when all executors are idle.
 - **Synchronization**: `MainThread` uses a `std::mutex` and `std::condition_variable` to protect the task queue. `WorkerThread` uses the same pattern. `GstDispatcherThread` runs a `GMainLoop` on a private `GMainContext`; an atomic `m_isGstreamerDispatcherActive` flag gates shutdown coordination.
 - **Async / Event Dispatch**: Client notifications (playback state changes, need-data requests, QoS events) are produced on the worker and dispatcher threads and forwarded over the IPC server channel as protobuf event messages, delivering them asynchronously to the client-side event loop.
 
