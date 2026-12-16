@@ -54,6 +54,10 @@
         <id>unknownMacro</id>
         <fileName>media/server/gstplayer/*</fileName>
     </suppress>
+    <suppress>
+        <id>unknownMacro</id>
+        <fileName>tests/unittests/media/server/gstplayer/textTrackSink/GstTextTrackSinkTest.cpp</fileName>
+    </suppress>
     <suppress> <!-- unusedStructMember doesn't work correctly with gtest -->
         <id>unusedStructMember</id>
         <fileName>tests/*</fileName>
