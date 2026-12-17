@@ -1760,6 +1760,8 @@ void GstGenericPlayer::attachData(const firebolt::rialto::MediaSourceType mediaT
 
         for (GstBuffer *buffer : streamInfo.buffers)
         {
+            RIALTO_SERVER_LOG_MIL("Naveen RIALTO SERVER sent sample to appsrc: type=%s pts=%" GST_TIME_FORMAT,
+                                  common::convertMediaSourceType(mediaType), GST_TIME_ARGS(GST_BUFFER_PTS(buffer)));
             m_gstWrapper->gstAppSrcPushBuffer(GST_APP_SRC(streamInfo.appSrc), buffer);
         }
         streamInfo.buffers.clear();

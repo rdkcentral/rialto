@@ -73,6 +73,7 @@ void firstVideoFrameCallback(GstElement *object, guint fifoDepth, gpointer queue
 {
     firebolt::rialto::server::IGstGenericPlayerPrivate *player =
         static_cast<firebolt::rialto::server::IGstGenericPlayerPrivate *>(self);
+    RIALTO_SERVER_LOG_MIL("Naveen RIALTO SERVER first video frame signal from %s", GST_ELEMENT_NAME(object));
     player->scheduleFirstVideoFrameReceived();
 }
 
@@ -88,6 +89,7 @@ void firstAudioFrameCallback(GstElement *object, guint fifoDepth, gpointer queue
 {
     firebolt::rialto::server::IGstGenericPlayerPrivate *player =
         static_cast<firebolt::rialto::server::IGstGenericPlayerPrivate *>(self);
+    RIALTO_SERVER_LOG_MIL("Naveen RIALTO SERVER first audio frame signal from %s", GST_ELEMENT_NAME(object));
     player->scheduleFirstAudioFrameReceived(firebolt::rialto::server::AudioFirstFrameAction::CLEAR_PROBE);
 }
 
@@ -103,6 +105,8 @@ GstPadProbeReturn firstAudioFrameProbeCallback(GstPad *pad, GstPadProbeInfo *inf
 
     firebolt::rialto::server::IGstGenericPlayerPrivate *player =
         static_cast<firebolt::rialto::server::IGstGenericPlayerPrivate *>(self);
+    RIALTO_SERVER_LOG_MIL("Naveen RIALTO SERVER first audio buffer reached sink pad (fallback probe) pts=%" GST_TIME_FORMAT,
+                          GST_TIME_ARGS(GST_BUFFER_PTS(GST_PAD_PROBE_INFO_BUFFER(info))));
     player->scheduleFirstAudioFrameReceived(firebolt::rialto::server::AudioFirstFrameAction::CLEAR_PROBE_STATE);
     return GST_PAD_PROBE_REMOVE;
 }

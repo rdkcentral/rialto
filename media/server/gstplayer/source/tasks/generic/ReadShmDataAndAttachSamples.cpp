@@ -52,6 +52,7 @@ void ReadShmDataAndAttachSamples::execute() const
     RIALTO_SERVER_LOG_DEBUG("Executing ReadShmDataAndAttachSamples");
     // Read media segments from shared memory
     IMediaPipeline::MediaSegmentVector mediaSegments = m_dataReader->readData();
+    RIALTO_SERVER_LOG_MIL("Naveen RIALTO SERVER received samples: count=%zu", mediaSegments.size());
     std::map<firebolt::rialto::MediaSourceType, const IMediaPipeline::MediaSegment *> lastSegments;
     for (const auto &mediaSegment : mediaSegments)
     {
@@ -60,6 +61,9 @@ void ReadShmDataAndAttachSamples::execute() const
 
     for (const auto &mediaSegment : mediaSegments)
     {
+        RIALTO_SERVER_LOG_MIL("Naveen RIALTO SERVER received sample: type=%s pts=%" GST_TIME_FORMAT " size=%u",
+                              common::convertMediaSourceType(mediaSegment->getType()),
+                              GST_TIME_ARGS(mediaSegment->getTimeStamp()), mediaSegment->getDataLength());
         if (mediaSegment->getType() == firebolt::rialto::MediaSourceType::UNKNOWN)
         {
             RIALTO_SERVER_LOG_WARN("Unknown media segment type");

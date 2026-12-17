@@ -987,6 +987,8 @@ bool MediaPipelineServerInternal::haveDataInternal(MediaSourceStatus status, uin
     }
     if (status == MediaSourceStatus::EOS)
     {
+        RIALTO_SERVER_LOG_MIL("Naveen EOS TRACE rialto server: received EOS for %s",
+                              common::convertMediaSourceType(mediaSourceType));
         m_gstPlayer->setEos(mediaSourceType);
         m_isMediaTypeEosMap[mediaSourceType] = true;
     }

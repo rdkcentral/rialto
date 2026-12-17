@@ -69,6 +69,8 @@ void FirstFrameReceived::execute() const
 
     if (m_gstPlayerClient)
     {
+        RIALTO_SERVER_LOG_MIL("Naveen RIALTO SERVER first frame rendered: type=%s",
+                              common::convertMediaSourceType(m_sourceType));
         m_gstPlayerClient->notifyFirstFrameReceived(m_sourceType);
     }
 }
