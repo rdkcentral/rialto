@@ -17,14 +17,13 @@
  * limitations under the License.
  */
 
-
 #ifndef VULKAN_VIDEO_FRAME_ADAPTER_H_
 #define VULKAN_VIDEO_FRAME_ADAPTER_H_
 
-#include <stdint.h>
-#include <memory>
-#include <vector>
 #include "IVideoFrameCapture.h"
+#include <memory>
+#include <stdint.h>
+#include <vector>
 #include <vulkan/vulkan.h>
 
 typedef struct VkPhysicalDevice_T *VkPhysicalDevice;
@@ -79,11 +78,9 @@ class IVulkanVideoFrameAdapter
 public:
     virtual ~IVulkanVideoFrameAdapter() = default;
 
-    virtual VideoFrameCaptureStatus
-    getCapabilities(VulkanVideoFrameCaptureCaps &out) const = 0;
+    virtual VideoFrameCaptureStatus getCapabilities(VulkanVideoFrameCaptureCaps &out) const = 0;
 
-    virtual VideoFrameCaptureStatus
-    acquireCurrentFrame(std::shared_ptr<IVulkanVideoFrame> &out) = 0;
+    virtual VideoFrameCaptureStatus acquireCurrentFrame(std::shared_ptr<IVulkanVideoFrame> &out) = 0;
 };
 
 class IVulkanVideoFrameAdapterFactory
@@ -91,13 +88,10 @@ class IVulkanVideoFrameAdapterFactory
 public:
     virtual ~IVulkanVideoFrameAdapterFactory() = default;
 
-    virtual std::shared_ptr<IVulkanVideoFrameAdapter>
-    createAdapter(const std::shared_ptr<IVideoFrameCapture> &capture,
-                  VkPhysicalDevice physicalDevice,
-                  VkDevice device,
-                  VkQueue queue,
-                  uint32_t queueFamilyIndex,
-                  int32_t requiredImageLayout) = 0;
+    virtual std::shared_ptr<IVulkanVideoFrameAdapter> createAdapter(const std::shared_ptr<IVideoFrameCapture> &capture,
+                                                                    VkPhysicalDevice physicalDevice, VkDevice device,
+                                                                    VkQueue queue, uint32_t queueFamilyIndex,
+                                                                    int32_t requiredImageLayout) = 0;
 };
 } // namespace firebolt::rialto::adapters
-#endif //VULKAN_VIDEO_FRAME_ADAPTER_H_
+#endif // VULKAN_VIDEO_FRAME_ADAPTER_H_

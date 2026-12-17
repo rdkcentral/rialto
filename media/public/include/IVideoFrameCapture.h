@@ -22,10 +22,10 @@
 
 #include <stdint.h>
 
+#include "Rectangle.h"
+#include "Size.h"
 #include <memory>
 #include <vector>
-#include "Size.h"
-#include "Rectangle.h"
 
 namespace firebolt::rialto
 {
@@ -51,7 +51,6 @@ struct VideoFrameCaptureCaps
     uint32_t maximumSlots;
     uint32_t admittedSlots; // chosen by Rialto for this capture
 };
-
 
 struct DmaBufObject
 {
