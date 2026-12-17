@@ -25,6 +25,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <functional>
 #include <limits>
 #include <malloc.h>
 #include <optional>
@@ -57,6 +58,27 @@ namespace
  */
 constexpr std::chrono::milliseconds kPositionReportTimerMs{250};
 constexpr std::chrono::seconds kSubtitleClockResyncInterval{10};
+
+class NotifyPlaybackInfoTask : public firebolt::rialto::server::IPlayerTask
+{
+public:
+    NotifyPlaybackInfoTask(firebolt::rialto::server::IGstGenericPlayerPrivate &player, std::function<bool()> timerIsActive)
+        : m_player{player}, m_timerIsActive{std::move(timerIsActive)}
+    {
+    }
+
+    void execute() const override
+    {
+        if (m_timerIsActive())
+        {
+            m_player.notifyPlaybackInfo();
+        }
+    }
+
+private:
+    firebolt::rialto::server::IGstGenericPlayerPrivate &m_player;
+    std::function<bool()> m_timerIsActive;
+};
 
 std::optional<int> getIntEnv(const char *envName)
 {
@@ -279,9 +301,8 @@ GstGenericPlayer::GstGenericPlayer(
     std::unique_ptr<IGenericPlayerTaskFactory> taskFactory, std::unique_ptr<IWorkerThreadFactory> workerThreadFactory,
     std::unique_ptr<IGstDispatcherThreadFactory> gstDispatcherThreadFactory,
     std::shared_ptr<IGstProtectionMetadataHelperFactory> gstProtectionMetadataFactory)
-    : m_playbackInfoTimerInterval{playbackInfoTimer.count() > 0
-                                      ? playbackInfoTimer
-                                      : std::chrono::milliseconds{RIALTO_DEFAULT_PLAYBACK_INFO_TIMER_MS}},
+    : m_playbackInfoTimerInterval{playbackInfoTimer.count() > 0 ? playbackInfoTimer
+                                                                : common::AppConfig{}.playbackInfoTimer},
       m_gstPlayerClient(client), m_gstWrapper{gstWrapper}, m_glibWrapper{glibWrapper},
       m_rdkGstreamerUtilsWrapper{rdkGstreamerUtilsWrapper}, m_gstProfilerFactory{gstProfilerFactory},
       m_timerFactory{timerFactory}, m_taskFactory{std::move(taskFactory)}, m_flushWatcher{std::move(flushWatcher)}
@@ -371,6 +392,7 @@ GstGenericPlayer::~GstGenericPlayer()
 {
     RIALTO_SERVER_LOG_DEBUG("GstGenericPlayer is destructed.");
     m_gstDispatcherThread.reset();
+    stopNotifyPlaybackInfoTimer();
 
     try
     {
@@ -899,7 +921,6 @@ void GstGenericPlayer::notifyPlaybackInfo()
 
 void GstGenericPlayer::notifyPlaybackInfo(bool force)
 {
-    std::lock_guard lock{m_playbackInfoMutex};
     if (!m_gstPlayerClient)
     {
         return;
@@ -3010,13 +3031,26 @@ void GstGenericPlayer::startNotifyPlaybackInfoTimer()
         return;
     }
 
-    const auto kNotifyPlaybackInfo = [this]() { notifyPlaybackInfo(); };
+    const auto kNotifyPlaybackInfo = [this]()
+    {
+        if (m_workerThread)
+        {
+            m_workerThread->enqueueTask(
+                std::make_unique<NotifyPlaybackInfoTask>(*this, [this]() { return m_playbackInfoTimerEnabled.load(); }));
+        }
+    };
+    m_playbackInfoTimerEnabled.store(true);
     m_playbackInfoTimer = m_timerFactory->createTimer(m_playbackInfoTimerInterval, kNotifyPlaybackInfo,
                                                       firebolt::rialto::common::TimerType::PERIODIC);
+    if (!m_playbackInfoTimer)
+    {
+        m_playbackInfoTimerEnabled.store(false);
+    }
 }
 
 void GstGenericPlayer::stopNotifyPlaybackInfoTimer()
 {
+    m_playbackInfoTimerEnabled.store(false);
     if (m_playbackInfoTimer && m_playbackInfoTimer->isActive())
     {
         m_playbackInfoTimer->cancel();

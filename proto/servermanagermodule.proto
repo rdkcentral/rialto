@@ -107,8 +107,6 @@ message SetConfigurationRequest {
     optional firebolt.rialto.VideoCapabilities videocapabilities = 13;
     optional uint32 decryptionWaitTimeMs = 14 [default = 150];
     optional uint32 decryptionMaxRetries = 15 [default = 6];
-    // Interval (in ms) at which the RialtoServer should emit PlaybackInfo updates.
-    // Sourced from firebolt::rialto::common::AppConfig::playbackInfoTimerMs.
     optional uint32 playbackInfoTimerMs = 16;
 }
 message SetConfigurationResponse {

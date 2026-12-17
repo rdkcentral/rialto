@@ -595,7 +595,7 @@ void MediaPipelineServiceTests::mediaPipelineFactoryWillReturnNullptr()
 {
     EXPECT_CALL(*m_mediaPipelineFactoryMock,
                 createMediaPipelineServerInternal(_, kRequirements, _, _, _,
-                                                  std::chrono::milliseconds{RIALTO_DEFAULT_PLAYBACK_INFO_TIMER_MS}))
+                                                  firebolt::rialto::common::AppConfig{}.playbackInfoTimer))
         .WillOnce(Return(ByMove(std::unique_ptr<firebolt::rialto::server::IMediaPipelineServerInternal>())));
 }
 

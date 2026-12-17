@@ -479,7 +479,6 @@ private:
      * @brief The player context.
      */
     GenericPlayerContext m_context;
-    std::mutex m_playbackInfoMutex;
     std::optional<PlaybackInfo> m_lastReportedPlaybackInfo;
     const std::chrono::milliseconds m_playbackInfoTimerInterval;
 
@@ -544,6 +543,7 @@ private:
      * Variable can be used only in worker thread
      */
     std::unique_ptr<firebolt::rialto::common::ITimer> m_playbackInfoTimer{nullptr};
+    std::atomic_bool m_playbackInfoTimerEnabled{false};
 
     /**
      * @brief Timer to resync subtitle clock with AV clock

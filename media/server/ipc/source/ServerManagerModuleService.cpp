@@ -134,8 +134,8 @@ void ServerManagerModuleService::setConfiguration(::google::protobuf::RpcControl
 
     const std::chrono::milliseconds playbackInfoTimer{request->has_playbackinfotimerms() &&
                                                               request->playbackinfotimerms() > 0
-                                                          ? request->playbackinfotimerms()
-                                                          : RIALTO_DEFAULT_PLAYBACK_INFO_TIMER_MS};
+                                                          ? std::chrono::milliseconds{request->playbackinfotimerms()}
+                                                          : common::AppConfig{}.playbackInfoTimer};
 
     bool success{true};
     if (request->has_sessionmanagementsocketfd())

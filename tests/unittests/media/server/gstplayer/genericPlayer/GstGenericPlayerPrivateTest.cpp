@@ -2290,8 +2290,8 @@ TEST_F(GstGenericPlayerPrivateInvalidTimerTest, shouldFallbackForInvalidPlayback
     auto playbackInfoTimerMock = std::make_unique<StrictMock<TimerMock>>();
     EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), isActive()).WillOnce(Return(true));
     EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), cancel());
-    EXPECT_CALL(*m_timerFactoryMock, createTimer(std::chrono::milliseconds{RIALTO_DEFAULT_PLAYBACK_INFO_TIMER_MS}, _,
-                                                 common::TimerType::PERIODIC))
+    EXPECT_CALL(*m_timerFactoryMock,
+                createTimer(firebolt::rialto::common::AppConfig{}.playbackInfoTimer, _, common::TimerType::PERIODIC))
         .WillOnce(Return(ByMove(std::move(playbackInfoTimerMock))));
 
     m_sut->startNotifyPlaybackInfoTimer();
@@ -2308,8 +2308,8 @@ TEST_F(GstGenericPlayerPrivateNegativeTimerTest, shouldFallbackForNegativePlayba
     auto playbackInfoTimerMock = std::make_unique<StrictMock<TimerMock>>();
     EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), isActive()).WillOnce(Return(true));
     EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), cancel());
-    EXPECT_CALL(*m_timerFactoryMock, createTimer(std::chrono::milliseconds{RIALTO_DEFAULT_PLAYBACK_INFO_TIMER_MS}, _,
-                                                 common::TimerType::PERIODIC))
+    EXPECT_CALL(*m_timerFactoryMock,
+                createTimer(firebolt::rialto::common::AppConfig{}.playbackInfoTimer, _, common::TimerType::PERIODIC))
         .WillOnce(Return(ByMove(std::move(playbackInfoTimerMock))));
 
     m_sut->startNotifyPlaybackInfoTimer();
@@ -2426,19 +2426,48 @@ TEST_F(GstGenericPlayerPrivateTest, shouldScheduleReportPositionWhenPositionRepo
 
 TEST_F(GstGenericPlayerPrivateTest, shouldSchedulePlaybackInfoWhenPlaybackInfoTimerIsFired)
 {
-    std::unique_ptr<common::ITimer> timerMock = std::make_unique<StrictMock<TimerMock>>();
+    std::unique_ptr<IPlayerTask> scheduledTask;
     std::unique_ptr<common::ITimer> playbackInfoTimerMock = std::make_unique<StrictMock<TimerMock>>();
-    EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), isActive()).WillOnce(Return(true));
+    EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), isActive()).WillRepeatedly(Return(true));
     EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), cancel());
+    EXPECT_CALL(m_workerThreadMock, enqueueTask(_))
+        .WillOnce(Invoke([&](std::unique_ptr<IPlayerTask> &&task) { scheduledTask = std::move(task); }))
+        .RetiresOnSaturation();
     EXPECT_CALL(*m_timerFactoryMock, createTimer(kPlaybackInfoTimerMs, _, common::TimerType::PERIODIC))
         .WillOnce(Invoke(
             [&](const std::chrono::milliseconds &timeout, const std::function<void()> &callback, common::TimerType timerType)
             {
-                willNotifyPlaybackInfo(kPosition + 1);
                 callback();
                 return std::move(playbackInfoTimerMock);
             }));
     m_sut->startNotifyPlaybackInfoTimer();
+    ASSERT_NE(scheduledTask, nullptr);
+    willNotifyPlaybackInfo(kPosition + 1);
+    scheduledTask->execute();
+}
+
+TEST_F(GstGenericPlayerPrivateTest, shouldSkipQueuedPlaybackInfoAfterTimerStops)
+{
+    std::unique_ptr<IPlayerTask> scheduledTask;
+    auto playbackInfoTimerMock = std::make_unique<StrictMock<TimerMock>>();
+    EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), isActive()).WillOnce(Return(true));
+    EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), cancel());
+    EXPECT_CALL(m_workerThreadMock, enqueueTask(_))
+        .WillOnce(Invoke([&](std::unique_ptr<IPlayerTask> &&task) { scheduledTask = std::move(task); }))
+        .RetiresOnSaturation();
+    EXPECT_CALL(*m_timerFactoryMock, createTimer(kPlaybackInfoTimerMs, _, common::TimerType::PERIODIC))
+        .WillOnce(Invoke(
+            [&](const std::chrono::milliseconds &, const std::function<void()> &callback, common::TimerType)
+            {
+                callback();
+                return std::move(playbackInfoTimerMock);
+            }));
+
+    m_sut->startNotifyPlaybackInfoTimer();
+    ASSERT_NE(scheduledTask, nullptr);
+    m_sut->stopNotifyPlaybackInfoTimer();
+    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackInfo(_)).Times(0);
+    scheduledTask->execute();
 }
 
 TEST_F(GstGenericPlayerPrivateTest, shouldStopActivePositionReportingTimer)

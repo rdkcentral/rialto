@@ -53,25 +53,21 @@ public:
 
     bool connect();
     bool performSetState(const firebolt::rialto::common::SessionServerState &state);
-    bool performSetConfiguration(const firebolt::rialto::common::SessionServerState &initialState,
-                                 const std::string &socketName, const std::string &clientDisplayName,
-                                 const firebolt::rialto::common::MaxResourceCapabilitites &maxResource,
-                                 const unsigned int socketPermissions, const std::string &socketOwner,
-                                 const std::string &socketGroup, const std::string &appName,
-                                 const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
-                                 const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
-                                 std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries,
-                                 std::chrono::milliseconds playbackInfoTimer = std::chrono::milliseconds{
-                                     RIALTO_DEFAULT_PLAYBACK_INFO_TIMER_MS}) const;
-    bool performSetConfiguration(const firebolt::rialto::common::SessionServerState &initialState, int socketFd,
-                                 const std::string &clientDisplayName,
-                                 const firebolt::rialto::common::MaxResourceCapabilitites &maxResource,
-                                 const std::string &appName,
-                                 const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
-                                 const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
-                                 std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries,
-                                 std::chrono::milliseconds playbackInfoTimer = std::chrono::milliseconds{
-                                     RIALTO_DEFAULT_PLAYBACK_INFO_TIMER_MS}) const;
+    bool performSetConfiguration(
+        const firebolt::rialto::common::SessionServerState &initialState, const std::string &socketName,
+        const std::string &clientDisplayName, const firebolt::rialto::common::MaxResourceCapabilitites &maxResource,
+        const unsigned int socketPermissions, const std::string &socketOwner, const std::string &socketGroup,
+        const std::string &appName, const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
+        const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
+        std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries,
+        std::chrono::milliseconds playbackInfoTimer = firebolt::rialto::common::AppConfig{}.playbackInfoTimer) const;
+    bool performSetConfiguration(
+        const firebolt::rialto::common::SessionServerState &initialState, int socketFd,
+        const std::string &clientDisplayName, const firebolt::rialto::common::MaxResourceCapabilitites &maxResource,
+        const std::string &appName, const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
+        const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
+        std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries,
+        std::chrono::milliseconds playbackInfoTimer = firebolt::rialto::common::AppConfig{}.playbackInfoTimer) const;
     bool performPing(int pingId) const;
     bool setLogLevels(const service::LoggingLevels &logLevels) const;
     void onDisconnected() const;
