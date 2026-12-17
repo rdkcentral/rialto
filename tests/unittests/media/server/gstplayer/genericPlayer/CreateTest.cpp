@@ -196,7 +196,6 @@ TEST_F(RialtoServerCreateGstGenericPlayerTest, ShouldSkipPlaybackInfoWithoutClie
     ASSERT_NE(privatePlayer, nullptr);
     EXPECT_CALL(m_gstPlayerClient, notifyPlaybackInfo(_)).Times(0);
     EXPECT_NO_THROW(privatePlayer->notifyPlaybackInfo());
-    EXPECT_NO_THROW(privatePlayer->notifyPlaybackInfo(true));
 
     destroyGstGenericPlayerSuccess();
 }

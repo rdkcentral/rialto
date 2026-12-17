@@ -372,10 +372,9 @@ public:
     virtual void setSourceFlushed(const MediaSourceType &mediaSourceType) = 0;
 
     /**
-     * @brief Sends PlaybackInfo notification. Called by the worker thread.
+     * @brief Sends PlaybackInfo notification.
      */
     virtual void notifyPlaybackInfo() = 0;
-    virtual void notifyPlaybackInfo(bool force) = 0;
 };
 } // namespace firebolt::rialto::server
 

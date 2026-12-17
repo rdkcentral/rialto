@@ -55,6 +55,7 @@ TEST_F(SessionServerAppTests, ShouldCreateSutForAppWithEmptyClientSocketName)
     createAppSut(firebolt::rialto::common::AppConfig{kEmptyClientIpcSocketName, kClientDisplayName});
     EXPECT_EQ(kExpectedPrefix, m_sut->getSessionManagementSocketName().substr(0, kExpectedPrefix.size()));
     EXPECT_EQ(kClientDisplayName, m_sut->getClientDisplayName());
+    EXPECT_EQ(std::chrono::milliseconds{250}, m_sut->getPlaybackInfoTimer());
 }
 
 TEST_F(SessionServerAppTests, ShouldCreateSutForAppWithClientSocketName)

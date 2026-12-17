@@ -220,7 +220,6 @@ private:
     void setSourceFlushed(const MediaSourceType &mediaSourceType) override;
     bool isAsync(const MediaSourceType &mediaSourceType) const;
     void notifyPlaybackInfo() override;
-    void notifyPlaybackInfo(bool force) override;
 
 private:
     struct PendingMetricElement
@@ -479,8 +478,6 @@ private:
      * @brief The player context.
      */
     GenericPlayerContext m_context;
-    std::mutex m_playbackInfoMutex;
-    std::optional<PlaybackInfo> m_lastReportedPlaybackInfo;
     const std::chrono::milliseconds m_playbackInfoTimerInterval;
 
     /**
