@@ -17,8 +17,8 @@
  * limitations under the License.
  */
 
-#ifndef VULKAN_VIDEO_FRAME_ADAPTER_H_
-#define VULKAN_VIDEO_FRAME_ADAPTER_H_
+#ifndef FIREBOLT_RIALTO_ADAPTERS_IVULKAN_VIDEO_FRAME_ADAPTER_H_
+#define FIREBOLT_RIALTO_ADAPTERS_IVULKAN_VIDEO_FRAME_ADAPTER_H_
 
 #include "IVideoFrameCapture.h"
 #include <memory>
@@ -94,4 +94,4 @@ public:
                                                                     int32_t requiredImageLayout) = 0;
 };
 } // namespace firebolt::rialto::adapters
-#endif // VULKAN_VIDEO_FRAME_ADAPTER_H_
+#endif // FIREBOLT_RIALTO_ADAPTERS_IVULKAN_VIDEO_FRAME_ADAPTER_H_
