@@ -49,8 +49,6 @@ namespace firebolt::rialto::adapters
 
 struct VulkanVideoFrameCaptureCaps
 {
-    /** Structure size for versioned capability queries. */
-    uint32_t size{sizeof(VulkanVideoFrameCaptureCaps)};
     /** Common capture capabilities and limits. */
     VideoFrameCaptureCaps common;
     /** Vulkan formats supported by this capture implementation, as VkFormat values. */
