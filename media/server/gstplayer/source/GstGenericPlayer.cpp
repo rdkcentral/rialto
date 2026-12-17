@@ -279,12 +279,10 @@ GstGenericPlayer::GstGenericPlayer(
     std::unique_ptr<IGenericPlayerTaskFactory> taskFactory, std::unique_ptr<IWorkerThreadFactory> workerThreadFactory,
     std::unique_ptr<IGstDispatcherThreadFactory> gstDispatcherThreadFactory,
     std::shared_ptr<IGstProtectionMetadataHelperFactory> gstProtectionMetadataFactory)
-    : m_playbackInfoTimerInterval{playbackInfoTimer.count() > 0
-                                      ? playbackInfoTimer
-                                      : std::chrono::milliseconds{RIALTO_DEFAULT_PLAYBACK_INFO_TIMER_MS}},
-      m_gstPlayerClient(client), m_gstWrapper{gstWrapper}, m_glibWrapper{glibWrapper},
-      m_rdkGstreamerUtilsWrapper{rdkGstreamerUtilsWrapper}, m_gstProfilerFactory{gstProfilerFactory},
-      m_timerFactory{timerFactory}, m_taskFactory{std::move(taskFactory)}, m_flushWatcher{std::move(flushWatcher)}
+    : m_playbackInfoTimerInterval{playbackInfoTimer}, m_gstPlayerClient(client), m_gstWrapper{gstWrapper},
+      m_glibWrapper{glibWrapper}, m_rdkGstreamerUtilsWrapper{rdkGstreamerUtilsWrapper},
+      m_gstProfilerFactory{gstProfilerFactory}, m_timerFactory{timerFactory}, m_taskFactory{std::move(taskFactory)},
+      m_flushWatcher{std::move(flushWatcher)}
 {
     RIALTO_SERVER_LOG_DEBUG("GstGenericPlayer is constructed.");
 
@@ -899,7 +897,7 @@ void GstGenericPlayer::notifyPlaybackInfo()
 
 void GstGenericPlayer::notifyPlaybackInfo(bool force)
 {
-    std::lock_guard lock{m_playbackInfoMutex};
+    static_cast<void>(force);
     if (!m_gstPlayerClient)
     {
         return;
@@ -920,19 +918,6 @@ void GstGenericPlayer::notifyPlaybackInfo(bool force)
         getVolume(info.volume);
     }
 
-    // Avoid pushing duplicate PlaybackInfo notifications. When the pipeline is paused (or in slow
-    // periods between position samples) the timer still fires every N ms, but the queried position
-    // and volume often match the last values we already pushed. Repeating the same IPC event in
-    // that case burns CPU on both the server side (serialisation, IPC) and the client side
-    // (deserialisation + downstream listeners) without delivering any new information. This check
-    // does not change playback semantics - it only elides redundant notifications.
-    if (!force && m_lastReportedPlaybackInfo.has_value() &&
-        m_lastReportedPlaybackInfo->currentPosition == info.currentPosition &&
-        m_lastReportedPlaybackInfo->volume == info.volume)
-    {
-        return;
-    }
-    m_lastReportedPlaybackInfo = info;
     m_gstPlayerClient->notifyPlaybackInfo(info);
 }
 

@@ -302,6 +302,7 @@ protected:
     void shouldNotifyVideoUnderflow();
 
     // Shutdown test methods
+    void shouldStopPlaybackInfoTimer();
     void shouldStopWorkerThread();
     void triggerShutdown();
 

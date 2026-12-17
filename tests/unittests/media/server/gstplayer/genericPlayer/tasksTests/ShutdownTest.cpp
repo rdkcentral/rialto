@@ -25,6 +25,8 @@ class ShutdownTest : public GenericTasksTestsBase
 
 TEST_F(ShutdownTest, shouldShutdown)
 {
+    testing::InSequence sequence;
+    shouldStopPlaybackInfoTimer();
     shouldStopWorkerThread();
     triggerShutdown();
 }

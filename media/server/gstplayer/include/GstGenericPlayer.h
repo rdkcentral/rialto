@@ -479,8 +479,6 @@ private:
      * @brief The player context.
      */
     GenericPlayerContext m_context;
-    std::mutex m_playbackInfoMutex;
-    std::optional<PlaybackInfo> m_lastReportedPlaybackInfo;
     const std::chrono::milliseconds m_playbackInfoTimerInterval;
 
     /**

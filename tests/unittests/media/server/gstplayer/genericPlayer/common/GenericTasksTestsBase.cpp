@@ -2902,6 +2902,11 @@ void GenericTasksTestsBase::shouldNotifyVideoUnderflow()
     EXPECT_CALL(testContext->m_gstPlayerClient, notifyBufferUnderflow(firebolt::rialto::MediaSourceType::VIDEO));
 }
 
+void GenericTasksTestsBase::shouldStopPlaybackInfoTimer()
+{
+    EXPECT_CALL(testContext->m_gstPlayer, stopNotifyPlaybackInfoTimer());
+}
+
 void GenericTasksTestsBase::shouldStopWorkerThread()
 {
     EXPECT_CALL(testContext->m_gstPlayer, stopWorkerThread());

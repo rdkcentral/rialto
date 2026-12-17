@@ -293,18 +293,6 @@ protected:
     GstGenericPlayerPrivateConfiguredTimerTest() : GstGenericPlayerPrivateTest{std::chrono::milliseconds{75}} {}
 };
 
-class GstGenericPlayerPrivateInvalidTimerTest : public GstGenericPlayerPrivateTest
-{
-protected:
-    GstGenericPlayerPrivateInvalidTimerTest() : GstGenericPlayerPrivateTest{std::chrono::milliseconds{0}} {}
-};
-
-class GstGenericPlayerPrivateNegativeTimerTest : public GstGenericPlayerPrivateTest
-{
-protected:
-    GstGenericPlayerPrivateNegativeTimerTest() : GstGenericPlayerPrivateTest{std::chrono::milliseconds{-1}} {}
-};
-
 TEST_F(GstGenericPlayerPrivateTest, shouldScheduleNeedData)
 {
     GstAppSrc appSrc{};
@@ -2285,37 +2273,13 @@ TEST_F(GstGenericPlayerPrivateConfiguredTimerTest, shouldUseConfiguredPlaybackIn
     m_sut->startNotifyPlaybackInfoTimer();
 }
 
-TEST_F(GstGenericPlayerPrivateInvalidTimerTest, shouldFallbackForInvalidPlaybackInfoTimerInterval)
-{
-    auto playbackInfoTimerMock = std::make_unique<StrictMock<TimerMock>>();
-    EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), isActive()).WillOnce(Return(true));
-    EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), cancel());
-    EXPECT_CALL(*m_timerFactoryMock, createTimer(std::chrono::milliseconds{RIALTO_DEFAULT_PLAYBACK_INFO_TIMER_MS}, _,
-                                                 common::TimerType::PERIODIC))
-        .WillOnce(Return(ByMove(std::move(playbackInfoTimerMock))));
-
-    m_sut->startNotifyPlaybackInfoTimer();
-}
-
 TEST_F(GstGenericPlayerPrivateTest, shouldNotifyPlaybackInfoWithAudioFade)
 {
     willNotifyPlaybackInfoWithAudioFade();
     m_sut->notifyPlaybackInfo();
 }
 
-TEST_F(GstGenericPlayerPrivateNegativeTimerTest, shouldFallbackForNegativePlaybackInfoTimerInterval)
-{
-    auto playbackInfoTimerMock = std::make_unique<StrictMock<TimerMock>>();
-    EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), isActive()).WillOnce(Return(true));
-    EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), cancel());
-    EXPECT_CALL(*m_timerFactoryMock, createTimer(std::chrono::milliseconds{RIALTO_DEFAULT_PLAYBACK_INFO_TIMER_MS}, _,
-                                                 common::TimerType::PERIODIC))
-        .WillOnce(Return(ByMove(std::move(playbackInfoTimerMock))));
-
-    m_sut->startNotifyPlaybackInfoTimer();
-}
-
-TEST_F(GstGenericPlayerPrivateTest, shouldSkipDuplicatePlaybackInfoUnlessForced)
+TEST_F(GstGenericPlayerPrivateTest, shouldNotifyDuplicatePlaybackInfo)
 {
     EXPECT_CALL(*m_gstWrapperMock, gstStateLock(_)).WillRepeatedly(Return());
     EXPECT_CALL(*m_gstWrapperMock, gstElementGetState(_)).WillRepeatedly(Return(GST_STATE_PLAYING));
@@ -2331,7 +2295,7 @@ TEST_F(GstGenericPlayerPrivateTest, shouldSkipDuplicatePlaybackInfoUnlessForced)
     EXPECT_CALL(*m_glibWrapperMock, gObjectGetStub(_, StrEq(kAudioSinkStr), _)).Times(3);
     EXPECT_CALL(*m_gstWrapperMock, gstStreamVolumeGetVolume(_, GST_STREAM_VOLUME_FORMAT_LINEAR))
         .WillRepeatedly(Return(kVolume));
-    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackInfo(kPlaybackInfo)).Times(2);
+    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackInfo(kPlaybackInfo)).Times(3);
 
     m_sut->notifyPlaybackInfo();
     m_sut->notifyPlaybackInfo();
@@ -2424,9 +2388,8 @@ TEST_F(GstGenericPlayerPrivateTest, shouldScheduleReportPositionWhenPositionRepo
     m_sut->startPositionReportingAndCheckAudioUnderflowTimer();
 }
 
-TEST_F(GstGenericPlayerPrivateTest, shouldSchedulePlaybackInfoWhenPlaybackInfoTimerIsFired)
+TEST_F(GstGenericPlayerPrivateTest, shouldNotifyPlaybackInfoWhenPlaybackInfoTimerIsFired)
 {
-    std::unique_ptr<common::ITimer> timerMock = std::make_unique<StrictMock<TimerMock>>();
     std::unique_ptr<common::ITimer> playbackInfoTimerMock = std::make_unique<StrictMock<TimerMock>>();
     EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), isActive()).WillOnce(Return(true));
     EXPECT_CALL(dynamic_cast<StrictMock<TimerMock> &>(*playbackInfoTimerMock), cancel());
