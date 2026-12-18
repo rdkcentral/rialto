@@ -75,21 +75,18 @@ struct VideoFrameColourDescription
     std::uint32_t verticalSiting{0};
 };
 
-class VideoFrame
+struct VideoFrame
 {
-public:
-    virtual ~VideoFrame() = default;
-
-    virtual std::uint32_t slotIndex() const = 0;
-    virtual std::int64_t presentationTimeNs() const = 0;
-    virtual Size backingSize() const = 0;
-    virtual Rectangle visibleRegion() const = 0;
-    virtual std::uint32_t drmFormat() const = 0;
-    virtual std::uint64_t drmModifier() const = 0;
-    virtual const VideoFrameColourDescription &colourDescription() const = 0;
-    virtual const std::vector<DmaBufObject> &objects() const = 0;
-    virtual const std::vector<VideoFramePlane> &planes() const = 0;
-    virtual bool dmaBufObjectsFlushed() const = 0;
+    std::uint32_t slotIndex;
+    std::int64_t presentationTimeNs;
+    Size backingSize;
+    Rectangle visibleRegion;
+    std::uint32_t drmFormat;
+    std::uint64_t drmModifier;
+    VideoFrameColourDescription colourDescription;
+    std::vector<DmaBufObject> objects;
+    std::vector<VideoFramePlane> planes;
+    bool dmaBufObjectsFlushed;
 };
 
 class IVideoFrameCapture
