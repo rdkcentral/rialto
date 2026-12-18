@@ -286,6 +286,13 @@ void RawProbe::notifyPlaybackInfo(const firebolt::rialto::PlaybackInfo &playback
     (void)playbackInfo;
 }
 
+void RawProbe::notifyMetric(const firebolt::rialto::MetricEvent &metric)
+{
+    cliLog("notifyMetric: sourceId=" + std::to_string(metric.sourceId) +
+           ", type=" + std::to_string(static_cast<uint32_t>(metric.type)) +
+           ", phase=" + std::to_string(static_cast<uint32_t>(metric.phase)));
+}
+
 void RawProbe::notifyState(firebolt::rialto::WebAudioPlayerState state)
 {
     cliLog("notifyState: " + toString(state));

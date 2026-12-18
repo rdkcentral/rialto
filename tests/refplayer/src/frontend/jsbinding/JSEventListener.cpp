@@ -49,6 +49,14 @@ bool eventTypeFromName(const std::string &name, EventType &type)
     {
         type = EventType::HttpResponseHeader;
     }
+    else if (name == "metric")
+    {
+        type = EventType::Metric;
+    }
+    else if (name == "bufferUnderflow")
+    {
+        type = EventType::BufferUnderflow;
+    }
     else
     {
         return false;
@@ -269,6 +277,29 @@ JSObjectRef JSEventListener::buildEventObject(const Event &event)
     case EventType::HttpResponseHeader:
         // AAMP's payload is {header, response}. The library event carries one string.
         setProperty(m_context, object, "header", makeString(m_context, event.headerPayload), kJSPropertyAttributeReadOnly);
+        break;
+    case EventType::Metric:
+        setProperty(m_context, object, "sourceId", JSValueMakeNumber(m_context, event.metric.sourceId), kJSPropertyAttributeReadOnly);
+        setProperty(m_context, object, "type", JSValueMakeNumber(m_context, event.metric.type), kJSPropertyAttributeReadOnly);
+        setProperty(m_context, object, "phase", JSValueMakeNumber(m_context, event.metric.phase), kJSPropertyAttributeReadOnly);
+        // Decimal strings preserve all 64 bits, including nanosecond Unix timestamps.
+        if (event.metric.presentationTimeStampNs)
+        {
+            setProperty(m_context, object, "presentationTimeStampNs", makeString(m_context, std::to_string(*event.metric.presentationTimeStampNs)), kJSPropertyAttributeReadOnly);
+        }
+        if (event.metric.count)
+        {
+            setProperty(m_context, object, "count", makeString(m_context, std::to_string(*event.metric.count)), kJSPropertyAttributeReadOnly);
+        }
+        if (event.metric.durationNs)
+        {
+            setProperty(m_context, object, "durationNs", makeString(m_context, std::to_string(*event.metric.durationNs)), kJSPropertyAttributeReadOnly);
+        }
+        setProperty(m_context, object, "observedAtMonotonicNs", makeString(m_context, std::to_string(event.metric.observedAtMonotonicNs)), kJSPropertyAttributeReadOnly);
+        setProperty(m_context, object, "observedAtUnixNs", makeString(m_context, std::to_string(event.metric.observedAtUnixNs)), kJSPropertyAttributeReadOnly);
+        break;
+    case EventType::BufferUnderflow:
+        setProperty(m_context, object, "sourceId", JSValueMakeNumber(m_context, event.sourceId), kJSPropertyAttributeReadOnly);
         break;
     }
     return object;

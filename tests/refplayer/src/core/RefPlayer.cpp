@@ -448,7 +448,7 @@ bool RefPlayer::ensurePipeline()
     }
     const firebolt::rialto::VideoRequirements requirements{options.maxVideoWidth, options.maxVideoHeight};
 
-    auto callbacks = std::make_shared<PipelineCallbacks>(m_state, m_position, m_feeder, m_logger);
+    auto callbacks = std::make_shared<PipelineCallbacks>(m_state, m_position, m_feeder, m_logger, m_bus);
     if (m_session->createPipeline(callbacks, requirements) != Result::Ok)
     {
         return false;

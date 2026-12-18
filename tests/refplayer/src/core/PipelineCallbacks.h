@@ -22,7 +22,8 @@ class PipelineCallbacks final : public firebolt::rialto::IMediaPipelineClient
 {
 public:
     PipelineCallbacks(std::shared_ptr<PlayerStateMachine> state, std::shared_ptr<PositionTracker> position,
-                      std::shared_ptr<MediaFeeder> feeder, std::shared_ptr<Logger> logger);
+                      std::shared_ptr<MediaFeeder> feeder, std::shared_ptr<Logger> logger,
+                      std::shared_ptr<EventBus> bus);
 
     // Stops forwarding. Safe from any thread.
     void deactivate();
@@ -46,12 +47,14 @@ public:
     void notifyPlaybackError(int32_t sourceId, firebolt::rialto::PlaybackError error) override;
     void notifySourceFlushed(int32_t sourceId) override;
     void notifyPlaybackInfo(const firebolt::rialto::PlaybackInfo &playbackInfo) override;
+    void notifyMetric(const firebolt::rialto::MetricEvent &metric) override;
 
 private:
     std::shared_ptr<PlayerStateMachine> m_state;
     std::shared_ptr<PositionTracker> m_position;
     std::shared_ptr<MediaFeeder> m_feeder;
     std::shared_ptr<Logger> m_logger;
+    std::shared_ptr<EventBus> m_bus;
 
     std::atomic<bool> m_active{true};
     std::atomic<int64_t> m_loadStartNs{0}; // steady clock, 0 when no load is timed

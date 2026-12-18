@@ -61,6 +61,7 @@ public:
     void notifyPlaybackError(int32_t sourceId, firebolt::rialto::PlaybackError error) override;
     void notifySourceFlushed(int32_t sourceId) override;
     void notifyPlaybackInfo(const firebolt::rialto::PlaybackInfo &playbackInfo) override;
+    void notifyMetric(const firebolt::rialto::MetricEvent &metric) override;
     void notifyState(firebolt::rialto::WebAudioPlayerState state) override;
 
     std::shared_ptr<firebolt::rialto::IControl> control;

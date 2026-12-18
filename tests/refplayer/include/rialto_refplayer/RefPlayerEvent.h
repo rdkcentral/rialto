@@ -3,13 +3,14 @@
 #include "RefPlayerTypes.h"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace rialto_refplayer
 {
 
-// Event names are AAMP's. The glue layer maps each type to its JS event name.
+// Event names are AAMP's, except for the Rialto-specific metric and buffer-underflow events.
 enum class EventType
 {
     StateChanged,      // playbackStateChanged   -> state
@@ -17,7 +18,21 @@ enum class EventType
     Failed,            // playbackFailed         -> description
     BufferingChanged,  // bufferingChanged       -> buffering          (phase 2)
     SpeedsChanged,     // speedsChanged          -> speeds             (phase 2)
-    HttpResponseHeader // httpResponseHeader     -> payload            (phase 3)
+    HttpResponseHeader, // httpResponseHeader    -> payload            (phase 3)
+    Metric,             // metric                -> MetricInfo fields
+    BufferUnderflow     // bufferUnderflow       -> sourceId
+};
+
+struct MetricInfo
+{
+    uint32_t type{0};
+    uint32_t phase{0};
+    int32_t sourceId{-1};
+    std::optional<int64_t> presentationTimeStampNs;
+    std::optional<uint64_t> count;
+    std::optional<uint64_t> durationNs;
+    uint64_t observedAtMonotonicNs{0};
+    int64_t observedAtUnixNs{0};
 };
 
 // One value type for every event. Only the fields named in the comment above are
@@ -31,6 +46,8 @@ struct Event
     bool buffering{false};
     std::vector<double> speeds;
     std::string headerPayload;
+    MetricInfo metric;
+    int32_t sourceId{-1};
 };
 
 class IRefPlayerClient

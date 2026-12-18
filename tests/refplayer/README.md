@@ -74,6 +74,9 @@ The library's `initialize()` fails with `ApplicationNotRunning` when the applica
 
 ## Logging
 
+Rialto `notifyMetric` callbacks are logged at debug level (source ID, type and phase)
+and forwarded to the application as `metric` events, independently of the logging level.
+
 Lines are `[rialto-ref-player] HH:MM:SS.mmm LEVEL tid=<id> message`. The sink is stdout, which the test app reads from `/package/logs.txt`. Debug detail is enabled with `Options::verboseLogging`.
 
 The tune-time marker is printed once per load, at the first frame:
@@ -83,6 +86,40 @@ The tune-time marker is printed once per load, at the first frame:
 ```
 
 Its format is a consumed interface for the test app's tune-time panel. Change it only together with `testutils.js`.
+
+## Playback metrics in JavaScript
+
+Register before loading media to receive Rialto metrics through the existing JS-thread
+event queue. Metrics are delivered individually, without progress-event coalescing.
+
+```js
+player.addEventListener("metric", (event) => {
+    console.log(event.sourceId, event.type, event.phase, event.count);
+});
+```
+
+The payload has numeric `sourceId`, `type` and `phase` fields; `type` and `phase`
+are the underlying Rialto `MetricType` and `MetricPhase` values. All 64-bit fields
+are decimal strings to preserve integer precision: `presentationTimeStampNs`,
+`count`, `durationNs`, `observedAtMonotonicNs` and `observedAtUnixNs`.
+The first three are omitted when Rialto supplies no value (a supplied zero is `"0"`).
+The two observation timestamps are always present. This forwards notifications
+already emitted by Rialto; it does not change the pipeline's metric subscription.
+
+## Buffer-underflow notifications in JavaScript
+
+Register for `bufferUnderflow` to receive each Rialto buffer-underflow notification
+on the JS thread:
+
+```js
+player.addEventListener("bufferUnderflow", (event) => {
+    console.log("Buffer underflow on source:", event.sourceId);
+});
+```
+
+The event contains the numeric `sourceId`. It is forwarded independently from
+`metric` events (including metrics whose type is `BUFFER_UNDERFLOW`); receiving
+this notification does not itself change playback state or imply recovery.
 
 ## Decoder capabilities in JavaScript
 

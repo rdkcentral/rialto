@@ -1163,8 +1163,85 @@ void testSourceDescriptionPerCodec()
     CHECK(pcm6.size() == 2 && pcm6[1].pcmFormat.has_value() && *pcm6[1].pcmFormat == rialto::Format::S16LE);
 }
 
+void testMetricForwarding()
+{
+    auto bus = std::make_shared<rr::EventBus>();
+    auto recorder = std::make_shared<Recorder>();
+    bus->setClient(recorder);
+    auto logger = std::make_shared<rr::Logger>();
+    auto state = std::make_shared<rr::PlayerStateMachine>(bus, logger);
+    rr::PipelineCallbacks callbacks(state, std::make_shared<rr::PositionTracker>(bus, logger, 20),
+                                    std::make_shared<rr::MediaFeeder>(logger), logger, bus);
+    firebolt::rialto::MetricEvent metric;
+    metric.type = firebolt::rialto::MetricType::BUFFER_UNDERFLOW;
+    metric.phase = firebolt::rialto::MetricPhase::EPISODE_RESOLVED;
+    metric.sourceId = 42;
+    metric.presentationTimeStampNs = std::numeric_limits<int64_t>::min();
+    metric.count = std::numeric_limits<uint64_t>::max();
+    metric.durationNs = 0;
+    metric.observedAtMonotonicNs = std::numeric_limits<uint64_t>::max();
+    metric.observedAtUnixNs = std::numeric_limits<int64_t>::max();
+    callbacks.notifyMetric(metric);
+    // The queued event must own its data, independent of the callback argument.
+    metric.presentationTimeStampNs.reset();
+    metric.count.reset();
+    metric.durationNs.reset();
+    callbacks.notifyMetric(metric);
+    callbacks.deactivate();
+    callbacks.notifyMetric(metric);
+
+    const auto events = recorder->snapshot();
+    CHECK(events.size() == 2);
+    if (events.size() != 2)
+    {
+        return;
+    }
+    CHECK(events[0].type == rr::EventType::Metric);
+    CHECK(events[0].metric.type == static_cast<uint32_t>(metric.type));
+    CHECK(events[0].metric.phase == static_cast<uint32_t>(metric.phase));
+    CHECK(events[0].metric.sourceId == 42);
+    CHECK(events[0].metric.presentationTimeStampNs == std::numeric_limits<int64_t>::min());
+    CHECK(events[0].metric.count == std::numeric_limits<uint64_t>::max());
+    CHECK(events[0].metric.durationNs == 0);
+    CHECK(events[0].metric.observedAtMonotonicNs == metric.observedAtMonotonicNs);
+    CHECK(events[0].metric.observedAtUnixNs == metric.observedAtUnixNs);
+    CHECK(events[1].type == rr::EventType::Metric);
+    CHECK(!events[1].metric.presentationTimeStampNs);
+    CHECK(!events[1].metric.count);
+    CHECK(!events[1].metric.durationNs);
+}
+
+void testBufferUnderflowForwarding()
+{
+    auto bus = std::make_shared<rr::EventBus>();
+    auto recorder = std::make_shared<Recorder>();
+    bus->setClient(recorder);
+    auto logger = std::make_shared<rr::Logger>();
+    auto state = std::make_shared<rr::PlayerStateMachine>(bus, logger);
+    rr::PipelineCallbacks callbacks(state, std::make_shared<rr::PositionTracker>(bus, logger, 20),
+                                    std::make_shared<rr::MediaFeeder>(logger), logger, bus);
+
+    callbacks.notifyBufferUnderflow(42);
+    callbacks.notifyBufferUnderflow(-1);
+    callbacks.deactivate();
+    callbacks.notifyBufferUnderflow(7);
+
+    const auto events = recorder->snapshot();
+    CHECK(events.size() == 2);
+    if (events.size() != 2)
+    {
+        return;
+    }
+    CHECK(events[0].type == rr::EventType::BufferUnderflow);
+    CHECK(events[0].sourceId == 42);
+    CHECK(events[1].type == rr::EventType::BufferUnderflow);
+    CHECK(events[1].sourceId == -1);
+}
+
 int main()
 {
+    testMetricForwarding();
+    testBufferUnderflowForwarding();
     testSeekIndexSelectsKeyframe();
     testMp4VideoCodecs();
     testMp4AudioCodecs();

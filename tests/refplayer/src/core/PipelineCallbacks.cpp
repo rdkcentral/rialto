@@ -19,9 +19,9 @@ int64_t steadyNowNs()
 
 PipelineCallbacks::PipelineCallbacks(std::shared_ptr<PlayerStateMachine> state,
                                      std::shared_ptr<PositionTracker> position, std::shared_ptr<MediaFeeder> feeder,
-                                     std::shared_ptr<Logger> logger)
+                                     std::shared_ptr<Logger> logger, std::shared_ptr<EventBus> bus)
     : m_state(std::move(state)), m_position(std::move(position)), m_feeder(std::move(feeder)),
-      m_logger(std::move(logger))
+      m_logger(std::move(logger)), m_bus(std::move(bus))
 {
 }
 
@@ -119,7 +119,16 @@ void PipelineCallbacks::notifyQos(int32_t sourceId, const firebolt::rialto::QosI
 
 void PipelineCallbacks::notifyBufferUnderflow(int32_t sourceId)
 {
+    if (!m_active)
+    {
+        return;
+    }
     m_logger->debug("notifyBufferUnderflow: sourceId=" + std::to_string(sourceId));
+
+    Event event;
+    event.type = EventType::BufferUnderflow;
+    event.sourceId = sourceId;
+    m_bus->publish(event);
 }
 
 void PipelineCallbacks::notifyFirstFrameReceived(int32_t sourceId)
@@ -157,6 +166,29 @@ void PipelineCallbacks::notifyPlaybackInfo(const firebolt::rialto::PlaybackInfo 
         return;
     }
     m_position->onPosition(playbackInfo.currentPosition);
+}
+
+void PipelineCallbacks::notifyMetric(const firebolt::rialto::MetricEvent &metric)
+{
+    if (!m_active)
+    {
+        return;
+    }
+    m_logger->debug("notifyMetric: sourceId=" + std::to_string(metric.sourceId) +
+                    ", type=" + std::to_string(static_cast<uint32_t>(metric.type)) +
+                    ", phase=" + std::to_string(static_cast<uint32_t>(metric.phase)));
+
+    Event event;
+    event.type = EventType::Metric;
+    event.metric.type = static_cast<uint32_t>(metric.type);
+    event.metric.phase = static_cast<uint32_t>(metric.phase);
+    event.metric.sourceId = metric.sourceId;
+    event.metric.presentationTimeStampNs = metric.presentationTimeStampNs;
+    event.metric.count = metric.count;
+    event.metric.durationNs = metric.durationNs;
+    event.metric.observedAtMonotonicNs = metric.observedAtMonotonicNs;
+    event.metric.observedAtUnixNs = metric.observedAtUnixNs;
+    m_bus->publish(event);
 }
 
 } // namespace rialto_refplayer
