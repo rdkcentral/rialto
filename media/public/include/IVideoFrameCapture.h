@@ -22,12 +22,12 @@
 
 #include <stdint.h>
 
-#include "Rectangle.h"
-#include "Size.h"
+#include "MediaCommon.h"
+#include <cstdint>
 #include <memory>
+#include <unistd.h>
 #include <utility>
 #include <vector>
-#include <unistd.h>
 
 namespace firebolt::rialto
 {
@@ -52,12 +52,12 @@ enum class VideoFrameCaptureStatus
  */
 struct VideoFrameCaptureCaps
 {
-    std::uint32_t drmFormat{0};           /**< DRM format of captured frames. */
-    std::uint64_t drmModifier{0};         /**< DRM modifier of captured frames. */
-    Size maximumContentSize;              /**< Maximum supported content dimensions. */
-    uint32_t minimumSlots;                /**< Minimum number of capture slots required. */
-    uint32_t maximumSlots;                /**< Maximum number of capture slots supported. */
-    uint32_t admittedSlots;               /**< Number of slots chosen by Rialto for this capture. */
+    std::uint32_t drmFormat{0};   /**< DRM format of captured frames. */
+    std::uint64_t drmModifier{0}; /**< DRM modifier of captured frames. */
+    Size maximumContentSize;      /**< Maximum supported content dimensions. */
+    uint32_t minimumSlots;        /**< Minimum number of capture slots required. */
+    uint32_t maximumSlots;        /**< Maximum number of capture slots supported. */
+    uint32_t admittedSlots;       /**< Number of slots chosen by Rialto for this capture. */
 };
 
 /**
@@ -67,7 +67,7 @@ struct DmaBufObject
 {
     uint64_t objectId{0};  /**< Opaque allocation identity, stable until dmaBufObjectsFlushed. */
     uint64_t sizeBytes{0}; /**< Size available for range validation. */
-    int fd{-1};           /**< Owned descriptor; valid while this object/frame is retained. */
+    int fd{-1};            /**< Owned descriptor; valid while this object/frame is retained. */
 };
 
 /**
@@ -87,10 +87,10 @@ struct VideoFramePlane
  */
 struct VideoFrameColourDescription
 {
-    std::uint32_t matrix{0};            /**< Colour conversion matrix. */
-    std::uint32_t range{0};             /**< Colour range. */
-    std::uint32_t horizontalSiting{0};  /**< Horizontal chroma siting. */
-    std::uint32_t verticalSiting{0};    /**< Vertical chroma siting. */
+    std::uint32_t matrix{0};           /**< Colour conversion matrix. */
+    std::uint32_t range{0};            /**< Colour range. */
+    std::uint32_t horizontalSiting{0}; /**< Horizontal chroma siting. */
+    std::uint32_t verticalSiting{0};   /**< Vertical chroma siting. */
 };
 
 /**
@@ -106,7 +106,7 @@ struct VideoFrame
     std::uint64_t drmModifier;                     /**< DRM modifier of the frame. */
     VideoFrameColourDescription colourDescription; /**< Colour interpretation metadata. */
     std::vector<DmaBufObject> objects;             /**< DMA-BUF allocations referenced by the frame's planes. */
-    std::vector<VideoFramePlane> planes;            /**< Plane layout in DRM format order. */
+    std::vector<VideoFramePlane> planes;           /**< Plane layout in DRM format order. */
     bool dmaBufObjectsFlushed;                     /**< Indicates that the frame's DMA-BUF objects were flushed. */
 };
 

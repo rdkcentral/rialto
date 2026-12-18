@@ -50,8 +50,8 @@ namespace firebolt::rialto::adapters
  */
 enum class GraphicsTextureLayout
 {
-    RGBA,                /**< A single RGBA texture. */
-    RGBA_SEPARATE_ALPHA  /**< RGBA colour data and alpha data are separate. */
+    RGBA,               /**< A single RGBA texture. */
+    RGBA_SEPARATE_ALPHA /**< RGBA colour data and alpha data are separate. */
 };
 
 /**
@@ -59,10 +59,10 @@ enum class GraphicsTextureLayout
  */
 struct VulkanVideoFrameCaptureCaps
 {
-    uint32_t maxConcurrentFrames;       /**< Maximum number of frames that can be held concurrently. */
-    uint32_t maxResourcesPerFrame;      /**< Maximum number of Vulkan image resources in a frame. */
-    uint32_t supportsProtectedContent;  /**< Non-zero if protected content is supported. */
-    uint32_t supportsHdr;               /**< Non-zero if HDR content is supported. */
+    uint32_t maxConcurrentFrames;      /**< Maximum number of frames that can be held concurrently. */
+    uint32_t maxResourcesPerFrame;     /**< Maximum number of Vulkan image resources in a frame. */
+    uint32_t supportsProtectedContent; /**< Non-zero if protected content is supported. */
+    uint32_t supportsHdr;              /**< Non-zero if HDR content is supported. */
 };
 
 /**
@@ -81,17 +81,17 @@ struct VulkanImageResource
  */
 struct VulkanVideoFrame
 {
-    uint32_t frameIndex;                        /**< Index identifying this frame. */
-    uint32_t numResources;                      /**< Number of image resources in this frame. */
-    GraphicsTextureLayout layout;               /**< Layout of the frame's graphics textures. */
-    int64_t presentationTimeStampNs;            /**< Presentation timestamp in nanoseconds. */
-    uint32_t textureWidth;                      /**< Width of the backing texture in pixels. */
-    uint32_t textureHeight;                     /**< Height of the backing texture in pixels. */
-    uint32_t visibleWidth;                      /**< Width of the visible frame region in pixels. */
-    uint32_t visibleHeight;                     /**< Height of the visible frame region in pixels. */
-    int32_t imageFormat;                        /**< Vulkan format of the image resources. */
-    int32_t imageLayout;                        /**< Vulkan layout of the image resources. */
-    std::vector<VulkanImageResource> images;    /**< Imported images and objects used to sample them. */
+    uint32_t frameIndex;                     /**< Index identifying this frame. */
+    uint32_t numResources;                   /**< Number of image resources in this frame. */
+    GraphicsTextureLayout layout;            /**< Layout of the frame's graphics textures. */
+    int64_t presentationTimeStampNs;         /**< Presentation timestamp in nanoseconds. */
+    uint32_t textureWidth;                   /**< Width of the backing texture in pixels. */
+    uint32_t textureHeight;                  /**< Height of the backing texture in pixels. */
+    uint32_t visibleWidth;                   /**< Width of the visible frame region in pixels. */
+    uint32_t visibleHeight;                  /**< Height of the visible frame region in pixels. */
+    int32_t imageFormat;                     /**< Vulkan format of the image resources. */
+    int32_t imageLayout;                     /**< Vulkan layout of the image resources. */
+    std::vector<VulkanImageResource> images; /**< Imported images and objects used to sample them. */
 };
 
 /**
@@ -140,10 +140,9 @@ public:
      *
      * @return A Vulkan Video Frame Adapter object, or nullptr if unsupported or creation fails.
      */
-    virtual std::shared_ptr<IVulkanVideoFrameAdapter> createAdapter(const std::shared_ptr<firebolt::rialto::IVideoFrameCapture> &capture,
-                                                                    VkPhysicalDevice physicalDevice, VkDevice device,
-                                                                    VkQueue queue, uint32_t queueFamilyIndex,
-                                                                    int32_t requiredImageLayout) = 0;
+    virtual std::shared_ptr<IVulkanVideoFrameAdapter>
+    createAdapter(const std::shared_ptr<firebolt::rialto::IVideoFrameCapture> &capture, VkPhysicalDevice physicalDevice,
+                  VkDevice device, VkQueue queue, uint32_t queueFamilyIndex, int32_t requiredImageLayout) = 0;
 };
 } // namespace firebolt::rialto::adapters
 #endif // FIREBOLT_RIALTO_ADAPTERS_IVULKAN_VIDEO_FRAME_ADAPTER_H_
