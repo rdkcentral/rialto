@@ -54,6 +54,17 @@ void GlibWrapper::gObjectGet(gpointer object, const gchar *first_property_name, 
     va_end(vl);
 }
 
+void GlibWrapper::gThreadPoolStartSharedThread() const
+{
+    constexpr gint kMaxThreads{1};
+    GThreadPool *pool = g_thread_pool_new([](gpointer, gpointer) {}, nullptr, kMaxThreads, FALSE, nullptr);
+    if (pool)
+    {
+        g_thread_pool_push(pool, GINT_TO_POINTER(1), nullptr);
+        g_thread_pool_free(pool, FALSE, TRUE);
+    }
+}
+
 GParamSpec *GlibWrapper::gObjectClassFindProperty(GObjectClass *oclass, const gchar *property_name)
 {
     return g_object_class_find_property(oclass, property_name);

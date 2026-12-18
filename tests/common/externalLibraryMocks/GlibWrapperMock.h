@@ -165,6 +165,7 @@ public:
     MOCK_METHOD(void, gThreadPoolStopUnusedThreads, (), (const, override));
     MOCK_METHOD(void, gThreadPoolSetMaxUnusedThreads, (gint maxThreads), (const, override));
     MOCK_METHOD(void, gThreadPoolSetMaxIdleTime, (guint interval), (const, override));
+    MOCK_METHOD(void, gThreadPoolStartSharedThread, (), (const, override));
 };
 } // namespace firebolt::rialto::wrappers
 

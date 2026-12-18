@@ -26,6 +26,7 @@
 #include "IWebAudioPlayerModuleService.h"
 #include "LinuxUtils.h"
 #include "RialtoServerLogging.h"
+#include "ThreadPriority.h"
 #include <IIpcServerFactory.h>
 #include <grp.h>
 #include <pwd.h>
@@ -68,7 +69,8 @@ SessionManagementServer::SessionManagementServer(
     {
         if (m_webAudioPlayerModule)
         {
-            m_ipcServer->addServiceExecutor(m_webAudioPlayerModule->GetDescriptor()->full_name());
+            m_ipcServer->addServiceExecutor(m_webAudioPlayerModule->GetDescriptor()->full_name(),
+                                            []() { setCurrentThreadRealtimePriority(kWebAudioThreadRealtimePriority); });
         }
         if (m_mediaPipelineModule)
         {
@@ -175,6 +177,9 @@ void SessionManagementServer::start()
     m_ipcServerThread = std::thread(
         [this]()
         {
+            // Every webaudio request is read and dispatched by this thread
+            setCurrentThreadRealtimePriority(kWebAudioThreadRealtimePriority);
+
             constexpr int kPollInterval{100};
             while (m_ipcServer->process() && m_isRunning.load())
             {

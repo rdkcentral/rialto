@@ -35,6 +35,7 @@ public:
     MOCK_METHOD(void, enqueueTask, (uint32_t clientId, const Task &task), (override));
     MOCK_METHOD(void, enqueueTaskAndWait, (uint32_t clientId, const Task &task), (override));
     MOCK_METHOD(void, enqueuePriorityTaskAndWait, (uint32_t clientId, const Task &task), (override));
+    MOCK_METHOD(void, setRealtimePriority, (int priority), (override));
 };
 } // namespace firebolt::rialto::server::mock
 

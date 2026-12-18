@@ -19,6 +19,7 @@
 
 #include "MainThread.h"
 #include "RialtoServerLogging.h"
+#include "ThreadPriority.h"
 #include <string>
 #include <utility>
 #include <vector>
@@ -184,5 +185,10 @@ void MainThread::enqueuePriorityTaskAndWait(uint32_t clientId, const Task &task)
 
         newTask->state->cv.wait(lockTask, [&] { return taskState.done; });
     }
+}
+
+void MainThread::setRealtimePriority(int priority)
+{
+    enqueueTask(m_mainThreadClientId, [priority]() { setCurrentThreadRealtimePriority(priority); });
 }
 } // namespace firebolt::rialto::server

@@ -19,6 +19,7 @@
 
 #include "PlaybackServiceTestsFixture.h"
 #include "MediaCommon.h"
+#include "ThreadPriority.h"
 #include <string>
 #include <utility>
 #include <vector>
@@ -79,6 +80,7 @@ void PlaybackServiceTests::createPlaybackServiceShouldSuccess()
     EXPECT_CALL(*m_mainThreadFactoryMock, createMainThread())
         .WillOnce(Return(m_playbackThreadMock))
         .WillOnce(Return(m_webAudioThreadMock));
+    EXPECT_CALL(*m_webAudioThreadMock, setRealtimePriority(firebolt::rialto::server::kWebAudioThreadRealtimePriority));
     m_sut = std::make_unique<firebolt::rialto::server::service::PlaybackService>(m_mediaPipelineFactoryMock,
                                                                                  m_mediaPipelineCapabilitiesFactoryMock,
                                                                                  m_webAudioPlayerFactoryMock,

@@ -386,6 +386,14 @@ public:
     virtual void gThreadPoolSetMaxIdleTime(guint interval) const = 0;
 
     /**
+     * @brief Starts a thread in GLib's shared (non-exclusive) thread pool and waits until it has run an empty task.
+     *
+     * Some GLib versions store the scheduling policy of the thread that starts the first shared pool thread, and apply
+     * it to all later ones.
+     */
+    virtual void gThreadPoolStartSharedThread() const = 0;
+
+    /**
      * @brief Creates a new GMainContext, not tied to the global-default context.
      *
      * @retval a newly allocated GMainContext.

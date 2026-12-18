@@ -157,6 +157,8 @@ public:
 
     void gThreadPoolSetMaxIdleTime(guint interval) const override { g_thread_pool_set_max_idle_time(interval); }
 
+    void gThreadPoolStartSharedThread() const override;
+
     GMainContext *gMainContextNew() const override { return g_main_context_new(); }
 
     void gMainContextUnref(GMainContext *context) const override { g_main_context_unref(context); }

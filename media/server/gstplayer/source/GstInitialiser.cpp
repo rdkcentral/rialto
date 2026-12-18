@@ -78,6 +78,11 @@ void GstInitialiser::initialise(int *argc, char ***argv)
             glibWrapper->gThreadPoolSetMaxUnusedThreads(2);
             glibWrapper->gThreadPoolSetMaxIdleTime(5 * 1000); // 5 seconds
 
+            // GStreamer streaming threads run in GLib's shared thread pool, which can copy the scheduling policy of the
+            // thread that starts its first thread. Start it here, with the default policy, so that they never get the
+            // real-time priority of the webaudio worker thread.
+            glibWrapper->gThreadPoolStartSharedThread();
+
             // remove rialto sinks from the registry
             GstPlugin *rialtoPlugin =
                 m_gstWrapper->gstRegistryFindPlugin(m_gstWrapper->gstRegistryGet(), "rialtosinks");

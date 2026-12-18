@@ -49,6 +49,7 @@ void initialiseGstreamer()
     EXPECT_CALL(*gstWrapperMock, gstRegistryFindPlugin(nullptr, _)).WillOnce(Return(nullptr));
     EXPECT_CALL(*glibWrapperMock, gThreadPoolSetMaxUnusedThreads(2));
     EXPECT_CALL(*glibWrapperMock, gThreadPoolSetMaxIdleTime(5 * 1000));
+    EXPECT_CALL(*glibWrapperMock, gThreadPoolStartSharedThread());
     firebolt::rialto::server::IGstInitialiser::instance().initialise(nullptr, nullptr);
     firebolt::rialto::server::IGstInitialiser::instance().waitForInitialisation();
 
