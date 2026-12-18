@@ -21,6 +21,7 @@
 #define FIREBOLT_RIALTO_ADAPTERS_IGL_VIDEO_FRAME_ADAPTER_H_
 
 #include "IVideoFrameCapture.h"
+#include "AdapterCommon.h"
 #include <memory>
 
 /** Opaque EGL display handle, matching <EGL/egl.h> where EGLDisplay is void *. */
@@ -30,11 +31,6 @@ using EGLContext = void *;
 
 namespace firebolt::rialto::adapters
 {
-enum class GraphicsTextureLayout
-{
-    RGBA,
-    RGBA_SEPARATE_ALPHA
-};
 
 struct GLVideoFrameCaptureCaps
 {
@@ -62,8 +58,8 @@ class IGLVideoFrameAdapter
 {
 public:
     virtual ~IGLVideoFrameAdapter() = default;
-    VideoFrameCaptureStatus getCapabilities(GLVideoFrameCaptureCaps &caps) const = 0;
-    VideoFrameCaptureStatus captureFrame(std::shared_ptr<GLVideoFrame> &frame) = 0;
+    virtual VideoFrameCaptureStatus getCapabilities(GLVideoFrameCaptureCaps &caps) const = 0;
+    virtual VideoFrameCaptureStatus acquireCurrentFrame(std::shared_ptr<GLVideoFrame> &frame) = 0;
 };
 
 class IGLVideoFrameAdapterFactory

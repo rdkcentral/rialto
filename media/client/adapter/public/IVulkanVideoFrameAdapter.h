@@ -21,6 +21,8 @@
 #define FIREBOLT_RIALTO_ADAPTERS_IVULKAN_VIDEO_FRAME_ADAPTER_H_
 
 #include "IVideoFrameCapture.h"
+#include "AdapterCommon.h"
+
 #include <memory>
 #include <stdint.h>
 #include <vector>
@@ -45,15 +47,6 @@ typedef uint64_t VkSamplerYcbcrConversion;
 
 namespace firebolt::rialto::adapters
 {
-/**
- * Describes how the adapter exposes the frame's graphics textures.
- */
-enum class GraphicsTextureLayout
-{
-    RGBA,               /**< A single RGBA texture. */
-    RGBA_SEPARATE_ALPHA /**< RGBA colour data and alpha data are separate. */
-};
-
 /**
  * Vulkan capabilities available for video frame capture.
  */
