@@ -95,14 +95,12 @@ struct VideoFrameColourDescription
  */
 struct VideoFrame
 {
-    std::uint32_t resourceIndex;                   /**< Index identifying the captured resource. */
     std::uint32_t slotIndex;                       /**< Capture slot containing the frame. */
     std::int64_t presentationTimeNs;               /**< Presentation timestamp in nanoseconds. */
+    Size backingSize;                              /**< Size of the backing allocation in pixels. */
     Rectangle visibleRegion;                       /**< Visible region within the backing frame. */
     std::uint32_t drmFormat;                       /**< DRM format of the frame. */
     std::uint64_t drmModifier;                     /**< DRM modifier of the frame. */
-    std::uint32_t backingWidth;                    /**< Width of the backing allocation in pixels. */
-    std::uint32_t backingHeight;                   /**< Height of the backing allocation in pixels. */
     VideoFrameColourDescription colourDescription; /**< Colour interpretation metadata. */
     std::vector<DmaBufObject> objects;             /**< DMA-BUF allocations referenced by the frame's planes. */
     std::vector<VideoFramePlane> planes;            /**< Plane layout in DRM format order. */
