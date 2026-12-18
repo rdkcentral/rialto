@@ -45,15 +45,29 @@ typedef uint64_t VkSamplerYcbcrConversion;
 
 namespace firebolt::rialto::adapters
 {
-
-struct VulkanVideoFrameCaptureCaps
+/**
+ * Describes how the adapter exposes the frame's graphics textures.
+ */
+enum class GraphicsTextureLayout
 {
-    /** Common capture capabilities and limits. */
-    VideoFrameCaptureCaps common;
-    /** Vulkan formats supported by this capture implementation, as VkFormat values. */
-    std::vector<int32_t> supportedFormats;
+    RGBA,                /**< A single RGBA texture. */
+    RGBA_SEPARATE_ALPHA  /**< RGBA colour data and alpha data are separate. */
 };
 
+/**
+ * Vulkan capabilities available for video frame capture.
+ */
+struct VulkanVideoFrameCaptureCaps
+{
+    uint32_t maxConcurrentFrames;       /**< Maximum number of frames that can be held concurrently. */
+    uint32_t maxResourcesPerFrame;      /**< Maximum number of Vulkan image resources in a frame. */
+    uint32_t supportsProtectedContent;  /**< Non-zero if protected content is supported. */
+    uint32_t supportsHdr;               /**< Non-zero if HDR content is supported. */
+};
+
+/**
+ * Vulkan objects used to sample one imported image resource.
+ */
 struct VulkanImageResource
 {
     VkImage image;                            /**< The imported image. */
@@ -62,33 +76,71 @@ struct VulkanImageResource
     VkSamplerYcbcrConversion ycbcrConversion; /**< The YCbCr conversion, or VK_NULL_HANDLE for RGB. */
 };
 
-class IVulkanVideoFrame : public IVideoFrame
+/**
+ * A video frame represented by Vulkan image resources.
+ */
+struct VulkanVideoFrame
 {
-public:
-    /** Returns the image format, a VkFormat value. */
-    virtual int32_t imageFormat() const = 0;
-    /** Returns the layout the images are in, a VkImageLayout value: requiredImageLayout from creation. */
-    virtual int32_t imageLayout() const = 0;
-    /** Returns this frame's images. In V1.1 there is one, and layout() is RGBA. */
-    virtual const std::vector<VulkanImageResource> &images() const = 0;
+    uint32_t frameIndex;                        /**< Index identifying this frame. */
+    uint32_t numResources;                      /**< Number of image resources in this frame. */
+    GraphicsTextureLayout layout;               /**< Layout of the frame's graphics textures. */
+    int64_t presentationTimeStampNs;            /**< Presentation timestamp in nanoseconds. */
+    uint32_t textureWidth;                      /**< Width of the backing texture in pixels. */
+    uint32_t textureHeight;                     /**< Height of the backing texture in pixels. */
+    uint32_t visibleWidth;                      /**< Width of the visible frame region in pixels. */
+    uint32_t visibleHeight;                     /**< Height of the visible frame region in pixels. */
+    int32_t imageFormat;                        /**< Vulkan format of the image resources. */
+    int32_t imageLayout;                        /**< Vulkan layout of the image resources. */
+    std::vector<VulkanImageResource> images;    /**< Imported images and objects used to sample them. */
 };
 
+/**
+ * Provides access to captured video frames as Vulkan resources.
+ */
 class IVulkanVideoFrameAdapter
 {
 public:
     virtual ~IVulkanVideoFrameAdapter() = default;
 
+    /**
+     * Gets the Vulkan adapter's video frame capture capabilities.
+     *
+     * @param[out] out Receives the supported capabilities.
+     * @return The result of the capability query.
+     */
     virtual VideoFrameCaptureStatus getCapabilities(VulkanVideoFrameCaptureCaps &out) const = 0;
 
-    virtual VideoFrameCaptureStatus acquireCurrentFrame(std::shared_ptr<IVulkanVideoFrame> &out) = 0;
+    /**
+     * Acquires the currently selected video frame as Vulkan resources.
+     *
+     * @param[out] out Receives the frame on success.
+     * @return The result of the acquisition.
+     */
+    virtual VideoFrameCaptureStatus acquireCurrentFrame(std::shared_ptr<VulkanVideoFrame> &out) = 0;
 };
 
+/**
+ * Creates Vulkan adapters for Rialto video frame capture objects.
+ */
 class IVulkanVideoFrameAdapterFactory
 {
 public:
     virtual ~IVulkanVideoFrameAdapterFactory() = default;
 
-    virtual std::shared_ptr<IVulkanVideoFrameAdapter> createAdapter(const std::shared_ptr<IVideoFrameCapture> &capture,
+    /**
+     * @brief Creates a Vulkan Video Frame Adapter instance.
+     *
+     * @param[in] capture            Video frame capture object used to acquire source frames.
+     * @param[in] physicalDevice     Vulkan physical device used for resource import.
+     * @param[in] device             Vulkan device used to create frame resources.
+     * @param[in] queue              Vulkan queue used by the adapter.
+     * @param[in] queueFamilyIndex   Queue family index for queue.
+     * @param[in] requiredImageLayout Image layout required for the imported images.
+     *
+     *
+     * @return A Vulkan Video Frame Adapter object, or nullptr if unsupported or creation fails.
+     */
+    virtual std::shared_ptr<IVulkanVideoFrameAdapter> createAdapter(const std::shared_ptr<firebolt::rialto::IVideoFrameCapture> &capture,
                                                                     VkPhysicalDevice physicalDevice, VkDevice device,
                                                                     VkQueue queue, uint32_t queueFamilyIndex,
                                                                     int32_t requiredImageLayout) = 0;

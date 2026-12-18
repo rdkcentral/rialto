@@ -30,6 +30,9 @@
 namespace firebolt::rialto
 {
 
+/**
+ * Result of a video frame capture operation.
+ */
 enum class VideoFrameCaptureStatus
 {
     OK,               /**< Success. */
@@ -42,22 +45,31 @@ enum class VideoFrameCaptureStatus
     SESSION_NOT_READY /**< The capture has no admitted session: it is not attached, not committed, or stopped. */
 };
 
+/**
+ * Capture capabilities and slot limits reported by Rialto.
+ */
 struct VideoFrameCaptureCaps
 {
-    std::uint32_t drmFormat{0};
-    std::uint64_t drmModifier{0};
-    Size maximumContentSize;
-    uint32_t minimumSlots;
-    uint32_t maximumSlots;
-    uint32_t admittedSlots; // chosen by Rialto for this capture
+    std::uint32_t drmFormat{0};           /**< DRM format of captured frames. */
+    std::uint64_t drmModifier{0};         /**< DRM modifier of captured frames. */
+    Size maximumContentSize;              /**< Maximum supported content dimensions. */
+    uint32_t minimumSlots;                /**< Minimum number of capture slots required. */
+    uint32_t maximumSlots;                /**< Maximum number of capture slots supported. */
+    uint32_t admittedSlots;               /**< Number of slots chosen by Rialto for this capture. */
 };
 
+/**
+ * Identifies a DMA-BUF allocation referenced by a video frame.
+ */
 struct DmaBufObject
 {
     uint64_t objectId;  /**< Opaque allocation identity, stable until dmaBufObjectsFlushed. */
     uint64_t sizeBytes; /**< Size available for range validation. */
 };
 
+/**
+ * Describes one plane of a DRM-format video frame.
+ */
 struct VideoFramePlane
 {
     uint32_t planeIndex;     /**< Plane index in the order defined by the DRM format. */
@@ -67,34 +79,58 @@ struct VideoFramePlane
     uint32_t strideBytes;    /**< Byte stride of the plane. */
 };
 
+/**
+ * Colour interpretation metadata for a video frame.
+ */
 struct VideoFrameColourDescription
 {
-    std::uint32_t matrix{0};
-    std::uint32_t range{0};
-    std::uint32_t horizontalSiting{0};
-    std::uint32_t verticalSiting{0};
+    std::uint32_t matrix{0};            /**< Colour conversion matrix. */
+    std::uint32_t range{0};             /**< Colour range. */
+    std::uint32_t horizontalSiting{0};  /**< Horizontal chroma siting. */
+    std::uint32_t verticalSiting{0};    /**< Vertical chroma siting. */
 };
 
+/**
+ * Metadata and DMA-BUF layout for a video frame.
+ */
 struct VideoFrame
 {
-    std::uint32_t slotIndex;
-    std::int64_t presentationTimeNs;
-    Size backingSize;
-    Rectangle visibleRegion;
-    std::uint32_t drmFormat;
-    std::uint64_t drmModifier;
-    VideoFrameColourDescription colourDescription;
-    std::vector<DmaBufObject> objects;
-    std::vector<VideoFramePlane> planes;
-    bool dmaBufObjectsFlushed;
+    std::uint32_t resourceIndex;                   /**< Index identifying the captured resource. */
+    std::uint32_t slotIndex;                       /**< Capture slot containing the frame. */
+    std::int64_t presentationTimeNs;               /**< Presentation timestamp in nanoseconds. */
+    Rectangle visibleRegion;                       /**< Visible region within the backing frame. */
+    std::uint32_t drmFormat;                       /**< DRM format of the frame. */
+    std::uint64_t drmModifier;                     /**< DRM modifier of the frame. */
+    std::uint32_t backingWidth;                    /**< Width of the backing allocation in pixels. */
+    std::uint32_t backingHeight;                   /**< Height of the backing allocation in pixels. */
+    VideoFrameColourDescription colourDescription; /**< Colour interpretation metadata. */
+    std::vector<DmaBufObject> objects;             /**< DMA-BUF allocations referenced by the frame's planes. */
+    std::vector<VideoFramePlane> planes;            /**< Plane layout in DRM format order. */
+    bool dmaBufObjectsFlushed;                     /**< Indicates that the frame's DMA-BUF objects were flushed. */
 };
 
+/**
+ * Provides capabilities and access to the currently selected video frame.
+ */
 class IVideoFrameCapture
 {
 public:
     virtual ~IVideoFrameCapture() = default;
 
+    /**
+     * Gets the capture capabilities and slot limits.
+     *
+     * @param[out] out Receives the reported capabilities.
+     * @return The result of the capability query.
+     */
     virtual VideoFrameCaptureStatus getCapabilities(VideoFrameCaptureCaps &out) const = 0;
+
+    /**
+     * Acquires the currently selected frame.
+     *
+     * @param[out] out Receives the frame on success.
+     * @return The result of the acquisition.
+     */
     virtual VideoFrameCaptureStatus acquireCurrentFrame(std::shared_ptr<VideoFrame> &out) = 0;
 };
 
