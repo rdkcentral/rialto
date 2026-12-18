@@ -21,6 +21,7 @@
 #define FIREBOLT_RIALTO_SERVER_CT_CONSTANTS_H_
 
 #include <cstdint>
+#include <limits>
 #include <string>
 
 #include "AudioDecoderCapabilities.h"
@@ -49,6 +50,7 @@ constexpr std::int64_t kCurrentPosition{1234};
 constexpr double kVolume{0.5};
 constexpr uint32_t kNoVolumeDuration{0};
 constexpr uint32_t kVolumeDuration{10};
+constexpr uint32_t kInstantAudioFadeDuration{std::numeric_limits<uint32_t>::max()};
 constexpr firebolt::rialto::EaseType kEaseType{firebolt::rialto::EaseType::EASE_LINEAR};
 constexpr QosInfo kQosInfo{234, 567};
 constexpr std::uint64_t kPosition{1234};
