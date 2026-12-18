@@ -25,7 +25,9 @@
 #include "Rectangle.h"
 #include "Size.h"
 #include <memory>
+#include <utility>
 #include <vector>
+#include <unistd.h>
 
 namespace firebolt::rialto
 {
@@ -63,8 +65,9 @@ struct VideoFrameCaptureCaps
  */
 struct DmaBufObject
 {
-    uint64_t objectId;  /**< Opaque allocation identity, stable until dmaBufObjectsFlushed. */
-    uint64_t sizeBytes; /**< Size available for range validation. */
+    uint64_t objectId{0};  /**< Opaque allocation identity, stable until dmaBufObjectsFlushed. */
+    uint64_t sizeBytes{0}; /**< Size available for range validation. */
+    int fd{-1};           /**< Owned descriptor; valid while this object/frame is retained. */
 };
 
 /**
