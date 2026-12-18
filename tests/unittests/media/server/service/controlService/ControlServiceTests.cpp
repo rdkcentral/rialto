@@ -41,6 +41,14 @@ TEST_F(ControlServiceTests, shouldNotAckWithUnknownControlId)
     EXPECT_FALSE(triggerAck(kControlId + 1));
 }
 
+TEST_F(ControlServiceTests, shouldNotAddControlWhenMainThreadCreationFails)
+{
+    mainThreadFactoryWillFailToCreateMainThread(kControlId);
+    triggerAddControl(kControlId);
+    EXPECT_FALSE(triggerAck(kControlId));
+    triggerSetApplicationState();
+}
+
 TEST_F(ControlServiceTests, shouldNotAckWithRemovedControlId)
 {
     controlServerInternalFactoryWillCreateControlServerInternal(kControlId);
