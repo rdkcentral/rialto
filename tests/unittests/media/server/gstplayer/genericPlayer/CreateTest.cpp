@@ -21,6 +21,7 @@
 #include "GstGenericPlayerTestCommon.h"
 #include "GstWrapperFactoryMock.h"
 #include "IFactoryAccessor.h"
+#include "IGstGenericPlayerPrivate.h"
 #include "Matchers.h"
 #include "PlayerTaskMock.h"
 #include "RdkGstreamerUtilsWrapperFactoryMock.h"
@@ -74,19 +75,19 @@ protected:
             .WillOnce(Return(ByMove(std::move(m_gstProtectionMetadataWrapper))));
     }
 
-    void createGstGenericPlayerSuccess()
+    void createGstGenericPlayerSuccess(bool withClient = true)
     {
         gstPlayerWillBeCreated();
 
         EXPECT_NO_THROW(
-            m_gstPlayer = std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, m_type,
-                                                             m_videoReq, m_kIsLive, m_gstWrapperMock, m_glibWrapperMock,
-                                                             m_rdkGstreamerUtilsWrapperMock, m_gstInitialiserMock,
-                                                             std::move(m_flushWatcher), m_gstSrcFactoryMock,
-                                                             m_gstProfilerFactoryMock, m_timerFactoryMock,
-                                                             std::move(m_taskFactory), std::move(workerThreadFactory),
-                                                             std::move(gstDispatcherThreadFactory),
-                                                             m_gstProtectionMetadataFactoryMock));
+            m_gstPlayer =
+                std::make_unique<GstGenericPlayer>(withClient ? &m_gstPlayerClient : nullptr, m_decryptionServiceMock,
+                                                   m_type, m_videoReq, m_kIsLive, std::chrono::milliseconds{32},
+                                                   m_gstWrapperMock, m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock,
+                                                   m_gstInitialiserMock, std::move(m_flushWatcher), m_gstSrcFactoryMock,
+                                                   m_gstProfilerFactoryMock, m_timerFactoryMock, std::move(m_taskFactory),
+                                                   std::move(workerThreadFactory), std::move(gstDispatcherThreadFactory),
+                                                   m_gstProtectionMetadataFactoryMock));
         EXPECT_NE(m_gstPlayer, nullptr);
     }
 
@@ -158,7 +159,8 @@ TEST_F(RialtoServerCreateGstGenericPlayerTest, FactoryCreatesObject)
     std::shared_ptr<firebolt::rialto::server::IGstGenericPlayerFactory> factory =
         firebolt::rialto::server::IGstGenericPlayerFactory::getFactory();
     ASSERT_NE(factory, nullptr);
-    auto player{factory->createGstGenericPlayer(&m_gstPlayerClient, m_decryptionServiceMock, m_type, m_videoReq, m_kIsLive,
+    auto player{factory->createGstGenericPlayer(&m_gstPlayerClient, m_decryptionServiceMock, m_type, m_videoReq,
+                                                m_kIsLive, std::chrono::milliseconds{32},
                                                 m_rdkGstreamerUtilsWrapperFactoryMock, m_gstProfilerFactoryMock)};
     EXPECT_NE(player, nullptr);
 
@@ -182,6 +184,19 @@ TEST_F(RialtoServerCreateGstGenericPlayerTest, FactoryCreatesObject)
 TEST_F(RialtoServerCreateGstGenericPlayerTest, CreateDestroyPrimaryVideoSuccess)
 {
     createGstGenericPlayerSuccess();
+
+    destroyGstGenericPlayerSuccess();
+}
+
+TEST_F(RialtoServerCreateGstGenericPlayerTest, ShouldSkipPlaybackInfoWithoutClient)
+{
+    createGstGenericPlayerSuccess(false);
+
+    auto *privatePlayer = dynamic_cast<IGstGenericPlayerPrivate *>(m_gstPlayer.get());
+    ASSERT_NE(privatePlayer, nullptr);
+    EXPECT_CALL(m_gstPlayerClient, notifyPlaybackInfo(_)).Times(0);
+    EXPECT_NO_THROW(privatePlayer->notifyPlaybackInfo());
+    EXPECT_NO_THROW(privatePlayer->notifyPlaybackInfo(true));
 
     destroyGstGenericPlayerSuccess();
 }
@@ -345,15 +360,15 @@ TEST_F(RialtoServerCreateGstGenericPlayerTest, CreateWesterossinkFailsCreateCont
         .WillOnce(Return(GST_STATE_CHANGE_SUCCESS));
 
     EXPECT_CALL(*m_gstWrapperMock, gstContextNew(StrEq("erm"), false)).WillOnce(Return(nullptr));
-    EXPECT_THROW(m_gstPlayer = std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, m_type,
-                                                                  m_videoReq, m_kIsLive, m_gstWrapperMock,
-                                                                  m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock,
-                                                                  m_gstInitialiserMock, std::move(m_flushWatcher),
-                                                                  m_gstSrcFactoryMock, m_gstProfilerFactoryMock,
-                                                                  m_timerFactoryMock, std::move(m_taskFactory),
-                                                                  std::move(workerThreadFactory),
-                                                                  std::move(gstDispatcherThreadFactory),
-                                                                  m_gstProtectionMetadataFactoryMock),
+    EXPECT_THROW(m_gstPlayer =
+                     std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, m_type, m_videoReq,
+                                                        m_kIsLive, std::chrono::milliseconds{32}, m_gstWrapperMock,
+                                                        m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock,
+                                                        m_gstInitialiserMock, std::move(m_flushWatcher),
+                                                        m_gstSrcFactoryMock, m_gstProfilerFactoryMock, m_timerFactoryMock,
+                                                        std::move(m_taskFactory), std::move(workerThreadFactory),
+                                                        std::move(gstDispatcherThreadFactory),
+                                                        m_gstProtectionMetadataFactoryMock),
                  std::runtime_error);
     EXPECT_EQ(m_gstPlayer, nullptr);
 }
@@ -364,14 +379,15 @@ TEST_F(RialtoServerCreateGstGenericPlayerTest, CreateWesterossinkFailsCreateCont
 TEST_F(RialtoServerCreateGstGenericPlayerTest, GstSrcFactoryNull)
 {
     EXPECT_CALL(m_gstInitialiserMock, waitForInitialisation());
-    EXPECT_THROW(m_gstPlayer = std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, m_type,
-                                                                  m_videoReq, m_kIsLive, m_gstWrapperMock,
-                                                                  m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock,
-                                                                  m_gstInitialiserMock, std::move(m_flushWatcher),
-                                                                  nullptr, m_gstProfilerFactoryMock, m_timerFactoryMock,
-                                                                  std::move(m_taskFactory), std::move(workerThreadFactory),
-                                                                  std::move(gstDispatcherThreadFactory),
-                                                                  m_gstProtectionMetadataFactoryMock),
+    EXPECT_THROW(m_gstPlayer =
+                     std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, m_type, m_videoReq,
+                                                        m_kIsLive, std::chrono::milliseconds{32}, m_gstWrapperMock,
+                                                        m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock,
+                                                        m_gstInitialiserMock, std::move(m_flushWatcher), nullptr,
+                                                        m_gstProfilerFactoryMock, m_timerFactoryMock,
+                                                        std::move(m_taskFactory), std::move(workerThreadFactory),
+                                                        std::move(gstDispatcherThreadFactory),
+                                                        m_gstProtectionMetadataFactoryMock),
                  std::runtime_error);
     EXPECT_EQ(m_gstPlayer, nullptr);
 }
@@ -384,15 +400,15 @@ TEST_F(RialtoServerCreateGstGenericPlayerTest, TimerFactoryFails)
     EXPECT_CALL(m_gstInitialiserMock, waitForInitialisation());
     initFactories();
 
-    EXPECT_THROW(m_gstPlayer = std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, m_type,
-                                                                  m_videoReq, m_kIsLive, m_gstWrapperMock,
-                                                                  m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock,
-                                                                  m_gstInitialiserMock, std::move(m_flushWatcher),
-                                                                  m_gstSrcFactoryMock, m_gstProfilerFactoryMock,
-                                                                  nullptr, std::move(m_taskFactory),
-                                                                  std::move(workerThreadFactory),
-                                                                  std::move(gstDispatcherThreadFactory),
-                                                                  m_gstProtectionMetadataFactoryMock),
+    EXPECT_THROW(m_gstPlayer =
+                     std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, m_type, m_videoReq,
+                                                        m_kIsLive, std::chrono::milliseconds{32}, m_gstWrapperMock,
+                                                        m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock,
+                                                        m_gstInitialiserMock, std::move(m_flushWatcher),
+                                                        m_gstSrcFactoryMock, m_gstProfilerFactoryMock, nullptr,
+                                                        std::move(m_taskFactory), std::move(workerThreadFactory),
+                                                        std::move(gstDispatcherThreadFactory),
+                                                        m_gstProtectionMetadataFactoryMock),
                  std::runtime_error);
     EXPECT_EQ(m_gstPlayer, nullptr);
 }
@@ -405,15 +421,15 @@ TEST_F(RialtoServerCreateGstGenericPlayerTest, GstSrcFactoryFails)
     EXPECT_CALL(m_gstInitialiserMock, waitForInitialisation());
     EXPECT_CALL(*m_gstSrcFactoryMock, getGstSrc()).WillOnce(Return(nullptr));
 
-    EXPECT_THROW(m_gstPlayer = std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, m_type,
-                                                                  m_videoReq, m_kIsLive, m_gstWrapperMock,
-                                                                  m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock,
-                                                                  m_gstInitialiserMock, std::move(m_flushWatcher),
-                                                                  m_gstSrcFactoryMock, m_gstProfilerFactoryMock,
-                                                                  m_timerFactoryMock, std::move(m_taskFactory),
-                                                                  std::move(workerThreadFactory),
-                                                                  std::move(gstDispatcherThreadFactory),
-                                                                  m_gstProtectionMetadataFactoryMock),
+    EXPECT_THROW(m_gstPlayer =
+                     std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, m_type, m_videoReq,
+                                                        m_kIsLive, std::chrono::milliseconds{32}, m_gstWrapperMock,
+                                                        m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock,
+                                                        m_gstInitialiserMock, std::move(m_flushWatcher),
+                                                        m_gstSrcFactoryMock, m_gstProfilerFactoryMock, m_timerFactoryMock,
+                                                        std::move(m_taskFactory), std::move(workerThreadFactory),
+                                                        std::move(gstDispatcherThreadFactory),
+                                                        m_gstProtectionMetadataFactoryMock),
                  std::runtime_error);
     EXPECT_EQ(m_gstPlayer, nullptr);
 }
@@ -432,15 +448,16 @@ TEST_F(RialtoServerCreateGstGenericPlayerTest, UnknownMediaType)
     EXPECT_CALL(*m_gstProtectionMetadataFactoryMock, createProtectionMetadataWrapper(_))
         .WillOnce(Return(ByMove(std::move(m_gstProtectionMetadataWrapper))));
 
-    EXPECT_THROW(m_gstPlayer =
-                     std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, MediaType::UNKNOWN,
-                                                        m_videoReq, m_kIsLive, m_gstWrapperMock, m_glibWrapperMock,
-                                                        m_rdkGstreamerUtilsWrapperMock, m_gstInitialiserMock,
-                                                        std::move(m_flushWatcher), m_gstSrcFactoryMock,
-                                                        m_gstProfilerFactoryMock, m_timerFactoryMock,
-                                                        std::move(m_taskFactory), std::move(workerThreadFactory),
-                                                        std::move(gstDispatcherThreadFactory),
-                                                        m_gstProtectionMetadataFactoryMock),
+    EXPECT_THROW(m_gstPlayer = std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock,
+                                                                  MediaType::UNKNOWN, m_videoReq, m_kIsLive,
+                                                                  std::chrono::milliseconds{32}, m_gstWrapperMock,
+                                                                  m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock,
+                                                                  m_gstInitialiserMock, std::move(m_flushWatcher),
+                                                                  m_gstSrcFactoryMock, m_gstProfilerFactoryMock,
+                                                                  m_timerFactoryMock, std::move(m_taskFactory),
+                                                                  std::move(workerThreadFactory),
+                                                                  std::move(gstDispatcherThreadFactory),
+                                                                  m_gstProtectionMetadataFactoryMock),
                  std::runtime_error);
     EXPECT_EQ(m_gstPlayer, nullptr);
 }
@@ -472,10 +489,11 @@ TEST_F(RialtoServerCreateGstGenericPlayerTest, PlaysinkNotFound)
 
     EXPECT_NO_THROW(
         m_gstPlayer =
-            std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, m_type, m_videoReq, m_kIsLive,
-                                               m_gstWrapperMock, m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock,
-                                               m_gstInitialiserMock, std::move(m_flushWatcher), m_gstSrcFactoryMock,
-                                               m_gstProfilerFactoryMock, m_timerFactoryMock, std::move(m_taskFactory),
+            std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, m_type, m_videoReq,
+                                               m_kIsLive, std::chrono::milliseconds{32}, m_gstWrapperMock,
+                                               m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock, m_gstInitialiserMock,
+                                               std::move(m_flushWatcher), m_gstSrcFactoryMock, m_gstProfilerFactoryMock,
+                                               m_timerFactoryMock, std::move(m_taskFactory),
                                                std::move(workerThreadFactory), std::move(gstDispatcherThreadFactory),
                                                m_gstProtectionMetadataFactoryMock));
     EXPECT_NE(m_gstPlayer, nullptr);
@@ -509,10 +527,11 @@ TEST_F(RialtoServerCreateGstGenericPlayerTest, SetNativeAudioForBrcmAudioSink)
 
     EXPECT_NO_THROW(
         m_gstPlayer =
-            std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, m_type, m_videoReq, m_kIsLive,
-                                               m_gstWrapperMock, m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock,
-                                               m_gstInitialiserMock, std::move(m_flushWatcher), m_gstSrcFactoryMock,
-                                               m_gstProfilerFactoryMock, m_timerFactoryMock, std::move(m_taskFactory),
+            std::make_unique<GstGenericPlayer>(&m_gstPlayerClient, m_decryptionServiceMock, m_type, m_videoReq,
+                                               m_kIsLive, std::chrono::milliseconds{32}, m_gstWrapperMock,
+                                               m_glibWrapperMock, m_rdkGstreamerUtilsWrapperMock, m_gstInitialiserMock,
+                                               std::move(m_flushWatcher), m_gstSrcFactoryMock, m_gstProfilerFactoryMock,
+                                               m_timerFactoryMock, std::move(m_taskFactory),
                                                std::move(workerThreadFactory), std::move(gstDispatcherThreadFactory),
                                                m_gstProtectionMetadataFactoryMock));
     EXPECT_NE(m_gstPlayer, nullptr);
