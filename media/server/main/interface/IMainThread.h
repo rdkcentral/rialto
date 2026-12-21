@@ -46,6 +46,17 @@ public:
     static std::shared_ptr<IMainThreadFactory> createFactory();
 
     /**
+     * @brief Create a factory for the DRM thread.
+     *
+     * MediaKeys and MediaKeySession run their tasks on this dedicated thread, so slow OCDM calls
+     * (generateRequest, updateSession, decrypt) do not block the playback main thread.
+     * Setting RIALTO_DRM_ON_MAIN_THREAD=1 restores the previous behaviour (DRM tasks on the main thread).
+     *
+     * @retval the factory instance or null on error.
+     */
+    static std::shared_ptr<IMainThreadFactory> createDrmThreadFactory();
+
+    /**
      * @brief IMainThread factory method, gets a concrete implementation of IMainThread
      *
      * @retval the main thread instance or null on error.

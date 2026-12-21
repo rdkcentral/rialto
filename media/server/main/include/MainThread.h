@@ -57,6 +57,29 @@ protected:
 };
 
 /**
+ * @brief Factory of the DRM thread: a separate MainThread instance used by MediaKeys and MediaKeySession.
+ */
+class DrmThreadFactory : public IMainThreadFactory
+{
+public:
+    DrmThreadFactory() = default;
+    ~DrmThreadFactory() override = default;
+
+    std::shared_ptr<IMainThread> getMainThread() const override;
+
+protected:
+    /**
+     * @brief Weak pointer to the singleton DRM thread object.
+     */
+    static std::weak_ptr<IMainThread> m_drmThread;
+
+    /**
+     * @brief Mutex protection for creation of the DRM thread object.
+     */
+    static std::mutex m_creationMutex;
+};
+
+/**
  * @brief The definition of the MediaKeys.
  */
 class MainThread : public IMainThread

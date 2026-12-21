@@ -88,10 +88,11 @@ MediaKeysServerInternalFactory::createMediaKeysServerInternal(const std::string 
     std::unique_ptr<IMediaKeysServerInternal> mediaKeys;
     try
     {
-        mediaKeys = std::make_unique<server::MediaKeysServerInternal>(keySystem,
-                                                                      server::IMainThreadFactory::createFactory(),
-                                                                      wrappers::IOcdmSystemFactory::createFactory(),
-                                                                      server::IMediaKeySessionFactory::createFactory());
+        mediaKeys =
+            std::make_unique<server::MediaKeysServerInternal>(keySystem,
+                                                              server::IMainThreadFactory::createDrmThreadFactory(),
+                                                              wrappers::IOcdmSystemFactory::createFactory(),
+                                                              server::IMediaKeySessionFactory::createFactory());
     }
     catch (const std::exception &e)
     {

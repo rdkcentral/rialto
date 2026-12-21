@@ -18,6 +18,7 @@
  */
 
 #include "MainThread.h"
+#include <cstdlib>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
@@ -83,6 +84,69 @@ TEST_F(MainThreadTests, FactoryCreatesObject)
         firebolt::rialto::server::IMainThreadFactory::createFactory();
     EXPECT_NE(factory, nullptr);
     EXPECT_NE(factory->getMainThread(), nullptr);
+}
+
+/**
+ * Test that the DRM thread factory returns a singleton thread that is separate from the main thread.
+ */
+TEST_F(MainThreadTests, DrmThreadFactoryCreatesSeparateThread)
+{
+    unsetenv("RIALTO_DRM_ON_MAIN_THREAD");
+    std::shared_ptr<IMainThreadFactory> drmFactory = IMainThreadFactory::createDrmThreadFactory();
+    ASSERT_NE(drmFactory, nullptr);
+    std::shared_ptr<IMainThread> drmThread = drmFactory->getMainThread();
+    ASSERT_NE(drmThread, nullptr);
+    EXPECT_EQ(drmThread, IMainThreadFactory::createDrmThreadFactory()->getMainThread());
+
+    std::shared_ptr<IMainThread> mainThread = IMainThreadFactory::createFactory()->getMainThread();
+    ASSERT_NE(mainThread, nullptr);
+    EXPECT_NE(drmThread, mainThread);
+}
+
+/**
+ * Test that a task blocked on the DRM thread does not block the main thread.
+ */
+TEST_F(MainThreadTests, DrmThreadDoesNotBlockMainThread)
+{
+    unsetenv("RIALTO_DRM_ON_MAIN_THREAD");
+    std::shared_ptr<IMainThread> drmThread = IMainThreadFactory::createDrmThreadFactory()->getMainThread();
+    std::shared_ptr<IMainThread> mainThread = IMainThreadFactory::createFactory()->getMainThread();
+    ASSERT_NE(drmThread, nullptr);
+    ASSERT_NE(mainThread, nullptr);
+
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool release{false};
+    drmThread->enqueueTask(0,
+                           [&]()
+                           {
+                               std::unique_lock<std::mutex> lock{mutex};
+                               cv.wait(lock, [&] { return release; });
+                           });
+
+    bool mainTaskRun{false};
+    mainThread->enqueueTaskAndWait(0, [&]() { mainTaskRun = true; });
+    EXPECT_TRUE(mainTaskRun);
+
+    {
+        std::lock_guard<std::mutex> lock{mutex};
+        release = true;
+    }
+    cv.notify_one();
+    drmThread->enqueueTaskAndWait(0, []() {});
+}
+
+/**
+ * Test that RIALTO_DRM_ON_MAIN_THREAD=1 makes the DRM thread factory return the main thread.
+ */
+TEST_F(MainThreadTests, DrmOnMainThreadEnvReturnsMainThread)
+{
+    setenv("RIALTO_DRM_ON_MAIN_THREAD", "1", 1);
+    std::shared_ptr<IMainThread> mainThread = IMainThreadFactory::createFactory()->getMainThread();
+    std::shared_ptr<IMainThreadFactory> drmFactory = IMainThreadFactory::createDrmThreadFactory();
+    unsetenv("RIALTO_DRM_ON_MAIN_THREAD");
+    ASSERT_NE(drmFactory, nullptr);
+    EXPECT_EQ(drmFactory->getMainThread(), mainThread);
 }
 
 /**

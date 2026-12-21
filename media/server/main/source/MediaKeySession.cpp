@@ -52,7 +52,7 @@ MediaKeySessionFactory::createMediaKeySession(const std::string &keySystem, int3
     try
     {
         mediaKeys = std::make_unique<server::MediaKeySession>(keySystem, keySessionId, ocdmSystem, sessionType, client,
-                                                              server::IMainThreadFactory::createFactory());
+                                                              server::IMainThreadFactory::createDrmThreadFactory());
     }
     catch (const std::exception &e)
     {
