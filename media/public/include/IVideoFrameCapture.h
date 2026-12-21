@@ -101,16 +101,16 @@ class IVideoFrame
 public:
     virtual ~IVideoFrame() = default;
 
-    virtual std::uint32_t getSlotIndex() const = 0;                              /**< Capture slot containing the frame. */
-    virtual std::int64_t getPresentationTimeNs() const = 0;                      /**< Presentation timestamp in ns. */
-    virtual Size getBackingSize() const = 0;                                     /**< Backing allocation size in pixels. */
-    virtual Rectangle getVisibleRegion() const = 0;                              /**< Visible region within the backing frame. */
-    virtual std::uint32_t getDrmFormat() const = 0;                              /**< DRM format of the frame. */
-    virtual std::uint64_t getDrmModifier() const = 0;                            /**< DRM modifier of the frame. */
-    virtual VideoFrameColourDescription getColourDescription() const = 0;        /**< Colour interpretation metadata. */
-    virtual const std::vector<DmaBufObject> &getObjects() const = 0;             /**< DMA-BUF allocations used by the planes. */
-    virtual const std::vector<VideoFramePlane> &getPlanes() const = 0;           /**< Plane layout in DRM format order. */
-    virtual bool areDmaBufObjectsFlushed() const = 0;                            /**< Whether the DMA-BUF objects were flushed. */
+    virtual std::uint32_t getSlotIndex() const = 0;         /**< Capture slot containing the frame. */
+    virtual std::int64_t getPresentationTimeNs() const = 0; /**< Presentation timestamp in ns. */
+    virtual Size getBackingSize() const = 0;                /**< Backing allocation size in pixels. */
+    virtual Rectangle getVisibleRegion() const = 0;         /**< Visible region within the backing frame. */
+    virtual std::uint32_t getDrmFormat() const = 0;         /**< DRM format of the frame. */
+    virtual std::uint64_t getDrmModifier() const = 0;       /**< DRM modifier of the frame. */
+    virtual VideoFrameColourDescription getColourDescription() const = 0; /**< Colour interpretation metadata. */
+    virtual const std::vector<DmaBufObject> &getObjects() const = 0;   /**< DMA-BUF allocations used by the planes. */
+    virtual const std::vector<VideoFramePlane> &getPlanes() const = 0; /**< Plane layout in DRM format order. */
+    virtual bool areDmaBufObjectsFlushed() const = 0;                  /**< Whether the DMA-BUF objects were flushed. */
 };
 
 /**

@@ -16,3 +16,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
+#ifndef GL_VIDEO_FRAME_ADAPTER_H_
+#define GL_VIDEO_FRAME_ADAPTER_H_
+
+#endif // GL_VIDEO_FRAME_ADAPTER_H_
