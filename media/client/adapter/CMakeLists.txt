@@ -39,11 +39,12 @@ target_include_directories(
 
         PUBLIC
         ${PROJECT_SOURCE_DIR}/include
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/public>
+        $<BUILD_INTERFACE:$<TARGET_PROPERTY:RialtoPlayerPublic,INTERFACE_INCLUDE_DIRECTORIES>>
         $<INSTALL_INTERFACE:include/rialto>
 
         PRIVATE
-        $<TARGET_PROPERTY:RialtoPlayerPublic,INTERFACE_INCLUDE_DIRECTORIES>
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
 
         )
 
@@ -66,4 +67,10 @@ include( GNUInstallDirs )
 
 install( TARGETS RialtoAdapter LIBRARY
          DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        )
+
+install( FILES public/AdapterCommon.h
+        public/IGLVideoFrameAdapter.h
+        public/IVulkanVideoFrameAdapter.h
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/rialto
         )

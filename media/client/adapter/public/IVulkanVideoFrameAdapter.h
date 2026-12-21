@@ -28,6 +28,7 @@
 #include <vector>
 #include <vulkan/vulkan.h>
 
+/*
 typedef struct VkPhysicalDevice_T *VkPhysicalDevice;
 typedef struct VkDevice_T *VkDevice;
 typedef struct VkQueue_T *VkQueue;
@@ -44,6 +45,7 @@ typedef uint64_t VkImageView;
 typedef uint64_t VkSampler;
 typedef uint64_t VkSamplerYcbcrConversion;
 #endif
+*/
 
 namespace firebolt::rialto::adapters
 {
