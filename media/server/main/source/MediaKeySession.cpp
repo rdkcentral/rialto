@@ -49,7 +49,8 @@ std::unique_ptr<IMediaKeySession> MediaKeySessionFactory::createMediaKeySession(
     try
     {
         mediaKeys = std::make_unique<server::MediaKeySession>(keySystem, keySessionId, ocdmSystem, sessionType, client,
-                                                              isLDL, server::IMainThreadFactory::createFactory());
+                                                              isLDL,
+                                                              server::IMainThreadFactory::createDrmThreadFactory());
     }
     catch (const std::exception &e)
     {
