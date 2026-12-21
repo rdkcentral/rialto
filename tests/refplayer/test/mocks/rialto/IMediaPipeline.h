@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -26,6 +27,8 @@
 
 namespace firebolt::rialto
 {
+
+constexpr uint64_t kUndefinedPosition{std::numeric_limits<uint64_t>::max()};
 
 enum class MediaType
 {
@@ -178,6 +181,14 @@ struct PlaybackInfo
     double volume{1.0};
 };
 
+struct VideoFrameCounters
+{
+    uint32_t size{sizeof(VideoFrameCounters)};
+    uint64_t renderedFrames{0};
+    uint64_t droppedFrames{0};
+    uint64_t corruptedFrames{0};
+};
+
 enum class MetricType : uint32_t
 {
     VIDEO_FRAME_DROP = 1,
@@ -303,6 +314,20 @@ public:
         std::shared_ptr<CodecData> m_codecData;
     };
 
+    class MediaSourceSubtitle : public MediaSource
+    {
+    public:
+        MediaSourceSubtitle(const std::string &mimeType, const std::string &textTrackIdentifier)
+            : MediaSource(SourceConfigType::SUBTITLE, mimeType, false), m_textTrackIdentifier(textTrackIdentifier)
+        {
+        }
+        MediaSourceType getType() const override { return MediaSourceType::SUBTITLE; }
+        const std::string &getTextTrackIdentifier() const { return m_textTrackIdentifier; }
+
+    private:
+        std::string m_textTrackIdentifier;
+    };
+
     class MediaSegment
     {
     public:
@@ -396,7 +421,11 @@ public:
     virtual bool setImmediateOutput(int32_t sourceId, bool immediateOutput) = 0;
     virtual bool getImmediateOutput(int32_t sourceId, bool &immediateOutput) = 0;
     virtual bool setReportDecodeErrors(int32_t sourceId, bool reportDecodeErrors) = 0;
+    virtual bool setMetricSubscription(const std::vector<MetricType> &types) = 0;
     virtual bool getQueuedFrames(int32_t sourceId, uint32_t &queuedFrames) = 0;
+    virtual bool getFrameCounters(int32_t sourceId, VideoFrameCounters &out) const = 0;
+    virtual bool processAudioGap(int64_t position, uint32_t duration, int64_t discontinuityGap, bool audioAac) = 0;
+    virtual bool switchSource(const std::unique_ptr<MediaSource> &source) = 0;
     virtual bool renderFrame() = 0;
 };
 
@@ -444,6 +473,7 @@ public:
     {
         ++g_mockPipelineCounters.livePipelines;
         m_worker = std::thread(&MockMediaPipeline::workerLoop, this);
+        m_underflowWatchdog = std::thread(&MockMediaPipeline::underflowWatchdog, this);
     }
 
     ~MockMediaPipeline() override
@@ -454,14 +484,50 @@ public:
             m_jobs.clear();
         }
         m_cv.notify_all();
+        m_underflowCv.notify_all();
         if (m_worker.joinable())
         {
             m_worker.join();
+        }
+        if (m_underflowWatchdog.joinable())
+        {
+            m_underflowWatchdog.join();
         }
         --g_mockPipelineCounters.livePipelines;
     }
 
     std::weak_ptr<IMediaPipelineClient> getClient() override { return m_client; }
+    bool setMetricSubscription(const std::vector<MetricType> &types) override
+    {
+        if (!metricSubscriptionSucceeds)
+        {
+            return false;
+        }
+        metricSubscription = types;
+        return true;
+    }
+    std::vector<MetricType> metricSubscription;
+    bool metricSubscriptionSucceeds{true};
+    bool getFrameCounters(int32_t sourceId, VideoFrameCounters &out) const override
+    {
+        if (!hasSource(sourceId))
+        {
+            return false;
+        }
+        out.renderedFrames = static_cast<uint64_t>(g_mockPipelineCounters.segmentsAccepted.load());
+        out.droppedFrames = 0;
+        out.corruptedFrames = 0;
+        return true;
+    }
+    bool processAudioGap(int64_t position, uint32_t duration, int64_t discontinuityGap, bool audioAac) override
+    {
+        (void)position;
+        (void)duration;
+        (void)discontinuityGap;
+        (void)audioAac;
+        return true;
+    }
+    bool switchSource(const std::unique_ptr<MediaSource> &source) override { return source != nullptr; }
 
     bool load(MediaType type, const std::string &mimeType, const std::string &url, bool isLive) override
     {
@@ -511,7 +577,11 @@ public:
         }
         std::lock_guard<std::mutex> lock(m_mutex);
         m_sourceIds.push_back(source->getId());
-        if (source->getType() == MediaSourceType::AUDIO)
+        if (source->getType() == MediaSourceType::VIDEO)
+        {
+            m_videoSourceId = source->getId();
+        }
+        else if (source->getType() == MediaSourceType::AUDIO)
         {
             m_audioSourceId = source->getId();
         }
@@ -544,9 +614,17 @@ public:
     {
         async = true;
         const int64_t position = startPlayingModel();
-        post([position](IMediaPipelineClient &c) {
+        const int32_t videoSourceId = m_videoSourceId;
+        const bool notifyFirstFrame = videoSourceId > 0 && !m_firstFrameReceived;
+        m_firstFrameReceived = m_firstFrameReceived || notifyFirstFrame;
+        post([position, videoSourceId, notifyFirstFrame](IMediaPipelineClient &c) {
+            c.notifyNetworkState(NetworkState::BUFFERING);
             c.notifyPlaybackState(PlaybackState::PLAYING);
             c.notifyPosition(position);
+            if (notifyFirstFrame)
+            {
+                c.notifyFirstFrameReceived(videoSourceId);
+            }
         });
         return true;
     }
@@ -658,7 +736,9 @@ public:
     }
     bool flush(int32_t sourceId, bool resetTime, bool &async) override
     {
-        (void)sourceId; (void)resetTime; async = false;
+        (void)resetTime;
+        async = false;
+        post([sourceId](IMediaPipelineClient &c) { c.notifySourceFlushed(sourceId); });
         return true;
     }
     bool setSourcePosition(int32_t sourceId, int64_t position, bool resetTime = false, double appliedRate = 1.0,
@@ -753,6 +833,8 @@ public:
         }
         const int32_t sourceId = request->second;
         m_requestSource.erase(request);
+        m_requestTime.erase(needDataRequestId);
+        m_underflowedSources.erase(sourceId);
 
         if (status == MediaSourceStatus::EOS)
         {
@@ -774,7 +856,7 @@ public:
 private:
     using Job = std::function<void(IMediaPipelineClient &)>;
 
-    bool hasSource(int32_t sourceId)
+    bool hasSource(int32_t sourceId) const
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         return std::find(m_sourceIds.begin(), m_sourceIds.end(), sourceId) != m_sourceIds.end();
@@ -796,8 +878,10 @@ private:
             }
             requestId = ++m_nextRequestId;
             m_requestSource[requestId] = sourceId;
+            m_requestTime[requestId] = std::chrono::steady_clock::now();
         }
         client.notifyNeedMediaData(sourceId, 8, requestId, nullptr);
+        m_cv.notify_all();
     }
 
     // The position runs from the last play, seek or rate change while playing, and holds otherwise.
@@ -864,11 +948,48 @@ private:
         }
     }
 
+    void underflowWatchdog()
+    {
+        std::unique_lock<std::mutex> lock(m_mutex);
+        while (!m_shutdown)
+        {
+            m_underflowCv.wait_for(lock, std::chrono::milliseconds(100));
+            if (m_shutdown || !m_playing)
+            {
+                continue;
+            }
+            const auto now = std::chrono::steady_clock::now();
+            std::vector<int32_t> underflowSources;
+            for (const auto &[requestId, sourceId] : m_requestSource)
+            {
+                const auto time = m_requestTime.find(requestId);
+                if (time != m_requestTime.end() &&
+                    now - time->second >= std::chrono::milliseconds(400) &&
+                    m_underflowedSources.insert(sourceId).second)
+                {
+                    underflowSources.push_back(sourceId);
+                }
+            }
+            const auto client = m_client.lock();
+            lock.unlock();
+            if (client)
+            {
+                for (const int32_t sourceId : underflowSources)
+                {
+                    client->notifyBufferUnderflow(sourceId);
+                }
+            }
+            lock.lock();
+        }
+    }
+
     std::weak_ptr<IMediaPipelineClient> m_client;
-    std::mutex m_mutex;
+    mutable std::mutex m_mutex;
     std::condition_variable m_cv;
+    std::condition_variable m_underflowCv;
     std::deque<Job> m_jobs;
     std::vector<int32_t> m_sourceIds;
+    int32_t m_videoSourceId{-1};
     bool m_shutdown{false};
     double m_volume{0.5};
     bool m_playing{false};
@@ -878,13 +999,17 @@ private:
     std::map<int32_t, bool> m_mute;
     std::map<int32_t, int32_t> m_streamSyncMode;
     int32_t m_audioSourceId{-1};
+    bool m_firstFrameReceived{false};
     std::map<int32_t, bool> m_immediateOutput;
     std::map<int32_t, bool> m_reportDecodeErrors;
     int32_t m_nextSourceId{0};
     uint32_t m_nextRequestId{0};
     std::map<uint32_t, int32_t> m_requestSource;
+    std::map<uint32_t, std::chrono::steady_clock::time_point> m_requestTime;
     std::set<int32_t> m_eosSources;
     std::thread m_worker;
+    std::thread m_underflowWatchdog;
+    std::set<int32_t> m_underflowedSources;
 };
 
 class IMediaPipelineFactory

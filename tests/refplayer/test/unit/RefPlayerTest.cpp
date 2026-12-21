@@ -1163,6 +1163,61 @@ void testSourceDescriptionPerCodec()
     CHECK(pcm6.size() == 2 && pcm6[1].pcmFormat.has_value() && *pcm6[1].pcmFormat == rialto::Format::S16LE);
 }
 
+void testMetricSubscription()
+{
+    resetMock();
+    rr::RefPlayer player(fakeDependencies(true));
+    auto recorder = std::make_shared<Recorder>();
+    player.setClient(recorder);
+    const auto timeout = std::chrono::milliseconds(5000);
+    using firebolt::rialto::MetricType;
+    std::vector<MetricType> observed;
+    const rr::PipelineTask inspect = [&](firebolt::rialto::IMediaPipeline &pipeline, const rr::PipelineSources &) {
+        observed = static_cast<firebolt::rialto::MockMediaPipeline &>(pipeline).metricSubscription;
+    };
+
+    CHECK(player.setMetricSubscription({1, 7}) == Result::InvalidState);
+    CHECK(player.initialize(options()) == Result::Ok);
+    CHECK(player.setMetricSubscription({1, 7}) == Result::Ok);
+    CHECK(player.load("file:///fake/metrics.mp4", false) == Result::Ok);
+    CHECK(waitFor([&] { return player.state() == PlayerState::Prepared; }));
+    CHECK(player.runOnPipeline(inspect, timeout) == Result::Ok);
+    CHECK(observed == std::vector<MetricType>({MetricType::VIDEO_FRAME_DROP, MetricType::BUFFER_UNDERFLOW}));
+
+    CHECK(player.setMetricSubscription({2}) == Result::Ok);
+    CHECK(player.setMetricSubscription({0}) == Result::InvalidArgument);
+    CHECK(player.setMetricSubscription({1, 8}) == Result::InvalidArgument);
+    CHECK(player.runOnPipeline(inspect, timeout) == Result::Ok);
+    CHECK(observed == std::vector<MetricType>({MetricType::AUDIO_FRAME_DROP}));
+    CHECK(player.runOnPipeline([](firebolt::rialto::IMediaPipeline &pipeline, const rr::PipelineSources &) {
+        static_cast<firebolt::rialto::MockMediaPipeline &>(pipeline).metricSubscriptionSucceeds = false;
+    }, timeout) == Result::Ok);
+    CHECK(player.setMetricSubscription({3}) == Result::Ok);
+    CHECK(player.runOnPipeline(inspect, timeout) == Result::Ok);
+    CHECK(observed == std::vector<MetricType>({MetricType::AUDIO_FRAME_DROP}));
+    CHECK(recorder->failures() ==
+          std::vector<std::string>({"IMediaPipeline::setMetricSubscription() returned false"}));
+    CHECK(player.state() == PlayerState::Prepared);
+
+    CHECK(player.load("file:///fake/metrics-reload.mp4", false) == Result::Ok);
+    CHECK(waitFor([&] { return player.state() == PlayerState::Prepared; }));
+    CHECK(player.runOnPipeline(inspect, timeout) == Result::Ok);
+    CHECK(observed == std::vector<MetricType>({MetricType::AUDIO_FRAME_DROP}));
+    CHECK(player.setMetricSubscription({}) == Result::Ok);
+    CHECK(player.runOnPipeline(inspect, timeout) == Result::Ok);
+    CHECK(observed.empty());
+    CHECK(player.setMetricSubscription({7}) == Result::Ok);
+    CHECK(player.stop() == Result::Ok);
+    CHECK(waitFor([&] { return player.state() == PlayerState::Idle; }));
+    CHECK(player.setMetricSubscription({}) == Result::Ok);
+    CHECK(player.load("file:///fake/metrics-disabled.mp4", false) == Result::Ok);
+    CHECK(waitFor([&] { return player.state() == PlayerState::Prepared; }));
+    CHECK(player.runOnPipeline(inspect, timeout) == Result::Ok);
+    CHECK(observed.empty());
+    player.destroy();
+    CHECK(player.setMetricSubscription({1}) == Result::InvalidState);
+}
+
 void testMetricForwarding()
 {
     auto bus = std::make_shared<rr::EventBus>();
@@ -1238,10 +1293,40 @@ void testBufferUnderflowForwarding()
     CHECK(events[1].sourceId == -1);
 }
 
+void testFirstFrameAndSourceFlushedForwarding()
+{
+    auto bus = std::make_shared<rr::EventBus>();
+    auto recorder = std::make_shared<Recorder>();
+    bus->setClient(recorder);
+    auto logger = std::make_shared<rr::Logger>();
+    auto state = std::make_shared<rr::PlayerStateMachine>(bus, logger);
+    rr::PipelineCallbacks callbacks(state, std::make_shared<rr::PositionTracker>(bus, logger, 20),
+                                    std::make_shared<rr::MediaFeeder>(logger), logger, bus);
+
+    callbacks.markLoadStart();
+    callbacks.notifyFirstFrameReceived(3);
+    callbacks.notifySourceFlushed(3);
+    callbacks.deactivate();
+    callbacks.notifySourceFlushed(4);
+
+    const auto events = recorder->snapshot();
+    CHECK(events.size() == 2);
+    if (events.size() != 2)
+    {
+        return;
+    }
+    CHECK(events[0].type == rr::EventType::FirstFrameReceived);
+    CHECK(events[0].sourceId == 3);
+    CHECK(events[1].type == rr::EventType::SourceFlushed);
+    CHECK(events[1].sourceId == 3);
+}
+
 int main()
 {
+    testMetricSubscription();
     testMetricForwarding();
     testBufferUnderflowForwarding();
+    testFirstFrameAndSourceFlushedForwarding();
     testSeekIndexSelectsKeyframe();
     testMp4VideoCodecs();
     testMp4AudioCodecs();

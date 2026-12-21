@@ -51,6 +51,7 @@ public:
     Result pause() override;
     Result stop() override;
     Result seek(int64_t positionMs) override;
+    Result setMetricSubscription(const std::vector<uint32_t> &types) override;
     Result setPlaybackRate(double rate) override;
     Result setVolume(double volume) override;
     Result setVideoWindow(uint32_t x, uint32_t y, uint32_t w, uint32_t h) override;
@@ -107,6 +108,7 @@ private:
     std::atomic<bool> m_destroyed{false};
     std::atomic<bool> m_appInactive{false};
     bool m_sessionLoaded{false}; // worker side only
+    std::optional<std::vector<firebolt::rialto::MetricType>> m_metricSubscription; // worker side only
 
     // Last member, so it is destroyed first and joins before anything it may use.
     CommandWorker m_worker;

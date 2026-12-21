@@ -10,7 +10,7 @@
 namespace rialto_refplayer
 {
 
-// Event names are AAMP's, except for the Rialto-specific metric and buffer-underflow events.
+// Event names are AAMP's, except for Rialto-specific events.
 enum class EventType
 {
     StateChanged,      // playbackStateChanged   -> state
@@ -20,7 +20,9 @@ enum class EventType
     SpeedsChanged,     // speedsChanged          -> speeds             (phase 2)
     HttpResponseHeader, // httpResponseHeader    -> payload            (phase 3)
     Metric,             // metric                -> MetricInfo fields
-    BufferUnderflow     // bufferUnderflow       -> sourceId
+    BufferUnderflow,    // bufferUnderflow       -> sourceId
+    FirstFrameReceived, // firstFrameReceived    -> sourceId
+    SourceFlushed       // sourceFlushed         -> sourceId
 };
 
 struct MetricInfo

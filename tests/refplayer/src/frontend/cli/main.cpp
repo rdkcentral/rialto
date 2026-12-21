@@ -21,6 +21,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 
 namespace rialto_refplayer_cli
 {
@@ -48,6 +49,7 @@ struct CliOptions
     bool playOnly{false};
     std::optional<double> desiredVolume;
     std::optional<int64_t> seekNs;
+    std::optional<int64_t> underflowMs;
     uint32_t priority{1};
     int64_t timeoutMs{kDefaultTimeoutMs};
 };
@@ -76,17 +78,17 @@ void printUsage(std::ostream &out)
            "  --mime <mime>               MIME type for the capability probes (default: video/mp4); phase 1 plays\n"
            "                              only video/mp4 MP4 files, so playback ignores this value\n"
            "  --live                      CLI only: do not wait for end of stream after PLAYING\n"
-           "  --web-audio                 Also create an IWebAudioPlayer and validate the PCM API\n"
+           "  --web-audio                 Compatibility flag; WebAudio checks run in every contract validation\n"
            "  --negative-runs             Run negative API checks after contract validation\n"
            "  --set-volume <v>            Volume in [0.0, 1.0]; set and read back on the playing pipeline\n"
            "  --seek <ns>                 Seek to a position in nanoseconds; needs --url, not --no-playback\n"
+           "  --underflow-ms <ms>         Withhold video data after PLAYING and assert BufferUnderflow\n"
            "  --priority <n>              Audio player priority (default: 1)\n"
            "  --no-playback               Validate contract without calling play()\n"
            "  --no-validate-capabilities  Skip capability tests\n"
            "  --timeout-ms <ms>           Ceiling for each wait on a player state (default: 30000)\n"
            "  --help                      Print this help text\n";
 }
-
 ParseStatus argumentError(const std::string &message)
 {
     std::cerr << "[rialto-ref-player] error: " << message << std::endl;
@@ -156,7 +158,7 @@ ParseStatus parseArguments(int argc, char **argv, CliOptions &options)
             options.playOnly = true;
         }
         else if (arg == "--url" || arg == "--play" || arg == "--mime" || arg == "--set-volume" || arg == "--seek" ||
-                 arg == "--priority" || arg == "--timeout-ms")
+                 arg == "--underflow-ms" || arg == "--priority" || arg == "--timeout-ms")
         {
             if (i + 1 >= argc)
             {
@@ -194,6 +196,15 @@ ParseStatus parseArguments(int argc, char **argv, CliOptions &options)
                 }
                 options.seekNs = ns;
             }
+            else if (arg == "--underflow-ms")
+            {
+                int64_t duration = 0;
+                if (!parseInt64(value, duration) || duration <= 0)
+                {
+                    return argumentError("--underflow-ms must be a positive integer");
+                }
+                options.underflowMs = duration;
+            }
             else if (arg == "--priority")
             {
                 int64_t priority = 0;
@@ -226,10 +237,10 @@ ParseStatus parseArguments(int argc, char **argv, CliOptions &options)
         {
             return argumentError("--play-only needs --url (or use --play <url>)");
         }
-        if (!options.enablePlayback || options.negativeRuns || options.useWebAudio)
+        if (!options.enablePlayback || options.negativeRuns || options.useWebAudio || options.underflowMs)
         {
             return argumentError("--play/--play-only cannot be combined with --no-playback, --negative-runs or "
-                                 "--web-audio");
+                                 "--web-audio or --underflow-ms");
         }
     }
     if (options.seekNs && options.url.empty())
@@ -239,6 +250,10 @@ ParseStatus parseArguments(int argc, char **argv, CliOptions &options)
     if (options.seekNs && !options.enablePlayback)
     {
         return argumentError("--seek cannot be combined with --no-playback");
+    }
+    if (options.underflowMs && (options.url.empty() || !options.enablePlayback))
+    {
+        return argumentError("--underflow-ms needs --url and playback enabled");
     }
     return ParseStatus::Run;
 }
@@ -264,6 +279,7 @@ public:
             if (index < m_seen.size())
             {
                 m_seen[index] = true;
+                ++m_stateCounts[index];
             }
             cliLog(std::string("state: ") + rialto_refplayer::toString(event.state));
         }
@@ -271,6 +287,28 @@ public:
         {
             m_failed = true;
             cliLog("playbackFailed: " + event.description);
+        }
+        else if (event.type == EventType::BufferUnderflow)
+        {
+            ++m_bufferUnderflows;
+            m_lastUnderflowSourceId = event.sourceId;
+            cliLog("bufferUnderflow: sourceId=" + std::to_string(event.sourceId));
+        }
+        else if (event.type == EventType::ProgressUpdate)
+        {
+            ++m_progressUpdates;
+        }
+        else if (event.type == EventType::BufferingChanged)
+        {
+            ++m_bufferingChanges;
+        }
+        else if (event.type == EventType::FirstFrameReceived)
+        {
+            ++m_firstFrames;
+        }
+        else if (event.type == EventType::SourceFlushed)
+        {
+            ++m_sourceFlushes;
         }
         m_cv.notify_all();
     }
@@ -283,6 +321,56 @@ public:
         m_cv.wait_for(lock, ceiling,
                       [this, target] { return seen(target) || seen(PlayerState::Error) || m_failed; });
         if (seen(target))
+        {
+            return Wait::Reached;
+        }
+        return (m_failed || seen(PlayerState::Error)) ? Wait::Failed : Wait::TimedOut;
+    }
+
+    bool waitForBufferUnderflow(std::size_t previousCount, std::chrono::milliseconds ceiling)
+    {
+        std::unique_lock<std::mutex> lock(m_mutex);
+        return m_cv.wait_for(lock, ceiling, [this, previousCount] {
+            return m_bufferUnderflows > previousCount || seen(PlayerState::Error) || m_failed;
+        }) &&
+               m_bufferUnderflows > previousCount && m_lastUnderflowSourceId > 0;
+    }
+
+    std::size_t bufferUnderflowCount() const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return m_bufferUnderflows;
+    }
+
+    bool sawNotification(EventType type) const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        switch (type)
+        {
+        case EventType::ProgressUpdate: return m_progressUpdates > 0;
+        case EventType::BufferingChanged: return m_bufferingChanges > 0;
+        case EventType::FirstFrameReceived: return m_firstFrames > 0;
+        case EventType::SourceFlushed: return m_sourceFlushes > 0;
+        default: return false;
+        }
+    }
+
+    std::size_t stateCount(PlayerState state) const
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        const auto index = static_cast<std::size_t>(state);
+        return index < m_stateCounts.size() ? m_stateCounts[index] : 0;
+    }
+
+    Wait waitForStateAfter(PlayerState target, std::size_t previousCount, std::chrono::milliseconds ceiling)
+    {
+        std::unique_lock<std::mutex> lock(m_mutex);
+        const auto index = static_cast<std::size_t>(target);
+        m_cv.wait_for(lock, ceiling, [this, index, previousCount] {
+            return (index < m_stateCounts.size() && m_stateCounts[index] > previousCount) ||
+                   seen(PlayerState::Error) || m_failed;
+        });
+        if (index < m_stateCounts.size() && m_stateCounts[index] > previousCount)
         {
             return Wait::Reached;
         }
@@ -306,6 +394,13 @@ private:
     mutable std::mutex m_mutex;
     std::condition_variable m_cv;
     std::array<bool, 16> m_seen{}; // indexed by PlayerState; the library has 15 states
+    std::array<std::size_t, 16> m_stateCounts{};
+    std::size_t m_bufferUnderflows{0};
+    int32_t m_lastUnderflowSourceId{-1};
+    std::size_t m_progressUpdates{0};
+    std::size_t m_bufferingChanges{0};
+    std::size_t m_firstFrames{0};
+    std::size_t m_sourceFlushes{0};
     bool m_failed{false};
     int64_t m_events{0};
 };
@@ -363,6 +458,25 @@ bool awaitState(RecordingClient &client, PlayerState target, std::chrono::millis
     return false;
 }
 
+bool awaitStateAfter(RecordingClient &client, PlayerState target, std::size_t previousCount,
+                     std::chrono::milliseconds ceiling)
+{
+    const std::string name = rialto_refplayer::toString(target);
+    switch (client.waitForStateAfter(target, previousCount, ceiling))
+    {
+    case RecordingClient::Wait::Reached:
+        cliLog("Reached " + name);
+        return true;
+    case RecordingClient::Wait::Failed:
+        cliLog("Playback failed before reaching " + name);
+        return false;
+    case RecordingClient::Wait::TimedOut:
+        cliLog("Timed out after " + std::to_string(ceiling.count()) + " ms waiting for " + name);
+        return false;
+    }
+    return false;
+}
+
 // The groups that do not use the player's pipeline, under one ceiling. Every group runs, so a
 // failure in one does not hide the rest.
 bool runContractChecks(const CliOptions &options)
@@ -376,9 +490,14 @@ bool runContractChecks(const CliOptions &options)
             cliLog("validateCapabilities() failed");
             passed = false;
         }
-        if (contract.useWebAudio && !validateWebAudio(contract))
+        if (!validateWebAudio(contract))
         {
             cliLog("validateWebAudio() failed");
+            passed = false;
+        }
+        if (!validateSupplementaryPipelineApis())
+        {
+            cliLog("validateSupplementaryPipelineApis() failed");
             passed = false;
         }
         if (!validateLogging())
@@ -432,7 +551,11 @@ RunSummary runPlayback(const CliOptions &options)
     const auto client = std::make_shared<RecordingClient>();
     player->setClient(client);
 
-    const rialto_refplayer::Options libraryOptions{};
+    rialto_refplayer::Options libraryOptions{};
+    if (options.underflowMs)
+    {
+        libraryOptions.testVideoStarvation = std::chrono::milliseconds(*options.underflowMs);
+    }
     const Result initResult = runWithCeiling(
         "initialize()", timeout, [player, libraryOptions] { return player->initialize(libraryOptions); });
     logResult("initialize()", initResult);
@@ -467,13 +590,52 @@ RunSummary runPlayback(const CliOptions &options)
         logResult("play()", playResult);
         ok = playResult == Result::Ok && awaitState(*client, PlayerState::Playing, timeout);
     }
+    if (ok && options.underflowMs)
+    {
+        const std::size_t underflowCount = client->bufferUnderflowCount();
+        if (!client->waitForBufferUnderflow(underflowCount, timeout))
+        {
+            cliLog("Timed out waiting for BufferUnderflow from the video source");
+            ok = false;
+        }
+    }
+    else if (ok && options.enablePlayback && player->state() == PlayerState::Playing)
+    {
+        const std::size_t pausedCount = client->stateCount(PlayerState::Paused);
+        const Result pauseResult = player->pause();
+        logResult("pause()", pauseResult);
+        ok = pauseResult == Result::Ok && awaitStateAfter(*client, PlayerState::Paused, pausedCount, timeout);
+        if (ok)
+        {
+            const std::size_t playingCount = client->stateCount(PlayerState::Playing);
+            const Result resumeResult = player->play();
+            logResult("play() after pause", resumeResult);
+            ok = resumeResult == Result::Ok &&
+                 awaitStateAfter(*client, PlayerState::Playing, playingCount, timeout);
+        }
+    }
+    else if (ok && options.enablePlayback)
+    {
+        cliLog("Pause/resume check skipped: playback completed before the check");
+    }
     if (ok && options.seekNs)
     {
         // The library seeks in milliseconds; --seek is given in nanoseconds.
         const int64_t positionMs = *options.seekNs / 1000000;
+        const std::size_t seekingCount = client->stateCount(PlayerState::Seeking);
+        const std::size_t playingCount = client->stateCount(PlayerState::Playing);
         const Result seekResult = player->seek(positionMs);
         logResult("seek(" + std::to_string(positionMs) + " ms)", seekResult);
-        ok = seekResult == Result::Ok;
+        ok = seekResult == Result::Ok && awaitStateAfter(*client, PlayerState::Seeking, seekingCount, timeout) &&
+             awaitStateAfter(*client, PlayerState::Playing, playingCount, timeout);
+        if (ok)
+        {
+            const int64_t actualPositionMs = player->positionMs();
+            const bool reachedTarget = actualPositionMs >= positionMs;
+            cliLog("Seek position read back " + std::to_string(actualPositionMs) + " ms, expected at least " +
+                   std::to_string(positionMs) + (reachedTarget ? "" : " (MISMATCH)"));
+            ok = reachedTarget;
+        }
     }
     if (ok && options.desiredVolume)
     {
@@ -505,13 +667,30 @@ RunSummary runPlayback(const CliOptions &options)
         }
         checksPassed = runContractChecks(options) && checksPassed;
     }
+    if (options.enablePlayback)
+    {
+        const std::array<std::pair<EventType, const char *>, 3> expectedNotifications{{
+            {EventType::ProgressUpdate, "Position"},
+            {EventType::BufferingChanged, "NetworkState"},
+            {EventType::FirstFrameReceived, "FirstFrameReceived"},
+        }};
+        for (const auto &[type, name] : expectedNotifications)
+        {
+            if (!client->sawNotification(type))
+            {
+                cliLog(std::string("Expected playback notification was not observed: ") + name);
+                checksPassed = false;
+            }
+        }
+    }
     if (ok && options.enablePlayback && !options.isLive)
     {
         // The media's own length, when the library knows it, is added to the ceiling.
         const int64_t mediaMs = player->durationMs();
         cliLog("Waiting for playback to complete");
         ok = awaitState(*client, PlayerState::Complete,
-                        timeout + std::chrono::milliseconds(mediaMs > 0 ? mediaMs : 0));
+                        timeout + std::chrono::milliseconds(mediaMs > 0 ? mediaMs : 0) +
+                            std::chrono::milliseconds(options.underflowMs.value_or(0)));
     }
 
     summary.finalState = rialto_refplayer::toString(player->state());

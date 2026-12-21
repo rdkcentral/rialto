@@ -5,6 +5,7 @@
 
 #include "IDemuxer.h"
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <exception>
@@ -124,6 +125,7 @@ Result RefPlayer::initialize(const Options &options)
         std::lock_guard<std::mutex> lock(m_optionsMutex);
         m_options = options;
     }
+    m_feeder->setTestVideoStarvation(options.testVideoStarvation);
     m_logger->setLevel(options.verboseLogging ? Logger::Level::Debug : Logger::Level::Info);
     m_logger->attachClientLog();
     m_position->setProgressInterval(options.progressIntervalMs);
@@ -157,6 +159,7 @@ Result RefPlayer::updateConfig(const Options &options)
         std::lock_guard<std::mutex> lock(m_optionsMutex);
         m_options = options;
     }
+    m_feeder->setTestVideoStarvation(options.testVideoStarvation);
     m_position->setProgressInterval(options.progressIntervalMs);
     return Result::Ok;
 }
@@ -242,6 +245,42 @@ Result RefPlayer::seek(int64_t positionMs)
         return rejectCall("seek");
     }
     return m_worker.post([this, positionMs] { doSeek(positionMs); }) ? Result::Ok : rejectCall("seek");
+}
+
+Result RefPlayer::setMetricSubscription(const std::vector<uint32_t> &types)
+{
+    std::vector<firebolt::rialto::MetricType> subscription;
+    for (uint32_t type : types)
+    {
+        const auto metricType = static_cast<firebolt::rialto::MetricType>(type);
+        switch (metricType)
+        {
+        case firebolt::rialto::MetricType::VIDEO_FRAME_DROP:
+        case firebolt::rialto::MetricType::AUDIO_FRAME_DROP:
+        case firebolt::rialto::MetricType::VIDEO_DECODE_ERROR:
+        case firebolt::rialto::MetricType::AUDIO_DECODE_ERROR:
+        case firebolt::rialto::MetricType::VIDEO_FRAME_REPEAT:
+        case firebolt::rialto::MetricType::AUDIO_GAP:
+        case firebolt::rialto::MetricType::BUFFER_UNDERFLOW:
+            subscription.push_back(metricType);
+            break;
+        default:
+            m_logger->warning("setMetricSubscription() rejected: unknown metric type " + std::to_string(type));
+            return Result::InvalidArgument;
+        }
+    }
+    if (!ready())
+    {
+        return rejectCall("setMetricSubscription");
+    }
+    return m_worker.post([this, subscription] {
+        if (m_session->hasPipeline() && !m_session->pipeline()->setMetricSubscription(subscription))
+        {
+            m_state->reject("IMediaPipeline::setMetricSubscription() returned false");
+            return;
+        }
+        m_metricSubscription = subscription;
+    }) ? Result::Ok : rejectCall("setMetricSubscription");
 }
 
 // Phase 2 and later: the library does not back these yet.
@@ -363,7 +402,13 @@ Result RefPlayer::runOnPipeline(const PipelineTask &task, std::chrono::milliseco
         Result result = Result::InvalidState;
         if (m_sessionLoaded && m_session->hasPipeline())
         {
-            const PipelineSources sources{m_sources->videoSourceId(), m_sources->audioSourceId()};
+            const auto &tracks = m_sources->tracks();
+            const PipelineSources sources{m_sources->videoSourceId(),
+                                           m_sources->audioSourceId(),
+                                           static_cast<uint32_t>(std::max(tracks.video.width, 0)),
+                                           static_cast<uint32_t>(std::max(tracks.video.height, 0)),
+                                           tracks.durationNs(),
+                                           tracks.audio.codec == demux::Codec::Aac};
             try
             {
                 task(*m_session->pipeline(), sources);
@@ -454,6 +499,14 @@ bool RefPlayer::ensurePipeline()
         return false;
     }
     m_callbacks = std::move(callbacks);
+    if (m_metricSubscription && !m_session->pipeline()->setMetricSubscription(*m_metricSubscription))
+    {
+        m_logger->error("IMediaPipeline::setMetricSubscription() failed while restoring subscription");
+        m_callbacks->deactivate();
+        m_session->releasePipeline();
+        m_callbacks.reset();
+        return false;
+    }
     return true;
 }
 

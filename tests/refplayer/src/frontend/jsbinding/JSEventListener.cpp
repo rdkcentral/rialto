@@ -57,6 +57,14 @@ bool eventTypeFromName(const std::string &name, EventType &type)
     {
         type = EventType::BufferUnderflow;
     }
+    else if (name == "firstFrameReceived")
+    {
+        type = EventType::FirstFrameReceived;
+    }
+    else if (name == "sourceFlushed")
+    {
+        type = EventType::SourceFlushed;
+    }
     else
     {
         return false;
@@ -299,6 +307,8 @@ JSObjectRef JSEventListener::buildEventObject(const Event &event)
         setProperty(m_context, object, "observedAtUnixNs", makeString(m_context, std::to_string(event.metric.observedAtUnixNs)), kJSPropertyAttributeReadOnly);
         break;
     case EventType::BufferUnderflow:
+    case EventType::FirstFrameReceived:
+    case EventType::SourceFlushed:
         setProperty(m_context, object, "sourceId", JSValueMakeNumber(m_context, event.sourceId), kJSPropertyAttributeReadOnly);
         break;
     }

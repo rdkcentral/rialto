@@ -82,9 +82,21 @@ class MockWebAudioPlayer final : public IWebAudioPlayer
 public:
     explicit MockWebAudioPlayer(std::weak_ptr<IWebAudioPlayerClient> client = {}) : m_client(client) {}
 
-    bool play() override { return true; }
-    bool pause() override { return true; }
-    bool setEos() override { return true; }
+    bool play() override
+    {
+        notify(WebAudioPlayerState::PLAYING);
+        return true;
+    }
+    bool pause() override
+    {
+        notify(WebAudioPlayerState::PAUSED);
+        return true;
+    }
+    bool setEos() override
+    {
+        notify(WebAudioPlayerState::END_OF_STREAM);
+        return true;
+    }
     bool getBufferAvailable(uint32_t &availableFrames, std::shared_ptr<WebAudioShmInfo> &webAudioShmInfo) override
     {
         webAudioShmInfo = std::make_shared<WebAudioShmInfo>();
@@ -112,18 +124,27 @@ public:
     }
     bool setVolume(double volume) override
     {
-        (void)volume;
+        m_volume = volume;
         return true;
     }
     bool getVolume(double &volume) override
     {
-        volume = 0.5;
+        volume = m_volume;
         return true;
     }
     std::weak_ptr<IWebAudioPlayerClient> getClient() override { return m_client; }
 
 private:
+    void notify(WebAudioPlayerState state)
+    {
+        if (const auto client = m_client.lock())
+        {
+            client->notifyState(state);
+        }
+    }
+
     std::weak_ptr<IWebAudioPlayerClient> m_client;
+    double m_volume{0.5};
 };
 
 class MockWebAudioPlayerFactory final : public IWebAudioPlayerFactory

@@ -37,6 +37,9 @@ void MediaFeeder::start(firebolt::rialto::IMediaPipeline &pipeline, const demux:
         m_stop = false;
         m_seeking = false;
         m_feeding = false;
+        m_videoStarvationActive = false;
+        m_videoStarvationPending = m_testVideoStarvation.count() > 0;
+        m_videoStarvationUsed = false;
         m_active = true;
     }
     m_thread = std::thread(&MediaFeeder::run, this);
@@ -113,18 +116,66 @@ void MediaFeeder::endSeek()
     m_cv.notify_all();
 }
 
+void MediaFeeder::setTestVideoStarvation(std::chrono::milliseconds duration)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_testVideoStarvation = duration;
+}
+
+void MediaFeeder::startTestVideoStarvation()
+{
+    std::chrono::milliseconds duration{0};
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        if (!m_active || !m_videoStarvationPending || m_videoStarvationUsed)
+        {
+            return;
+        }
+        m_videoStarvationPending = false;
+        m_videoStarvationUsed = true;
+        m_videoStarvationActive = true;
+        duration = m_testVideoStarvation;
+        m_videoStarvationUntil = std::chrono::steady_clock::now() + duration;
+    }
+    m_logger->info("Contract scenario: withholding video data for " +
+                   std::to_string(duration.count()) + " ms");
+    m_cv.notify_all();
+}
+
 void MediaFeeder::run()
 {
     std::unique_lock<std::mutex> lock(m_mutex);
     while (true)
     {
-        m_cv.wait(lock, [this] { return m_stop || (!m_seeking && !m_queue.empty()); });
         if (m_stop)
         {
             return;
         }
-        const Request request = m_queue.front();
-        m_queue.pop_front();
+        if (m_seeking || m_queue.empty())
+        {
+            m_cv.wait(lock, [this] { return m_stop || (!m_seeking && !m_queue.empty()); });
+            continue;
+        }
+
+        auto requestIt = m_queue.begin();
+        if (m_videoStarvationActive && std::chrono::steady_clock::now() < m_videoStarvationUntil)
+        {
+            requestIt = std::find_if(m_queue.begin(), m_queue.end(),
+                                     [this](const Request &request) { return request.sourceId != m_videoSourceId; });
+            if (requestIt == m_queue.end())
+            {
+                m_cv.wait_until(lock, m_videoStarvationUntil);
+                continue;
+            }
+        }
+        else if (m_videoStarvationActive)
+        {
+            m_videoStarvationActive = false;
+            m_logger->info("Contract scenario: video feeding resumed");
+        }
+
+        const Request request = *requestIt;
+        m_queue.erase(requestIt);
         m_feeding = true;
         lock.unlock();
         feedRequest(request);

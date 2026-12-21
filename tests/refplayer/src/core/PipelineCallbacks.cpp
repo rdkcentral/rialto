@@ -77,6 +77,10 @@ void PipelineCallbacks::notifyPlaybackState(firebolt::rialto::PlaybackState stat
     {
         return;
     }
+    if (state == firebolt::rialto::PlaybackState::PLAYING)
+    {
+        m_feeder->startTestVideoStarvation();
+    }
     m_logger->debug("notifyPlaybackState: " + toString(state));
     m_state->onPlaybackState(state);
 }
@@ -143,6 +147,10 @@ void PipelineCallbacks::notifyFirstFrameReceived(int32_t sourceId)
     {
         m_logger->tuneTime((steadyNowNs() - start) / 1000000);
     }
+    Event event;
+    event.type = EventType::FirstFrameReceived;
+    event.sourceId = sourceId;
+    m_bus->publish(event);
 }
 
 void PipelineCallbacks::notifyPlaybackError(int32_t sourceId, firebolt::rialto::PlaybackError error)
@@ -157,6 +165,14 @@ void PipelineCallbacks::notifyPlaybackError(int32_t sourceId, firebolt::rialto::
 void PipelineCallbacks::notifySourceFlushed(int32_t sourceId)
 {
     m_logger->debug("notifySourceFlushed: sourceId=" + std::to_string(sourceId));
+    if (!m_active)
+    {
+        return;
+    }
+    Event event;
+    event.type = EventType::SourceFlushed;
+    event.sourceId = sourceId;
+    m_bus->publish(event);
 }
 
 void PipelineCallbacks::notifyPlaybackInfo(const firebolt::rialto::PlaybackInfo &playbackInfo)

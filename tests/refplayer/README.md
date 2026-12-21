@@ -104,7 +104,24 @@ are decimal strings to preserve integer precision: `presentationTimeStampNs`,
 `count`, `durationNs`, `observedAtMonotonicNs` and `observedAtUnixNs`.
 The first three are omitted when Rialto supplies no value (a supplied zero is `"0"`).
 The two observation timestamps are always present. This forwards notifications
-already emitted by Rialto; it does not change the pipeline's metric subscription.
+emitted by Rialto. No metric types are subscribed by default.
+
+After `initConfig()`, select the metric types to receive:
+
+```js
+player.setMetricSubscription([1, 7]); // video frame drops and buffer underflows
+player.setMetricSubscription([]);     // disable all metrics
+```
+
+Each call replaces the entire subscription. Values are numeric integers:
+1 = `VIDEO_FRAME_DROP`, 2 = `AUDIO_FRAME_DROP`, 3 = `VIDEO_DECODE_ERROR`,
+4 = `AUDIO_DECODE_ERROR`, 5 = `VIDEO_FRAME_REPEAT`, 6 = `AUDIO_GAP`,
+7 = `BUFFER_UNDERFLOW`. Invalid arguments throw an error without changing the
+subscription. The method returns `true` when the command is queued, not when
+Rialto has applied it; otherwise it returns `false` and logs the rejection.
+A Rialto rejection emits `playbackFailed` without changing playback state or
+the saved subscription. Successful selections survive reload/stop and are
+reapplied when a pipeline is created; a restore failure fails that load.
 
 ## Buffer-underflow notifications in JavaScript
 
@@ -120,6 +137,17 @@ player.addEventListener("bufferUnderflow", (event) => {
 The event contains the numeric `sourceId`. It is forwarded independently from
 `metric` events (including metrics whose type is `BUFFER_UNDERFLOW`); receiving
 this notification does not itself change playback state or imply recovery.
+
+For a deterministic server-side underflow test, run the contract CLI with
+`--underflow-ms <duration>`. The feeder withholds video requests after PLAYING
+for that duration and resumes afterwards:
+
+```bash
+rialto_reference_player --url file:///media/clip.mp4 --underflow-ms 2000
+```
+
+The same listener supports `firstFrameReceived` and `sourceFlushed`. Each carries
+the numeric Rialto `sourceId`.
 
 ## Decoder capabilities in JavaScript
 
@@ -155,15 +183,16 @@ The field names and enumerator names are Rialto's, from `AudioDecoderCapabilitie
 
 The pipeline contract checks run on the pipeline that is playing the media, not on a separate one. The library exposes it through `IRefPlayer::runOnPipeline()`, which runs the task on the command worker, so it cannot overlap load, stop or teardown. The CLI loads without autoplay and runs two groups:
 
-- **Before play (at PREPARED):** `setSyncOff` (documented as valid only before PLAYING), `setSourcePosition`, and `renderFrame` (renders the prerolled frame while paused).
-- **While PLAYING:** low latency, sync, mute and stream sync mode (on the audio source, and put back afterwards), volume, the video sink controls and statistics (`setImmediateOutput` with read-back and put back, `setReportDecodeErrors` set and put back, `getStats` with a rendered count above zero, and `getQueuedFrames`, logged), buffering limit, use-buffering, duration, and a position that has to advance. Text track and subtitle offset are skipped because the media has no subtitle source; mute and stream sync mode are skipped for media without audio, and the video sink group for media without video.
+- **Before play (at PREPARED):** `setVideoWindow` to demuxed video dimensions, `setMetricSubscription`, `setSyncOff` (documented as valid only before PLAYING), `setSourcePosition`, and `renderFrame`.
+- **While PLAYING:** pause/resume state transitions, low latency, playback rate, client retrieval, sync, mute and stream sync mode (on the audio source, and put back afterwards), volume, video sink controls and statistics (`setImmediateOutput` and `setReportDecodeErrors` with read-back, `getStats`, `getFrameCounters`, and `getQueuedFrames`), `processAudioGap`, `flush`, buffering limit, use-buffering, duration, and an advancing position. Subtitle APIs run on a supplementary probe with an attached subtitle source. Audio and video dependent checks are skipped when the corresponding source is absent.
 
-Capability, web audio and logging checks do not involve the player's pipeline and run after them. Every group runs even when an earlier one fails.
+Capability, WebAudio, logging, and supplementary source-switch/subtitle/flush-notification probes do not use the player's pipeline. They run after the pipeline checks. Every group runs even when an earlier one fails.
 
 The capability probe logs the pipeline MIME types, properties and video-master flag, the key systems, and the audio and video decoder capabilities from `IMediaCapabilities`. It fails when a factory or capabilities object is null, or when a decoder list is empty while the pipeline capabilities report MIME types of the same kind.
 
 ```bash
 rialto_reference_player --url file:///media/clip.mp4 --set-volume 0.5 --seek 2000000000
+rialto_reference_player --url file:///media/clip.mp4 --underflow-ms 2000
 rialto_reference_player --negative-runs            # contract checks only, no player
 rialto_reference_player --play file:///media/clip.mp4   # plain playback, no contract validation
 rialto_reference_player --play <stream-url> --live      # plays until Ctrl-C
@@ -173,14 +202,15 @@ rialto_reference_player --play <stream-url> --live      # plays until Ctrl-C
 |--------|---------|---------|
 | `--url <url>` | none | Media URL. A local `file://` `.mp4` (H.264, H.265, VP9 or AV1, with optional AAC, MP3, Opus, E-AC-3, FLAC or PCM audio) is demuxed and fed over MSE. Without it, only the checks that do not need a player run; the pipeline checks are skipped |
 | `--play <url>` | unset | Plain playback of `<url>` with no contract, pipeline or negative checks. Same as `--play-only --url <url>` |
-| `--play-only` | off | Plain playback of `--url`: load, play, wait for end of stream (no ceiling; Ctrl-C stops early, and `--live` plays until Ctrl-C), then stop. `--seek`, `--set-volume` (through the player's own `setVolume`) and `--timeout-ms` still apply. Cannot be combined with `--no-playback`, `--negative-runs` or `--web-audio`. Exit status is 0 unless playback fails |
+| `--play-only` | off | Plain playback of `--url`: load, play, wait for end of stream (no ceiling; Ctrl-C stops early, and `--live` plays until Ctrl-C), then stop. `--seek`, `--set-volume` (through the player's own `setVolume`) and `--timeout-ms` still apply. Cannot be combined with `--no-playback`, `--negative-runs`, `--web-audio` or `--underflow-ms`. Exit status is 0 unless playback fails |
 | `--mime <mime>` | `video/mp4` | MIME type for the capability probes. Phase 1 plays only `video/mp4`, so playback ignores this value |
 | `--live` | off | CLI only: do not wait for end of stream after PLAYING. The library loads as non-live in phase 1 |
-| `--web-audio` | off | Create an `IWebAudioPlayer` and validate the PCM API |
+| `--web-audio` | included in contract run | Compatibility flag; WebAudio API and state checks run in every contract validation |
 | `--negative-runs` | off | Run the negative API suite after the contract checks. Real client only; logs a skip in mock mode |
 | `--set-volume <v>` | unset | Volume in `[0.0, 1.0]`. Set and read back on the playing pipeline; the player's own `setVolume` is NotSupported in phase 1. Without it, 0.7 is used |
 | `--seek <ns>` | unset | Seek to a position in nanoseconds. Needs `--url`; cannot be combined with `--no-playback` |
-| `--priority <n>` | `1` | Audio player priority, used with `--web-audio` |
+| `--underflow-ms <ms>` | unset | Withhold video data for the requested duration after PLAYING; require BufferUnderflow and then resume feeding |
+| `--priority <n>` | `1` | Audio player priority used by the WebAudio contract checks |
 | `--no-playback` | off | Stop at PREPARED instead of PLAYING; no play(). Only the before-play pipeline group runs |
 | `--no-validate-capabilities` | off | Skip the capability probe |
 | `--timeout-ms <ms>` | `30000` | Ceiling for each wait on a player state, and for each library call that could block. Playback completion adds the media's own duration |

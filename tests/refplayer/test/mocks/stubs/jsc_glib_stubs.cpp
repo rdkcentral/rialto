@@ -19,6 +19,7 @@ bool JSObjectSetPrivate(JSObjectRef, void *) { return false; }
 JSValueRef JSObjectCallAsFunction(JSContextRef, JSObjectRef, JSObjectRef, size_t, const JSValueRef[], JSValueRef *) { return nullptr; }
 bool JSObjectIsFunction(JSContextRef, JSObjectRef) { return false; }
 JSValueRef JSObjectGetProperty(JSContextRef, JSObjectRef, JSStringRef, JSValueRef *) { return nullptr; }
+JSValueRef JSObjectGetPropertyAtIndex(JSContextRef, JSObjectRef, unsigned, JSValueRef *) { return nullptr; }
 void JSObjectSetProperty(JSContextRef, JSObjectRef, JSStringRef, JSValueRef, JSPropertyAttributes, JSValueRef *) {}
 
 JSObjectRef JSContextGetGlobalObject(JSContextRef) { return nullptr; }
@@ -42,6 +43,7 @@ bool JSValueIsBoolean(JSContextRef, JSValueRef) { return false; }
 bool JSValueIsNumber(JSContextRef, JSValueRef) { return false; }
 bool JSValueIsString(JSContextRef, JSValueRef) { return false; }
 bool JSValueIsObject(JSContextRef, JSValueRef) { return false; }
+bool JSValueIsArray(JSContextRef, JSValueRef) { return false; }
 bool JSValueIsObjectOfClass(JSContextRef, JSValueRef, JSClassRef) { return false; }
 
 JSStringRef JSStringCreateWithUTF8CString(const char *) { return nullptr; }

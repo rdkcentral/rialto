@@ -31,6 +31,10 @@ struct PipelineSources
 {
     int32_t videoSourceId{0};
     int32_t audioSourceId{0};
+    uint32_t videoWidth{0};
+    uint32_t videoHeight{0};
+    int64_t durationNs{0};
+    bool audioAac{false};
 };
 
 using PipelineTask = std::function<void(firebolt::rialto::IMediaPipeline &, const PipelineSources &)>;
@@ -58,6 +62,10 @@ public:
     virtual Result pause() = 0;
     virtual Result stop() = 0; // releases the pipeline
     virtual Result seek(int64_t positionMs) = 0;
+    // Replace all subscribed Rialto MetricType numeric values (1..7); empty disables metrics.
+    // Requires initialize(). Successfully applied selections survive pipeline recreation.
+    // With no pipeline, saves the selection for the next load.
+    virtual Result setMetricSubscription(const std::vector<uint32_t> &types) = 0;
     virtual Result setPlaybackRate(double rate) = 0;          // phase 2
     virtual Result setVolume(double volume) = 0;              // phase 2
     virtual Result setVideoWindow(uint32_t x, uint32_t y, uint32_t w, uint32_t h) = 0; // phase 2

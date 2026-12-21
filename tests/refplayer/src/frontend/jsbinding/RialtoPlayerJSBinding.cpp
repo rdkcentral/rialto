@@ -480,6 +480,68 @@ JSValueRef jsSetVolume(JSContextRef ctx, JSObjectRef /*function*/, JSObjectRef t
     return boolResult(ctx, "setVolume", self->core->player->setVolume(volume));
 }
 
+JSValueRef jsSetMetricSubscription(JSContextRef ctx, JSObjectRef /*function*/, JSObjectRef thisObject, size_t argumentCount, const JSValueRef arguments[], JSValueRef *exception)
+{
+    RialtoPlayerPrivate *self = selfOf(ctx, thisObject, "setMetricSubscription", exception);
+    if (!self)
+    {
+        return JSValueMakeUndefined(ctx);
+    }
+    if (argumentCount != 1 || !JSValueIsArray(ctx, arguments[0]))
+    {
+        throwError(ctx, exception, "setMetricSubscription() expects an array of numeric metric types (1..7)");
+        return JSValueMakeUndefined(ctx);
+    }
+    const JSObjectRef array = JSValueToObject(ctx, arguments[0], exception);
+    if (*exception)
+    {
+        return JSValueMakeUndefined(ctx);
+    }
+    const JSValueRef lengthValue = getProperty(ctx, array, "length", exception);
+    if (*exception)
+    {
+        return JSValueMakeUndefined(ctx);
+    }
+    const double length = JSValueToNumber(ctx, lengthValue, exception);
+    if (*exception)
+    {
+        return JSValueMakeUndefined(ctx);
+    }
+    uint32_t size = 0;
+    if (!toUint32(length, size) || std::floor(length) != length)
+    {
+        throwError(ctx, exception, "setMetricSubscription() received an invalid array length");
+        return JSValueMakeUndefined(ctx);
+    }
+    std::vector<uint32_t> types;
+    for (uint32_t index = 0; index < size; ++index)
+    {
+        const JSValueRef entry = JSObjectGetPropertyAtIndex(ctx, array, index, exception);
+        if (*exception)
+        {
+            return JSValueMakeUndefined(ctx);
+        }
+        if (!JSValueIsNumber(ctx, entry))
+        {
+            throwError(ctx, exception, "setMetricSubscription() entries must be numeric integers (1..7)");
+            return JSValueMakeUndefined(ctx);
+        }
+        const double value = JSValueToNumber(ctx, entry, exception);
+        if (*exception)
+        {
+            return JSValueMakeUndefined(ctx);
+        }
+        uint32_t type = 0;
+        if (!toUint32(value, type) || std::floor(value) != value || type < 1 || type > 7)
+        {
+            throwError(ctx, exception, "setMetricSubscription() entries must be numeric integers (1..7)");
+            return JSValueMakeUndefined(ctx);
+        }
+        types.push_back(type);
+    }
+    return boolResult(ctx, "setMetricSubscription", self->core->player->setMetricSubscription(types));
+}
+
 JSValueRef jsGetVolume(JSContextRef ctx, JSObjectRef /*function*/, JSObjectRef thisObject, size_t /*argumentCount*/, const JSValueRef * /*arguments*/, JSValueRef *exception)
 {
     RialtoPlayerPrivate *self = selfOf(ctx, thisObject, "getVolume", exception);
@@ -637,6 +699,7 @@ const JSStaticFunction kMethods[] = {
     {"setPlaybackRate", jsSetPlaybackRate, kMethodAttributes},
     {"getSupportedPlaybackSpeeds", jsGetSupportedPlaybackSpeeds, kMethodAttributes},
     {"setVolume", jsSetVolume, kMethodAttributes},
+    {"setMetricSubscription", jsSetMetricSubscription, kMethodAttributes},
     {"getVolume", jsGetVolume, kMethodAttributes},
     {"setVideoRect", jsSetVideoRect, kMethodAttributes},
     {"setVideoMute", jsSetVideoMute, kMethodAttributes},

@@ -5,6 +5,7 @@
 #include "IWebAudioPlayer.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -43,6 +44,8 @@ public:
     bool createMediaPipeline(const firebolt::rialto::VideoRequirements &requirements =
                                  firebolt::rialto::VideoRequirements{1920, 1080});
     bool createWebAudio(uint32_t priority);
+    bool waitForProbeState(ProbeState state, std::chrono::milliseconds timeout) const;
+    bool waitForSourceFlushed(std::chrono::milliseconds timeout) const;
 
     void notifyApplicationState(firebolt::rialto::ApplicationState state) override;
     void notifyDuration(int64_t duration) override;
@@ -63,6 +66,8 @@ public:
     void notifyPlaybackInfo(const firebolt::rialto::PlaybackInfo &playbackInfo) override;
     void notifyMetric(const firebolt::rialto::MetricEvent &metric) override;
     void notifyState(firebolt::rialto::WebAudioPlayerState state) override;
+    bool waitForWebAudioState(firebolt::rialto::WebAudioPlayerState state,
+                              std::chrono::milliseconds timeout) const;
 
     std::shared_ptr<firebolt::rialto::IControl> control;
     std::shared_ptr<firebolt::rialto::IMediaPipeline> mediaPipeline;
@@ -70,19 +75,24 @@ public:
     std::shared_ptr<firebolt::rialto::WebAudioConfig> webAudioConfig;
     int32_t currentSourceId{0};
     int32_t audioSourceId{0};
+    int32_t subtitleSourceId{0};
 
 private:
     void setState(ProbeState next, const std::string &reason);
 
     std::atomic<ProbeState> m_playerState{ProbeState::CREATED};
+    std::atomic<std::size_t> m_sourceFlushedCount{0};
+    std::atomic<firebolt::rialto::WebAudioPlayerState> m_webAudioState{
+        firebolt::rialto::WebAudioPlayerState::UNKNOWN};
 };
 
 // Probe helpers. Each returns null when the Rialto setup fails; the failure is logged.
 // The attached probe is loaded, has one video source of the given MIME type, optionally
 // an AAC audio source, and has its source list finalised.
 std::shared_ptr<RawProbe> createAttachedPipelineProbe(const std::string &mimeType = "video/mp4",
-                                                       bool withAudio = false);
+                                                       bool withAudio = false, bool withSubtitle = false);
 void destroyPipelineProbe(std::shared_ptr<RawProbe> &probe);
+bool validateSupplementaryPipelineApis();
 
 // Runs the negative suite and returns 0 on success. In mock mode it logs a skip and returns 0.
 int runNegativeChecks();

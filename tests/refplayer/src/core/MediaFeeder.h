@@ -6,6 +6,7 @@
 #include "IMediaPipeline.h"
 
 #include <condition_variable>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -51,6 +52,9 @@ public:
     void beginSeek(int64_t positionNs);
     void endSeek();
 
+    void setTestVideoStarvation(std::chrono::milliseconds duration);
+    void startTestVideoStarvation();
+
 private:
     struct Request
     {
@@ -80,6 +84,11 @@ private:
     bool m_stop{false};
     bool m_seeking{false};
     bool m_feeding{false};
+    std::chrono::milliseconds m_testVideoStarvation{0};
+    std::chrono::steady_clock::time_point m_videoStarvationUntil{};
+    bool m_videoStarvationActive{false};
+    bool m_videoStarvationPending{false};
+    bool m_videoStarvationUsed{false};
     std::thread m_thread;
 };
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <chrono>
 #include <string>
 
 namespace rialto_refplayer
@@ -55,6 +56,9 @@ struct Options
 
     // Debug-level library logs (per-sample and per-callback detail).
     bool verboseLogging{false};
+
+    // Test scenario: stop feeding video briefly after PLAYING to provoke BufferUnderflow.
+    std::chrono::milliseconds testVideoStarvation{0};
 };
 
 inline const char *toString(PlayerState state)

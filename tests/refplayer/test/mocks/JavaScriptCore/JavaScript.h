@@ -103,6 +103,7 @@ bool JSObjectSetPrivate(JSObjectRef object, void *data);
 JSValueRef JSObjectCallAsFunction(JSContextRef ctx, JSObjectRef object, JSObjectRef thisObject, size_t argumentCount, const JSValueRef arguments[], JSValueRef *exception);
 bool JSObjectIsFunction(JSContextRef ctx, JSObjectRef object);
 JSValueRef JSObjectGetProperty(JSContextRef ctx, JSObjectRef object, JSStringRef propertyName, JSValueRef *exception);
+JSValueRef JSObjectGetPropertyAtIndex(JSContextRef ctx, JSObjectRef object, unsigned propertyIndex, JSValueRef *exception);
 void JSObjectSetProperty(JSContextRef ctx, JSObjectRef object, JSStringRef propertyName, JSValueRef value, JSPropertyAttributes attributes, JSValueRef *exception);
 
 // Context
@@ -129,6 +130,7 @@ bool JSValueIsBoolean(JSContextRef ctx, JSValueRef value);
 bool JSValueIsNumber(JSContextRef ctx, JSValueRef value);
 bool JSValueIsString(JSContextRef ctx, JSValueRef value);
 bool JSValueIsObject(JSContextRef ctx, JSValueRef value);
+bool JSValueIsArray(JSContextRef ctx, JSValueRef value);
 bool JSValueIsObjectOfClass(JSContextRef ctx, JSValueRef value, JSClassRef jsClass);
 
 // Strings

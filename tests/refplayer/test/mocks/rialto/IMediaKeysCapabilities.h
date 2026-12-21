@@ -16,6 +16,8 @@ public:
     virtual bool supportsKeySystem(const std::string &keySystem) = 0;
     virtual bool getSupportedKeySystemVersion(const std::string &keySystem, std::string &version) = 0;
     virtual bool isServerCertificateSupported(const std::string &keySystem) = 0;
+    virtual bool getSupportedRobustnessLevels(const std::string &keySystem,
+                                              std::vector<std::string> &robustnessLevels) = 0;
 };
 
 class MockMediaKeysCapabilities final : public IMediaKeysCapabilities
@@ -25,7 +27,10 @@ public:
     {
         return {"com.widevine.alpha", "com.microsoft.playready"};
     }
-    bool supportsKeySystem(const std::string &keySystem) override { return keySystem == "com.widevine.alpha"; }
+    bool supportsKeySystem(const std::string &keySystem) override
+    {
+        return keySystem == "com.widevine.alpha" || keySystem == "com.microsoft.playready";
+    }
     bool getSupportedKeySystemVersion(const std::string &keySystem, std::string &version) override
     {
         (void)keySystem;
@@ -35,6 +40,13 @@ public:
     bool isServerCertificateSupported(const std::string &keySystem) override
     {
         return keySystem == "com.widevine.alpha";
+    }
+    bool getSupportedRobustnessLevels(const std::string &keySystem,
+                                      std::vector<std::string> &robustnessLevels) override
+    {
+        (void)keySystem;
+        robustnessLevels.clear();
+        return true;
     }
 };
 

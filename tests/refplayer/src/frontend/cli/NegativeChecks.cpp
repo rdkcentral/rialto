@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace rialto_refplayer_cli
@@ -217,6 +218,12 @@ void RawProbe::notifyPlaybackState(firebolt::rialto::PlaybackState state)
     cliLog("notifyPlaybackState: " + toString(state));
     switch (state)
     {
+    case firebolt::rialto::PlaybackState::PLAYING:
+        setState(ProbeState::PLAYING, "Rialto reported PLAYING");
+        break;
+    case firebolt::rialto::PlaybackState::PAUSED:
+        setState(ProbeState::PAUSED, "Rialto reported PAUSED");
+        break;
     case firebolt::rialto::PlaybackState::STOPPED:
     case firebolt::rialto::PlaybackState::END_OF_STREAM:
         setState(ProbeState::STOPPED, "Rialto reported " + toString(state));
@@ -278,6 +285,7 @@ void RawProbe::notifyPlaybackError(int32_t sourceId, firebolt::rialto::PlaybackE
 
 void RawProbe::notifySourceFlushed(int32_t sourceId)
 {
+    ++m_sourceFlushedCount;
     cliLog("notifySourceFlushed: sourceId=" + std::to_string(sourceId));
 }
 
@@ -295,7 +303,47 @@ void RawProbe::notifyMetric(const firebolt::rialto::MetricEvent &metric)
 
 void RawProbe::notifyState(firebolt::rialto::WebAudioPlayerState state)
 {
+    m_webAudioState = state;
     cliLog("notifyState: " + toString(state));
+}
+
+bool RawProbe::waitForWebAudioState(firebolt::rialto::WebAudioPlayerState state,
+                                    std::chrono::milliseconds timeout) const
+{
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (m_webAudioState.load() != state && std::chrono::steady_clock::now() < deadline)
+    {
+        if (m_webAudioState.load() == firebolt::rialto::WebAudioPlayerState::FAILURE)
+        {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return m_webAudioState.load() == state;
+}
+
+bool RawProbe::waitForProbeState(ProbeState state, std::chrono::milliseconds timeout) const
+{
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (m_playerState.load() != state && std::chrono::steady_clock::now() < deadline)
+    {
+        if (m_playerState.load() == ProbeState::FAILED)
+        {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return m_playerState.load() == state;
+}
+
+bool RawProbe::waitForSourceFlushed(std::chrono::milliseconds timeout) const
+{
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    while (m_sourceFlushedCount.load() == 0 && std::chrono::steady_clock::now() < deadline)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    return m_sourceFlushedCount.load() > 0;
 }
 
 void RawProbe::setState(ProbeState next, const std::string &reason)
@@ -345,7 +393,7 @@ void destroyPipelineProbe(std::shared_ptr<RawProbe> &probe)
     }
 }
 
-std::shared_ptr<RawProbe> createAttachedPipelineProbe(const std::string &mimeType, bool withAudio)
+std::shared_ptr<RawProbe> createAttachedPipelineProbe(const std::string &mimeType, bool withAudio, bool withSubtitle)
 {
     auto probe = createLoadedPipelineProbe(mimeType);
     if (!probe)
@@ -379,12 +427,90 @@ std::shared_ptr<RawProbe> createAttachedPipelineProbe(const std::string &mimeTyp
         }
         probe->audioSourceId = audioSource->getId();
     }
+    if (withSubtitle)
+    {
+        std::unique_ptr<firebolt::rialto::IMediaPipeline::MediaSource> subtitleSource =
+            std::make_unique<firebolt::rialto::IMediaPipeline::MediaSourceSubtitle>("text/vtt", "eng");
+        if (!probe->mediaPipeline->attachSource(subtitleSource))
+        {
+            destroyPipelineProbe(probe);
+            return nullptr;
+        }
+        probe->subtitleSourceId = subtitleSource->getId();
+    }
     if (!probe->mediaPipeline->allSourcesAttached())
     {
         destroyPipelineProbe(probe);
         return nullptr;
     }
     return probe;
+}
+
+bool validateSupplementaryPipelineApis()
+{
+    bool passed = true;
+
+    auto subtitleProbe = createAttachedPipelineProbe("video/mp4", false, true);
+    if (!subtitleProbe)
+    {
+        cliLog("Subtitle API probe setup failed");
+        passed = false;
+    }
+    else
+    {
+        const bool setTrack = subtitleProbe->mediaPipeline->setTextTrackIdentifier("eng");
+        std::string track;
+        const bool gotTrack = subtitleProbe->mediaPipeline->getTextTrackIdentifier(track);
+        const bool setOffset = subtitleProbe->mediaPipeline->setSubtitleOffset(subtitleProbe->subtitleSourceId, 0);
+        cliLog("[pipeline probe] setTextTrackIdentifier()=" + std::string(setTrack ? "true" : "false") +
+               ", getTextTrackIdentifier()=" + (gotTrack ? track : std::string("<failed>")) +
+               ", setSubtitleOffset()=" + (setOffset ? "true" : "false"));
+        passed = passed && setTrack && gotTrack && track == "eng" && setOffset;
+        destroyPipelineProbe(subtitleProbe);
+    }
+
+    auto switchProbe = createAttachedPipelineProbe();
+    if (!switchProbe)
+    {
+        cliLog("switchSource API probe setup failed");
+        passed = false;
+    }
+    else
+    {
+        using MediaSource = firebolt::rialto::IMediaPipeline::MediaSource;
+        std::unique_ptr<MediaSource> replacement =
+            std::make_unique<firebolt::rialto::IMediaPipeline::MediaSourceVideo>(
+                "video/mp4", false, 1920, 1080);
+        const bool switched = switchProbe->mediaPipeline->switchSource(replacement);
+        cliLog("[pipeline probe] switchSource() returned " + std::string(switched ? "true" : "false"));
+        passed = passed && switched;
+        destroyPipelineProbe(switchProbe);
+    }
+
+    auto flushProbe = createAttachedPipelineProbe();
+    if (!flushProbe)
+    {
+        cliLog("flush API probe setup failed");
+        return false;
+    }
+    bool async = false;
+    bool flushed = false;
+    bool playing = false;
+    if (flushProbe->mediaPipeline->play(async))
+    {
+        playing = flushProbe->waitForProbeState(ProbeState::PLAYING, std::chrono::seconds(2));
+    }
+    if (playing)
+    {
+        flushed = flushProbe->mediaPipeline->flush(flushProbe->currentSourceId, false, async) &&
+                  flushProbe->waitForSourceFlushed(std::chrono::seconds(2));
+    }
+    cliLog("[pipeline probe] flush() and notifySourceFlushed() " +
+           std::string(flushed ? "passed" : "failed"));
+    passed = passed && playing && flushed;
+    flushProbe->mediaPipeline->stop();
+    destroyPipelineProbe(flushProbe);
+    return passed;
 }
 
 /************************   Negative checks  *************************/

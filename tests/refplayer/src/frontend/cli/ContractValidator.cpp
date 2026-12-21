@@ -340,6 +340,17 @@ bool validatePipelineBeforePlay(firebolt::rialto::IMediaPipeline &pipeline,
                                 const rialto_refplayer::PipelineSources &sources)
 {
     PipelineChecks checks;
+    checks.call("setMetricSubscription()",
+                pipeline.setMetricSubscription({firebolt::rialto::MetricType::VIDEO_FRAME_DROP,
+                                                firebolt::rialto::MetricType::BUFFER_UNDERFLOW}));
+    if (sources.videoWidth > 0 && sources.videoHeight > 0)
+    {
+        checks.call("setVideoWindow()", pipeline.setVideoWindow(0, 0, sources.videoWidth, sources.videoHeight));
+    }
+    else
+    {
+        checks.skip("setVideoWindow()", "video dimensions are unavailable");
+    }
     // Sync off is documented as "must be set before the pipeline is PLAYING".
     checks.call("setSyncOff(false)", pipeline.setSyncOff(false));
     // Position 0 is the start the stream has anyway. A stop position of 0 would end the video segment at 0 and clip every frame.
@@ -360,6 +371,9 @@ bool validatePipelineWhilePlaying(firebolt::rialto::IMediaPipeline &pipeline,
     checks.call("setLowLatency(true)", pipeline.setLowLatency(true));
     // Low latency turns off audio decoding and a/v sync, so it is put back for the rest of playback.
     checks.call("setLowLatency(false)", pipeline.setLowLatency(false));
+
+    checks.call("setPlaybackRate(1.0)", pipeline.setPlaybackRate(1.0));
+    checks.call("getClient()", !pipeline.getClient().expired());
 
     checks.call("setSync(true)", pipeline.setSync(true));
     bool sync = false;
@@ -422,7 +436,52 @@ bool validatePipelineWhilePlaying(firebolt::rialto::IMediaPipeline &pipeline,
 
     validateVideoSink(checks, pipeline, sources.videoSourceId);
 
+    if (sources.audioSourceId != 0)
+    {
+        int64_t positionNs = 0;
+        if (checks.call("getPosition() for processAudioGap", pipeline.getPosition(positionNs)))
+        {
+            checks.call("processAudioGap()", pipeline.processAudioGap(positionNs, 1, 0, sources.audioAac));
+        }
+    }
+    else
+    {
+        checks.skip("processAudioGap()", "the media has no audio source");
+    }
+
+    if (sources.videoSourceId != 0)
+    {
+        firebolt::rialto::VideoFrameCounters counters{};
+        const bool gotCounters = pipeline.getFrameCounters(sources.videoSourceId, counters);
+        if (checks.call("getFrameCounters()", gotCounters))
+        {
+            cliLog("[pipeline] frame counters: rendered=" + std::to_string(counters.renderedFrames) +
+                   ", dropped=" + std::to_string(counters.droppedFrames) +
+                   ", corrupted=" + std::to_string(counters.corruptedFrames));
+        }
+    }
+
+    if (sources.videoSourceId != 0)
+    {
+        bool async = false;
+        checks.call("flush(video)", pipeline.flush(sources.videoSourceId, false, async));
+        cliLog("[pipeline] flush(video) async=" + std::string(boolText(async)));
+    }
+    else
+    {
+        checks.skip("flush()", "the media has no video source");
+    }
+
+    checks.skip("switchSource()", "replacing the active source requires a matching feeder and demuxer");
     checks.skip("text track identifier and subtitle offset", "the media has no subtitle source");
+
+    int64_t durationNs = 0;
+    if (checks.call("getDuration()", pipeline.getDuration(durationNs)))
+    {
+        const bool matches = sources.durationNs <= 0 || durationNs == sources.durationNs;
+        checks.expect("duration", std::to_string(durationNs) + " ns",
+                      std::to_string(sources.durationNs) + " ns", matches);
+    }
 
     checks.call("setBufferingLimit()", pipeline.setBufferingLimit(kBufferingLimitMs));
     uint32_t bufferingMs = 0U;
@@ -530,6 +589,21 @@ bool validateCapabilities(const ContractOptions &options)
 
     const auto keySystems = keyCaps->getSupportedKeySystems();
     cliLog("Key systems supported: " + std::to_string(keySystems.size()));
+    bool keyCapsPassed = true;
+    for (const auto &keySystem : keySystems)
+    {
+        const bool supported = keyCaps->supportsKeySystem(keySystem);
+        std::string version;
+        const bool gotVersion = keyCaps->getSupportedKeySystemVersion(keySystem, version);
+        const bool serverCertificateSupported = keyCaps->isServerCertificateSupported(keySystem);
+        std::vector<std::string> robustnessLevels;
+        const bool gotRobustness = keyCaps->getSupportedRobustnessLevels(keySystem, robustnessLevels);
+        cliLog("Key system " + keySystem + ": supported=" + boolText(supported) +
+               ", version=" + (gotVersion ? version : std::string("<unavailable>")) +
+               ", serverCertificate=" + boolText(serverCertificateSupported) +
+               ", robustnessLevels=" + std::to_string(robustnessLevels.size()));
+        keyCapsPassed = keyCapsPassed && supported && gotVersion && gotRobustness;
+    }
 
     auto mediaCapsFactory = firebolt::rialto::IMediaCapabilitiesFactory::createFactory();
     if (!mediaCapsFactory)
@@ -550,7 +624,7 @@ bool validateCapabilities(const ContractOptions &options)
         checkDecoderCapabilities("Audio", mediaCaps->getSupportedAudioCapabilities(), !audioMimeTypes.empty());
     const bool videoPassed =
         checkDecoderCapabilities("Video", mediaCaps->getSupportedVideoCapabilities(), !videoMimeTypes.empty());
-    return audioPassed && videoPassed;
+    return audioPassed && videoPassed && keyCapsPassed;
 }
 
 bool validateWebAudio(const ContractOptions &options)
@@ -580,11 +654,21 @@ bool validateWebAudio(const ContractOptions &options)
         cliLog("IWebAudioPlayer::play() returned false");
         return false;
     }
+    if (!probe->waitForWebAudioState(firebolt::rialto::WebAudioPlayerState::PLAYING, kSettleTimeout))
+    {
+        cliLog("IWebAudioPlayer did not notify PLAYING");
+        return false;
+    }
 
     double volume = 0.0;
     if (!player.setVolume(0.3) || !player.getVolume(volume))
     {
         cliLog("IWebAudioPlayer volume operations returned false");
+        return false;
+    }
+    if (std::fabs(volume - 0.3) > kVolumeTolerance)
+    {
+        cliLog("IWebAudioPlayer::getVolume() read back " + std::to_string(volume) + ", expected 0.300000");
         return false;
     }
 
@@ -607,9 +691,34 @@ bool validateWebAudio(const ContractOptions &options)
         }
     }
 
+    uint32_t bufferDelayFrames = 0;
+    if (!player.getBufferDelay(bufferDelayFrames))
+    {
+        cliLog("IWebAudioPlayer::getBufferDelay() returned false");
+        return false;
+    }
+    cliLog("WebAudio buffer delay: " + std::to_string(bufferDelayFrames) + " frames");
+
+    if (!player.pause() ||
+        !probe->waitForWebAudioState(firebolt::rialto::WebAudioPlayerState::PAUSED, kSettleTimeout))
+    {
+        cliLog("IWebAudioPlayer::pause() did not reach PAUSED");
+        return false;
+    }
+    if (!player.play() ||
+        !probe->waitForWebAudioState(firebolt::rialto::WebAudioPlayerState::PLAYING, kSettleTimeout))
+    {
+        cliLog("IWebAudioPlayer resume did not reach PLAYING");
+        return false;
+    }
     if (!player.setEos())
     {
         cliLog("IWebAudioPlayer::setEos() returned false");
+        return false;
+    }
+    if (!probe->waitForWebAudioState(firebolt::rialto::WebAudioPlayerState::END_OF_STREAM, kSettleTimeout))
+    {
+        cliLog("IWebAudioPlayer did not notify END_OF_STREAM");
         return false;
     }
 
