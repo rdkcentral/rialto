@@ -72,7 +72,8 @@ public:
         firebolt::rialto::wrappers::rgu_Ease convertedEaseType =
             static_cast<firebolt::rialto::wrappers::rgu_Ease>(kEaseType);
 
-        EXPECT_CALL(*m_rdkGstreamerUtilsWrapperMock, doAudioEasingonSoc(kVolume, expectedFadeDuration, convertedEaseType));
+        EXPECT_CALL(*m_rdkGstreamerUtilsWrapperMock,
+                    doAudioEasingonSoc(kVolume, expectedFadeDuration, convertedEaseType));
         EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(m_audioSink))
             .WillOnce(Invoke(this, &MediaPipelineTest::workerFinished));
     }
