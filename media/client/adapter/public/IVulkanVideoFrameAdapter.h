@@ -74,6 +74,7 @@ struct VulkanImageResource
  */
 struct VulkanVideoFrame
 {
+    std::shared_ptr<IVideoFrame> rawFrame; /**< Keeps the capture slot leased until the last VulkanVideoFrame is gone. */
     uint32_t frameIndex;                     /**< Index identifying this frame. */
     uint32_t numResources;                   /**< Number of image resources in this frame. */
     GraphicsTextureLayout layout;            /**< Layout of the frame's graphics textures. */

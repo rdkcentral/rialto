@@ -94,20 +94,23 @@ struct VideoFrameColourDescription
 };
 
 /**
- * Metadata and DMA-BUF layout for a video frame.
+ * A captured video frame. Releasing the last reference returns the capture slot to Rialto.
  */
-struct VideoFrame
+class IVideoFrame
 {
-    std::uint32_t slotIndex;                       /**< Capture slot containing the frame. */
-    std::int64_t presentationTimeNs;               /**< Presentation timestamp in nanoseconds. */
-    Size backingSize;                              /**< Size of the backing allocation in pixels. */
-    Rectangle visibleRegion;                       /**< Visible region within the backing frame. */
-    std::uint32_t drmFormat;                       /**< DRM format of the frame. */
-    std::uint64_t drmModifier;                     /**< DRM modifier of the frame. */
-    VideoFrameColourDescription colourDescription; /**< Colour interpretation metadata. */
-    std::vector<DmaBufObject> objects;             /**< DMA-BUF allocations referenced by the frame's planes. */
-    std::vector<VideoFramePlane> planes;           /**< Plane layout in DRM format order. */
-    bool dmaBufObjectsFlushed;                     /**< Indicates that the frame's DMA-BUF objects were flushed. */
+public:
+    virtual ~IVideoFrame() = default;
+
+    virtual std::uint32_t getSlotIndex() const = 0;                              /**< Capture slot containing the frame. */
+    virtual std::int64_t getPresentationTimeNs() const = 0;                      /**< Presentation timestamp in ns. */
+    virtual Size getBackingSize() const = 0;                                     /**< Backing allocation size in pixels. */
+    virtual Rectangle getVisibleRegion() const = 0;                              /**< Visible region within the backing frame. */
+    virtual std::uint32_t getDrmFormat() const = 0;                              /**< DRM format of the frame. */
+    virtual std::uint64_t getDrmModifier() const = 0;                            /**< DRM modifier of the frame. */
+    virtual VideoFrameColourDescription getColourDescription() const = 0;        /**< Colour interpretation metadata. */
+    virtual const std::vector<DmaBufObject> &getObjects() const = 0;             /**< DMA-BUF allocations used by the planes. */
+    virtual const std::vector<VideoFramePlane> &getPlanes() const = 0;           /**< Plane layout in DRM format order. */
+    virtual bool areDmaBufObjectsFlushed() const = 0;                            /**< Whether the DMA-BUF objects were flushed. */
 };
 
 /**
@@ -132,7 +135,7 @@ public:
      * @param[out] out Receives the frame on success.
      * @return The result of the acquisition.
      */
-    virtual VideoFrameCaptureStatus acquireCurrentFrame(std::shared_ptr<VideoFrame> &out) = 0;
+    virtual VideoFrameCaptureStatus acquireCurrentFrame(std::shared_ptr<IVideoFrame> &out) = 0;
 };
 
 } // namespace firebolt::rialto

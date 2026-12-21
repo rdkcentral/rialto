@@ -23,6 +23,7 @@
 #include "IVideoFrameCapture.h"
 #include "AdapterCommon.h"
 #include <memory>
+#include <vector>
 
 /** Opaque EGL display handle, matching <EGL/egl.h> where EGLDisplay is void *. */
 using EGLDisplay = void *;
@@ -42,6 +43,7 @@ struct GLVideoFrameCaptureCaps
 
 struct GLVideoFrame
 {
+    std::shared_ptr<IVideoFrame> rawFrame; // keeps the capture slot leased until the last GLVideoFrame is gone
     uint32_t frameIndex;
     uint32_t numResources;
     GraphicsTextureLayout layout;
