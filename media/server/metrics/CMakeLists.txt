@@ -17,7 +17,7 @@
 #
 
 find_package( PkgConfig REQUIRED )
-pkg_check_modules( RialtoMetricsGStreamer REQUIRED IMPORTED_TARGET gstreamer-1.0 )
+pkg_check_modules( RialtoMetricsGStreamer REQUIRED IMPORTED_TARGET gstreamer-1.0 gstreamer-app-1.0 gstreamer-audio-1.0 )
 
 add_library(
         RialtoMetrics
