@@ -152,6 +152,39 @@ TEST(IpcServiceExecutorTest, ShouldRunQueuedTasksBeforeDestruction)
     releaser.join();
 }
 
+TEST(IpcServiceExecutorTest, ShouldRejectTaskWhenQueueIsFull)
+{
+    std::promise<void> taskStarted;
+    std::promise<void> releaseTask;
+    std::shared_future<void> releaseTaskFuture{releaseTask.get_future().share()};
+    std::atomic<size_t> numberOfCompletedTasks{0};
+
+    ServiceExecutor sut;
+    EXPECT_TRUE(sut.enqueue(
+        [&taskStarted, releaseTaskFuture]()
+        {
+            taskStarted.set_value();
+            releaseTaskFuture.wait();
+        }));
+    taskStarted.get_future().wait();
+
+    // The running task does not count
+    for (size_t i = 0; i < ServiceExecutor::kMaxQueuedTasks; ++i)
+    {
+        EXPECT_TRUE(sut.enqueue([&]() { ++numberOfCompletedTasks; }));
+    }
+    EXPECT_FALSE(sut.enqueue([&]() { ++numberOfCompletedTasks; }));
+
+    releaseTask.set_value();
+    sut.waitUntilIdle();
+    EXPECT_EQ(numberOfCompletedTasks, ServiceExecutor::kMaxQueuedTasks);
+
+    // Tasks are accepted again
+    EXPECT_TRUE(sut.enqueue([&]() { ++numberOfCompletedTasks; }));
+    sut.waitUntilIdle();
+    EXPECT_EQ(numberOfCompletedTasks, ServiceExecutor::kMaxQueuedTasks + 1);
+}
+
 TEST(IpcServiceExecutorTest, ShouldKeepRunningTasksAfterTaskThrows)
 {
     std::atomic<bool> isNextTaskRun{false};

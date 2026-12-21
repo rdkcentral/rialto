@@ -18,6 +18,7 @@
  */
 
 #include "ClientStub.h"
+#include "IpcServiceExecutor.h"
 #include "ServerStub.h"
 #include "TestClientMock.h"
 #include "TestModuleMock.h"
@@ -25,6 +26,7 @@
 
 #include <chrono>
 #include <future>
+#include <stdexcept>
 #include <string>
 #include <thread>
 
@@ -39,6 +41,7 @@ using ::testing::InvokeWithoutArgs;
 using ::testing::Return;
 using ::testing::SetArgPointee;
 using ::testing::StrictMock;
+using ::testing::Throw;
 using ::testing::WithArgs;
 
 MATCHER_P(SingleVarRequestMatcher, var1, "")
@@ -356,4 +359,65 @@ TEST_F(RialtoIpcServiceExecutorTest, ClientDisconnectedIsNotifiedAfterRunningHan
 
     releaseHandler.set_value();
     EXPECT_TRUE(m_serverStub->waitForClientDisconnected(kTimeout));
+}
+
+/**
+ * Test that the client gets an error if a handler throws an exception on the service executor.
+ */
+TEST_F(RialtoIpcServiceExecutorTest, HandlerThrowsExceptionOnServiceExecutor)
+{
+    EXPECT_CALL(*m_testModuleMock, TestRequestSingleVar(_, SingleVarRequestMatcher(m_int), _, _))
+        .WillOnce(Throw(std::runtime_error("test exception")))
+        .WillOnce(WithArgs<0, 3>(Invoke(&(*m_testModuleMock), &TestModuleMock::defaultReturn)));
+
+    EXPECT_FALSE(m_clientStub->sendSingleVarRequest(m_int));
+    EXPECT_TRUE(m_clientStub->sendSingleVarRequest(m_int));
+}
+
+/**
+ * Test that only the reply of the handler is sent if it throws an exception on the service
+ * executor after it has replied.
+ */
+TEST_F(RialtoIpcServiceExecutorTest, HandlerThrowsExceptionAfterReplyOnServiceExecutor)
+{
+    EXPECT_CALL(*m_testModuleMock, TestRequestSingleVar(_, SingleVarRequestMatcher(m_int), _, _))
+        .WillOnce(DoAll(WithArgs<0, 3>(Invoke(&(*m_testModuleMock), &TestModuleMock::defaultReturn)),
+                        Throw(std::runtime_error("test exception"))))
+        .WillOnce(WithArgs<0, 3>(Invoke(&(*m_testModuleMock), &TestModuleMock::defaultReturn)));
+
+    EXPECT_TRUE(m_clientStub->sendSingleVarRequest(m_int));
+    EXPECT_TRUE(m_clientStub->sendSingleVarRequest(m_int));
+}
+
+/**
+ * Test that a request is rejected with an error if too many requests wait for the service executor.
+ */
+TEST_F(RialtoIpcServiceExecutorTest, RequestIsRejectedWhenServiceExecutorQueueIsFull)
+{
+    std::promise<void> handlerStarted;
+    std::future<void> handlerStartedFuture{handlerStarted.get_future()};
+    std::promise<void> releaseHandler;
+    std::shared_future<void> releaseHandlerFuture{releaseHandler.get_future().share()};
+
+    EXPECT_CALL(*m_testModuleMock, TestRequestSingleVarNoReply(_, SingleVarRequestMatcher(m_int), _, _))
+        .Times(static_cast<int>(ServiceExecutor::kMaxQueuedTasks) + 1)
+        .WillOnce(InvokeWithoutArgs(
+            [&handlerStarted, releaseHandlerFuture]()
+            {
+                handlerStarted.set_value();
+                releaseHandlerFuture.wait_for(kTimeout);
+            }))
+        .WillRepeatedly(Return());
+
+    EXPECT_TRUE(m_clientStub->sendSingleVarRequestWithNoReply(m_int));
+    EXPECT_EQ(std::future_status::ready, handlerStartedFuture.wait_for(kTimeout));
+    for (size_t i = 0; i < ServiceExecutor::kMaxQueuedTasks; ++i)
+    {
+        EXPECT_TRUE(m_clientStub->sendSingleVarRequestWithNoReply(m_int));
+    }
+
+    // The handler of this request must not be called
+    EXPECT_FALSE(m_clientStub->sendSingleVarRequest(m_int));
+
+    releaseHandler.set_value();
 }

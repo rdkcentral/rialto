@@ -156,7 +156,11 @@ SessionManagementServerTests::SessionManagementServerTests()
                                                                                  m_cdmServiceMock, m_controlServiceMock);
 }
 
-SessionManagementServerTests::~SessionManagementServerTests() {}
+SessionManagementServerTests::~SessionManagementServerTests()
+{
+    EXPECT_CALL(*m_serverMock, stopServiceExecutors());
+    m_sut.reset();
+}
 
 void SessionManagementServerTests::serverWillInitialize()
 {

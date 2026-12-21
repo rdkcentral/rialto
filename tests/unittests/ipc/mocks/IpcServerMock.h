@@ -48,6 +48,7 @@ public:
     MOCK_METHOD(bool, wait, (int timeoutMSecs), (override));
     MOCK_METHOD(bool, process, (), (override));
     MOCK_METHOD(bool, addServiceExecutor, (const std::string &serviceName), (override));
+    MOCK_METHOD(void, stopServiceExecutors, (), (override));
 };
 } // namespace firebolt::rialto::ipc
 

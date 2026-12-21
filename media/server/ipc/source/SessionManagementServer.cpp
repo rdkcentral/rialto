@@ -88,6 +88,11 @@ SessionManagementServer::~SessionManagementServer()
     {
         m_ipcServerThread.join();
     }
+    if (m_ipcServer)
+    {
+        // Must be done while the server is still owned here, see IServer::stopServiceExecutors()
+        m_ipcServer->stopServiceExecutors();
+    }
     if (m_socketFd >= 0)
     {
         if (::close(m_socketFd) != 0)

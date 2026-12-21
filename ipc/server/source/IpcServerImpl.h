@@ -79,6 +79,7 @@ public:
     bool process() override;
 
     bool addServiceExecutor(const std::string &serviceName) override;
+    void stopServiceExecutors() override;
 
 protected:
     friend class ClientImpl;
@@ -97,10 +98,10 @@ private:
 
     void processClientSocket(uint64_t clientId, unsigned events);
     void processClientMessage(const std::shared_ptr<ClientImpl> &client, const uint8_t *data, size_t dataLen,
-                              const std::vector<FileDescriptor> &fds = {});
+                              std::vector<FileDescriptor> &&fds = {});
 
     void processMethodCall(const std::shared_ptr<ClientImpl> &client, const transport::MethodCall &call,
-                           const std::vector<FileDescriptor> &fds);
+                           std::vector<FileDescriptor> &&fds);
 
     std::shared_ptr<ClientImpl> addClientSocket(int socketFd, const std::string &listeningSocketPath,
                                                 std::function<void(const std::shared_ptr<IClient> &)> disconnectedCb);
@@ -108,6 +109,10 @@ private:
     void callServiceMethod(const std::shared_ptr<google::protobuf::Service> &service,
                            const google::protobuf::MethodDescriptor *method, ServerControllerImpl *controller,
                            const google::protobuf::Message *request, bool noReply);
+    void callServiceMethodOnExecutor(const std::shared_ptr<google::protobuf::Service> &service,
+                                     const google::protobuf::MethodDescriptor *method,
+                                     const std::shared_ptr<ClientImpl> &client, uint64_t serialId,
+                                     const google::protobuf::Message *request, bool noReply);
 
     std::shared_ptr<ServiceExecutor> getServiceExecutor(const std::string &serviceName) const;
     void waitForServiceExecutorsIdle();

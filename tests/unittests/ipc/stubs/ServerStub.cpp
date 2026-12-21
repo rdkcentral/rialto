@@ -115,6 +115,10 @@ ServerStub::~ServerStub()
         m_running = false;
         m_serverThread.join();
     }
+    if (m_server)
+    {
+        m_server->stopServiceExecutors();
+    }
 }
 
 std::thread::id ServerStub::getServerThreadId() const

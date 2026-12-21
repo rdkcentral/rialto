@@ -233,11 +233,23 @@ public:
      *
      * Must be called before process() is first called.
      *
+     * The number of calls that can wait for the service thread is limited. A call over the limit is not handled and an
+     * error is returned to the client.
+     *
      * @param[in] serviceName : Full name of the protobuf service (google::protobuf::ServiceDescriptor::full_name()).
      *
      * @retval true if the service thread was created, false otherwise (calls then stay on the IPC thread).
      */
     virtual bool addServiceExecutor(const std::string & /*serviceName*/) { return false; }
+
+    /**
+     * @brief Runs the method calls that are still queued and stops all service threads.
+     *
+     * Must be called, if there are any service threads, before the last reference to the server is released, once
+     * process() is no longer called. The service threads can hold a reference to the server for a short time, and the
+     * server must not be destroyed on one of its own threads.
+     */
+    virtual void stopServiceExecutors() {}
 };
 
 } // namespace firebolt::rialto::ipc
