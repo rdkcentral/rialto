@@ -20,8 +20,8 @@
 #ifndef FIREBOLT_RIALTO_ADAPTERS_IGL_VIDEO_FRAME_ADAPTER_H_
 #define FIREBOLT_RIALTO_ADAPTERS_IGL_VIDEO_FRAME_ADAPTER_H_
 
-#include "IVideoFrameCapture.h"
 #include "AdapterCommon.h"
+#include "IVideoFrameCapture.h"
 #include <memory>
 #include <vector>
 

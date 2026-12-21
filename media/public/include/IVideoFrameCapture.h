@@ -33,7 +33,7 @@ namespace firebolt::rialto
 {
 
 /**
- * Result of a video frame capture operation.
+ * @brief Result of a video frame capture operation.
  */
 enum class VideoFrameCaptureStatus
 {
@@ -48,7 +48,7 @@ enum class VideoFrameCaptureStatus
 };
 
 /**
- * Capture capabilities and slot limits reported by Rialto.
+ * @brief Capture capabilities and slot limits reported by Rialto.
  */
 struct VideoFrameCaptureCaps
 {
@@ -61,7 +61,7 @@ struct VideoFrameCaptureCaps
 };
 
 /**
- * Identifies a DMA-BUF allocation referenced by a video frame.
+ * @brief Identifies a DMA-BUF allocation referenced by a video frame.
  */
 struct DmaBufObject
 {
@@ -71,7 +71,7 @@ struct DmaBufObject
 };
 
 /**
- * Describes one plane of a DRM-format video frame.
+ * @brief Describes one plane of a DRM-format video frame.
  */
 struct VideoFramePlane
 {
@@ -83,7 +83,7 @@ struct VideoFramePlane
 };
 
 /**
- * Colour interpretation metadata for a video frame.
+ * @brief Colour interpretation metadata for a video frame.
  */
 struct VideoFrameColourDescription
 {
@@ -101,20 +101,20 @@ class IVideoFrame
 public:
     virtual ~IVideoFrame() = default;
 
-    virtual std::uint32_t getSlotIndex() const = 0;                              /**< Capture slot containing the frame. */
-    virtual std::int64_t getPresentationTimeNs() const = 0;                      /**< Presentation timestamp in ns. */
-    virtual Size getBackingSize() const = 0;                                     /**< Backing allocation size in pixels. */
-    virtual Rectangle getVisibleRegion() const = 0;                              /**< Visible region within the backing frame. */
-    virtual std::uint32_t getDrmFormat() const = 0;                              /**< DRM format of the frame. */
-    virtual std::uint64_t getDrmModifier() const = 0;                            /**< DRM modifier of the frame. */
-    virtual VideoFrameColourDescription getColourDescription() const = 0;        /**< Colour interpretation metadata. */
-    virtual const std::vector<DmaBufObject> &getObjects() const = 0;             /**< DMA-BUF allocations used by the planes. */
-    virtual const std::vector<VideoFramePlane> &getPlanes() const = 0;           /**< Plane layout in DRM format order. */
-    virtual bool areDmaBufObjectsFlushed() const = 0;                            /**< Whether the DMA-BUF objects were flushed. */
+    virtual std::uint32_t getSlotIndex() const = 0;         /**< Capture slot containing the frame. */
+    virtual std::int64_t getPresentationTimeNs() const = 0; /**< Presentation timestamp in ns. */
+    virtual Size getBackingSize() const = 0;                /**< Backing allocation size in pixels. */
+    virtual Rectangle getVisibleRegion() const = 0;         /**< Visible region within the backing frame. */
+    virtual std::uint32_t getDrmFormat() const = 0;         /**< DRM format of the frame. */
+    virtual std::uint64_t getDrmModifier() const = 0;       /**< DRM modifier of the frame. */
+    virtual VideoFrameColourDescription getColourDescription() const = 0; /**< Colour interpretation metadata. */
+    virtual const std::vector<DmaBufObject> &getObjects() const = 0;   /**< DMA-BUF allocations used by the planes. */
+    virtual const std::vector<VideoFramePlane> &getPlanes() const = 0; /**< Plane layout in DRM format order. */
+    virtual bool areDmaBufObjectsFlushed() const = 0;                  /**< Whether the DMA-BUF objects were flushed. */
 };
 
 /**
- * Provides capabilities and access to the currently selected video frame.
+ * @brief Provides capabilities and access to the currently selected video frame.
  */
 class IVideoFrameCapture
 {
@@ -122,20 +122,44 @@ public:
     virtual ~IVideoFrameCapture() = default;
 
     /**
-     * Gets the capture capabilities and slot limits.
+     * @brief Gets the capture capabilities and slot limits.
      *
      * @param[out] out Receives the reported capabilities.
+     *
      * @return The result of the capability query.
      */
     virtual VideoFrameCaptureStatus getCapabilities(VideoFrameCaptureCaps &out) const = 0;
 
     /**
-     * Acquires the currently selected frame.
+     * @brief Acquires the currently selected frame.
      *
      * @param[out] out Receives the frame on success.
      * @return The result of the acquisition.
      */
     virtual VideoFrameCaptureStatus acquireCurrentFrame(std::shared_ptr<IVideoFrame> &out) = 0;
+};
+
+/**
+ * @brief Provides the factory interface for creating video frame capture instances.
+ */
+class IVideoFrameCaptureFactory
+{
+public:
+    virtual ~IVideoFrameCaptureFactory() = default;
+
+    /**
+     * @brief Gets the video frame capture factory instance.
+     *
+     * @return The video frame capture factory instance.
+     */
+    static std::shared_ptr<IVideoFrameCaptureFactory> getFactory();
+
+    /**
+     * @brief Creates a video frame capture instance.
+     *
+     * @return The VideoFrameCapture instance.
+     */
+    virtual std::shared_ptr<IVideoFrameCapture> createVideoFrameCapture() = 0;
 };
 
 } // namespace firebolt::rialto
