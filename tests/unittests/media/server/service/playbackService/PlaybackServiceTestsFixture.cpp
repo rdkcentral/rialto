@@ -19,6 +19,7 @@
 
 #include "PlaybackServiceTestsFixture.h"
 #include "MediaCommon.h"
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -85,6 +86,30 @@ void PlaybackServiceTests::createPlaybackServiceShouldSuccess()
                                                                                  std::move(m_shmBufferFactory),
                                                                                  m_decryptionServiceMock, nullptr,
                                                                                  m_mainThreadFactoryMock);
+}
+
+void PlaybackServiceTests::createPlaybackServiceShouldFailWhenPlaybackThreadCreationFails()
+{
+    EXPECT_CALL(*m_mainThreadFactoryMock, createMainThread()).WillOnce(Return(nullptr)).WillOnce(Return(m_webAudioThreadMock));
+    createPlaybackServiceShouldThrow();
+}
+
+void PlaybackServiceTests::createPlaybackServiceShouldFailWhenWebAudioThreadCreationFails()
+{
+    EXPECT_CALL(*m_mainThreadFactoryMock, createMainThread()).WillOnce(Return(m_playbackThreadMock)).WillOnce(Return(nullptr));
+    createPlaybackServiceShouldThrow();
+}
+
+void PlaybackServiceTests::createPlaybackServiceShouldThrow()
+{
+    EXPECT_CALL(*m_mediaPipelineCapabilitiesFactoryMock, createMediaPipelineCapabilities())
+        .WillOnce(Return(ByMove(std::move(m_mediaPipelineCapabilities))));
+    EXPECT_THROW(firebolt::rialto::server::service::PlaybackService(m_mediaPipelineFactoryMock,
+                                                                    m_mediaPipelineCapabilitiesFactoryMock,
+                                                                    m_webAudioPlayerFactoryMock,
+                                                                    std::move(m_shmBufferFactory), m_decryptionServiceMock,
+                                                                    nullptr, m_mainThreadFactoryMock),
+                 std::runtime_error);
 }
 
 void PlaybackServiceTests::triggerSwitchToActive()

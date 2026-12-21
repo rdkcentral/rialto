@@ -53,6 +53,8 @@ public:
     void triggerPing();
 
     void createPlaybackServiceShouldSuccess();
+    void createPlaybackServiceShouldFailWhenPlaybackThreadCreationFails();
+    void createPlaybackServiceShouldFailWhenWebAudioThreadCreationFails();
     void getSharedMemoryShouldSucceed();
     void getSharedMemoryShouldFail();
     void getShmBufferShouldSucceed();
@@ -63,6 +65,8 @@ public:
     void clientDisplayNameShouldBeSet();
 
 private:
+    void createPlaybackServiceShouldThrow();
+
     std::shared_ptr<StrictMock<firebolt::rialto::server::MediaPipelineServerInternalFactoryMock>> m_mediaPipelineFactoryMock;
     std::shared_ptr<StrictMock<firebolt::rialto::server::MediaPipelineCapabilitiesFactoryMock>>
         m_mediaPipelineCapabilitiesFactoryMock;

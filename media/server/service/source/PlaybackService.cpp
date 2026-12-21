@@ -26,6 +26,7 @@
 #include <exception>
 #include <future>
 #include <malloc.h>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -50,6 +51,12 @@ PlaybackService::PlaybackService(
       m_webAudioPlayerService{std::make_unique<WebAudioPlayerService>(*this, std::move(webAudioPlayerFactory),
                                                                       *m_privateMetricsService, m_webAudioThread)}
 {
+    // The threads are created only once, so without them no session could ever be created
+    if (!m_playbackThread || !m_webAudioThread)
+    {
+        throw std::runtime_error("Could not create the main threads of the Playback Service");
+    }
+
     RIALTO_SERVER_LOG_DEBUG("PlaybackService is constructed");
 }
 

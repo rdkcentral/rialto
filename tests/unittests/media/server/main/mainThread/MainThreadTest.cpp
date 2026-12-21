@@ -20,6 +20,8 @@
 #include "MainThread.h"
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
+#include <memory>
+#include <thread>
 
 using namespace firebolt::rialto::server;
 
@@ -83,6 +85,28 @@ TEST_F(MainThreadTests, FactoryCreatesObject)
         firebolt::rialto::server::IMainThreadFactory::createFactory();
     EXPECT_NE(factory, nullptr);
     EXPECT_NE(factory->createMainThread(), nullptr);
+}
+
+/**
+ * Test that each main thread created by the factory is a separate object that runs its tasks on its own thread.
+ */
+TEST_F(MainThreadTests, FactoryCreatesDistinctThreads)
+{
+    std::shared_ptr<firebolt::rialto::server::IMainThreadFactory> factory =
+        firebolt::rialto::server::IMainThreadFactory::createFactory();
+    ASSERT_NE(factory, nullptr);
+
+    std::shared_ptr<IMainThread> firstMainThread{factory->createMainThread()};
+    std::shared_ptr<IMainThread> secondMainThread{factory->createMainThread()};
+    ASSERT_NE(firstMainThread, nullptr);
+    ASSERT_NE(secondMainThread, nullptr);
+    EXPECT_NE(firstMainThread, secondMainThread);
+
+    std::thread::id firstThreadId;
+    std::thread::id secondThreadId;
+    firstMainThread->enqueueTaskAndWait(m_mainThreadClientId, [&]() { firstThreadId = std::this_thread::get_id(); });
+    secondMainThread->enqueueTaskAndWait(m_mainThreadClientId, [&]() { secondThreadId = std::this_thread::get_id(); });
+    EXPECT_NE(firstThreadId, secondThreadId);
 }
 
 /**
