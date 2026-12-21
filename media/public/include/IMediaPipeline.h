@@ -325,6 +325,14 @@ public:
          */
         int32_t getHeight() const { return m_height; }
 
+        /**
+         * @brief Attaches the video frame capture interface
+         */
+        void attachVideoFrameCapture(const std::shared_ptr<firebolt::rialto::IVideoFrameCapture> &videoFrameCapture)
+        {
+            m_videoFrameCapture = videoFrameCapture;
+        }
+
     protected:
         /**
          * @brief Constructor for video specific configuration.
@@ -359,6 +367,11 @@ public:
          * @brief The video height
          */
         int m_height;
+
+        /**
+         * @brief The video frame capture interface
+         */
+        std::shared_ptr<firebolt::rialto::IVideoFrameCapture> m_videoFrameCapture;
     };
 
     /**
