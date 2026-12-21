@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "IMediaPipelineClient.h"
+#include "IVideoFrameCapture.h"
 #include "MediaCommon.h"
 
 namespace firebolt::rialto
