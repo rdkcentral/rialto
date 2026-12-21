@@ -83,14 +83,47 @@ struct VideoFramePlane
 };
 
 /**
+ * @brief The YCbCr to RGB conversion matrix of a video frame.
+ */
+enum class VideoFrameColourMatrix : std::uint32_t
+{
+    UNKNOWN = 0, /**< Not reported. */
+    BT601 = 1,   /**< ITU-R BT.601. */
+    BT709 = 2,   /**< ITU-R BT.709. */
+    BT2020 = 3   /**< ITU-R BT.2020. */
+};
+
+/**
+ * @brief The sample range of a video frame.
+ */
+enum class VideoFrameColourRange : std::uint32_t
+{
+    UNKNOWN = 0, /**< Not reported. */
+    FULL = 1,    /**< Full range. */
+    NARROW = 2   /**< Narrow (limited) range. */
+};
+
+/**
+ * @brief The chroma siting of a video frame along one axis.
+ */
+enum class VideoFrameChromaSiting : std::uint32_t
+{
+    UNKNOWN = 0, /**< Not reported. */
+    COSITED = 1, /**< Chroma sample at offset 0. */
+    MIDPOINT = 2 /**< Chroma sample at offset 0.5. */
+};
+
+/**
  * @brief Colour interpretation metadata for a video frame.
+ *
+ * UNKNOWN is valid only for RGB formats; a YUV frame carries a value other than UNKNOWN in every field.
  */
 struct VideoFrameColourDescription
 {
-    std::uint32_t matrix{0};           /**< Colour conversion matrix. */
-    std::uint32_t range{0};            /**< Colour range. */
-    std::uint32_t horizontalSiting{0}; /**< Horizontal chroma siting. */
-    std::uint32_t verticalSiting{0};   /**< Vertical chroma siting. */
+    VideoFrameColourMatrix matrix{VideoFrameColourMatrix::UNKNOWN};           /**< Colour conversion matrix. */
+    VideoFrameColourRange range{VideoFrameColourRange::UNKNOWN};              /**< Colour range. */
+    VideoFrameChromaSiting horizontalSiting{VideoFrameChromaSiting::UNKNOWN}; /**< Horizontal chroma siting. */
+    VideoFrameChromaSiting verticalSiting{VideoFrameChromaSiting::UNKNOWN};   /**< Vertical chroma siting. */
 };
 
 /**
