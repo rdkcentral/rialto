@@ -20,7 +20,6 @@
 #ifndef FIREBOLT_RIALTO_SERVER_MEDIA_KEY_SESSION_H_
 #define FIREBOLT_RIALTO_SERVER_MEDIA_KEY_SESSION_H_
 
-#include "IMainThread.h"
 #include "IMediaKeySession.h"
 #include "IOcdmSessionClient.h"
 #include <atomic>
@@ -44,7 +43,8 @@ public:
                                                             const firebolt::rialto::wrappers::IOcdmSystem &ocdmSystem,
                                                             KeySessionType sessionType,
                                                             std::weak_ptr<IMediaKeysClient> client,
-                                                            bool isLDL) const override;
+                                                            bool isLDL,
+                                                            const std::shared_ptr<IMainThread> &mainThread) const override;
 };
 
 /**
@@ -67,7 +67,7 @@ public:
     MediaKeySession(const std::string &keySystem, int32_t keySessionId,
                     const firebolt::rialto::wrappers::IOcdmSystem &ocdmSystem, KeySessionType sessionType,
                     std::weak_ptr<IMediaKeysClient> client, bool isLDL,
-                    const std::shared_ptr<IMainThreadFactory> &mainThreadFactory);
+                    const std::shared_ptr<IMainThread> &mainThread);
 
     /**
      * @brief Virtual destructor.

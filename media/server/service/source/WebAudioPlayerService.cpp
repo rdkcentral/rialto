@@ -33,8 +33,9 @@
 namespace firebolt::rialto::server::service
 {
 WebAudioPlayerService::WebAudioPlayerService(IPlaybackService &playbackService,
-                                             std::shared_ptr<IWebAudioPlayerServerInternalFactory> &&webAudioPlayerFactory)
-    : m_playbackService{playbackService}, m_webAudioPlayerFactory{webAudioPlayerFactory}
+                                             std::shared_ptr<IWebAudioPlayerServerInternalFactory> &&webAudioPlayerFactory,
+                                             const std::shared_ptr<IMainThread> &playbackThread)
+    : m_playbackService{playbackService}, m_webAudioPlayerFactory{webAudioPlayerFactory}, m_playbackThread{playbackThread}
 {
     RIALTO_SERVER_LOG_DEBUG("WebAudioPlayerService is constructed");
 }
@@ -80,7 +81,7 @@ bool WebAudioPlayerService::createWebAudioPlayer(int handle,
             std::make_pair(handle, m_webAudioPlayerFactory
                                        ->createWebAudioPlayerServerInternal(webAudioPlayerClient, audioMimeType,
                                                                             priority, config, shmBuffer, handle,
-                                                                            IMainThreadFactory::createFactory(),
+                                                                            m_playbackThread,
                                                                             IGstWebAudioPlayerFactory::getFactory(),
                                                                             common::ITimerFactory::getFactory())));
         if (!m_webAudioPlayers.at(handle))
