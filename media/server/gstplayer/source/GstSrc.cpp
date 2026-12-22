@@ -284,6 +284,8 @@ std::mutex GstSrcFactory::m_creationMutex;
 
 std::shared_ptr<IGstSrcFactory> IGstSrcFactory::getFactory()
 {
+    std::lock_guard<std::mutex> lock{GstSrcFactory::m_creationMutex};
+
     std::shared_ptr<IGstSrcFactory> factory = GstSrcFactory::m_factory.lock();
 
     if (!factory)

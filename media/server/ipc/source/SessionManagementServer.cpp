@@ -58,6 +58,21 @@ SessionManagementServer::SessionManagementServer(
       m_controlModule{controlModuleFactory->create(playbackService, controlService)}
 {
     m_ipcServer = ipcFactory->create();
+    if (m_ipcServer)
+    {
+        if (m_webAudioPlayerModule)
+        {
+            m_ipcServer->addServiceExecutor(m_webAudioPlayerModule->GetDescriptor()->full_name());
+        }
+        if (m_mediaPipelineModule)
+        {
+            m_ipcServer->addServiceExecutor(m_mediaPipelineModule->GetDescriptor()->full_name());
+        }
+        if (m_mediaKeysModule)
+        {
+            m_ipcServer->addServiceExecutor(m_mediaKeysModule->GetDescriptor()->full_name());
+        }
+    }
 }
 
 SessionManagementServer::~SessionManagementServer()
@@ -66,6 +81,11 @@ SessionManagementServer::~SessionManagementServer()
     if (m_ipcServerThread.joinable())
     {
         m_ipcServerThread.join();
+    }
+    if (m_ipcServer)
+    {
+        // Must be done while the server is still owned here, see IServer::stopServiceExecutors()
+        m_ipcServer->stopServiceExecutors();
     }
 }
 
