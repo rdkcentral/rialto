@@ -23,6 +23,7 @@
 #include "IGstGenericPlayerPrivate.h"
 #include "IGstWrapper.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "tasks/generic/NeedData.h"
 
 namespace firebolt::rialto::server::tasks::generic
@@ -41,6 +42,7 @@ SetPosition::~SetPosition()
 
 void SetPosition::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetPosition");
     RIALTO_SERVER_LOG_DEBUG("Executing SetPosition");
     if (!m_gstPlayerClient)
     {

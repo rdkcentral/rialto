@@ -21,6 +21,7 @@
 #include "IGlibWrapper.h"
 #include "IGstWrapper.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 #include <gst/base/gstbasesink.h>
 
@@ -46,6 +47,7 @@ SetPlaybackRate::~SetPlaybackRate()
 
 void SetPlaybackRate::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetPlaybackRate");
     RIALTO_SERVER_LOG_DEBUG("Executing SetPlaybackRate");
     if (m_context.playbackRate == m_rate)
     {

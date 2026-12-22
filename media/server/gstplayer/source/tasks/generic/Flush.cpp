@@ -19,6 +19,7 @@
 
 #include "tasks/generic/Flush.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 #include "tasks/generic/NeedData.h"
 
@@ -40,6 +41,7 @@ Flush::~Flush()
 
 void Flush::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::Flush");
     RIALTO_SERVER_LOG_DEBUG("Executing Flush for %s source", common::convertMediaSourceType(m_type));
 
     // Get source first

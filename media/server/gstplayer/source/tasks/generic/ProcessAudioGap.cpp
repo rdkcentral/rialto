@@ -19,6 +19,7 @@
 
 #include "ProcessAudioGap.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -41,6 +42,7 @@ ProcessAudioGap::~ProcessAudioGap()
 
 void ProcessAudioGap::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::ProcessAudioGap");
     RIALTO_SERVER_LOG_DEBUG("Executing ProcessAudioGap");
     if (!m_context.pipeline)
     {

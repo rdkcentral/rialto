@@ -19,6 +19,7 @@
 
 #include "tasks/generic/UpdatePlaybackGroup.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -44,6 +45,7 @@ UpdatePlaybackGroup::~UpdatePlaybackGroup()
 
 void UpdatePlaybackGroup::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::UpdatePlaybackGroup");
     RIALTO_SERVER_LOG_DEBUG("Executing UpdatePlaybackGroup");
     if (nullptr == m_caps)
     {

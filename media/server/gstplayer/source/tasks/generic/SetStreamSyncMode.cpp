@@ -19,6 +19,7 @@
 
 #include "SetStreamSyncMode.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -36,6 +37,7 @@ SetStreamSyncMode::~SetStreamSyncMode()
 
 void SetStreamSyncMode::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetStreamSyncMode");
     RIALTO_SERVER_LOG_DEBUG("Executing SetStreamSyncMode");
 
     m_context.pendingStreamSyncMode.emplace(m_type, m_streamSyncMode);

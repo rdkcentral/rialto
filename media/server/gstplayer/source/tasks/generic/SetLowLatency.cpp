@@ -19,6 +19,7 @@
 
 #include "SetLowLatency.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -35,6 +36,7 @@ SetLowLatency::~SetLowLatency()
 
 void SetLowLatency::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetLowLatency");
     RIALTO_SERVER_LOG_DEBUG("Executing SetLowLatency");
 
     m_context.pendingLowLatency = m_lowLatency;

@@ -20,6 +20,7 @@
 #include "tasks/generic/SynchroniseSubtitleClock.h"
 #include "IGstGenericPlayerPrivate.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 #include <inttypes.h>
 
@@ -41,6 +42,7 @@ SynchroniseSubtitleClock::~SynchroniseSubtitleClock()
 
 void SynchroniseSubtitleClock::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SynchroniseSubtitleClock");
     RIALTO_SERVER_LOG_DEBUG("Executing SynchroniseSubtitleClock");
     gint64 position = m_player.getPosition(m_context.pipeline);
     if (position == -1)

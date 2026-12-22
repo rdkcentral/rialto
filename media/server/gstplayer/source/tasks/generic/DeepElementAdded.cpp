@@ -19,6 +19,7 @@
 
 #include "tasks/generic/DeepElementAdded.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "Utils.h"
 
 namespace
@@ -69,6 +70,7 @@ DeepElementAdded::~DeepElementAdded()
 
 void DeepElementAdded::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::DeepElementAdded");
     RIALTO_SERVER_LOG_DEBUG("Executing DeepElementAdded");
     m_context.playbackGroup.m_gstPipeline = GST_ELEMENT(m_pipeline);
 

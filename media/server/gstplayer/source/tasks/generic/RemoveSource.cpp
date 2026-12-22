@@ -19,6 +19,7 @@
 
 #include "tasks/generic/RemoveSource.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 
 namespace firebolt::rialto::server::tasks::generic
@@ -39,6 +40,7 @@ RemoveSource::~RemoveSource()
 
 void RemoveSource::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::RemoveSource");
     RIALTO_SERVER_LOG_DEBUG("Executing RemoveSource for %s source", common::convertMediaSourceType(m_type));
     if (MediaSourceType::AUDIO != m_type)
     {

@@ -19,6 +19,7 @@
 
 #include "SetImmediateOutput.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 
 namespace firebolt::rialto::server::tasks::generic
@@ -37,6 +38,7 @@ SetImmediateOutput::~SetImmediateOutput()
 
 void SetImmediateOutput::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetImmediateOutput");
     RIALTO_SERVER_LOG_DEBUG("Executing SetImmediateOutput for %s source", common::convertMediaSourceType(m_type));
 
     if (m_type == MediaSourceType::VIDEO)

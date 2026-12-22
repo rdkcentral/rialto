@@ -19,6 +19,7 @@
 
 #include "tasks/generic/Ping.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -35,6 +36,7 @@ Ping::~Ping()
 
 void Ping::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::Ping");
     RIALTO_SERVER_LOG_DEBUG("Executing Ping");
 }
 } // namespace firebolt::rialto::server::tasks::generic

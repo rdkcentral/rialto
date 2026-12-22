@@ -19,6 +19,7 @@
 
 #include "SetSync.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -35,6 +36,7 @@ SetSync::~SetSync()
 
 void SetSync::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetSync");
     m_context.pendingSync = m_sync;
     if (m_context.pipeline)
     {

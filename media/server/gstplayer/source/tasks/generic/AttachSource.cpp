@@ -23,6 +23,7 @@
 #include "IGstWrapper.h"
 #include "IMediaPipeline.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 #include "Utils.h"
 #include <unordered_map>
@@ -47,6 +48,7 @@ AttachSource::~AttachSource()
 
 void AttachSource::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::AttachSource");
     RIALTO_SERVER_LOG_DEBUG("Executing AttachSource %u", static_cast<uint32_t>(m_attachedSource->getType()));
 
     if (m_attachedSource->getType() == MediaSourceType::UNKNOWN)

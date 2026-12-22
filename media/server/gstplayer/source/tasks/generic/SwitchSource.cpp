@@ -19,6 +19,7 @@
 
 #include "SwitchSource.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 #include "Utils.h"
 
@@ -37,6 +38,7 @@ SwitchSource::~SwitchSource()
 
 void SwitchSource::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SwitchSource");
     RIALTO_SERVER_LOG_DEBUG("Executing SwitchSource");
     if (!m_player.reattachSource(m_source))
     {

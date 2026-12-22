@@ -19,6 +19,7 @@
 
 #include "SetSourcePosition.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 
 namespace firebolt::rialto::server::tasks::generic
@@ -40,6 +41,7 @@ SetSourcePosition::~SetSourcePosition()
 
 void SetSourcePosition::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetSourcePosition");
     RIALTO_SERVER_LOG_DEBUG("Executing SetSourcePosition for %s source", common::convertMediaSourceType(m_type));
 
     if (MediaSourceType::UNKNOWN == m_type)

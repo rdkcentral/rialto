@@ -23,6 +23,7 @@
 #include "IGstGenericPlayerPrivate.h"
 #include "IGstWrapper.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "Utils.h"
 
 namespace
@@ -159,6 +160,7 @@ SetupElement::~SetupElement()
 
 void SetupElement::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetupElement");
     RIALTO_SERVER_LOG_DEBUG("Executing SetupElement");
 
     const std::string kElementTypeName = m_glibWrapper->gTypeName(G_OBJECT_TYPE(m_element));

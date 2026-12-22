@@ -21,6 +21,7 @@
 #include "GenericPlayerContext.h"
 #include "IGstGenericPlayerPrivate.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -37,6 +38,7 @@ SetupSource::~SetupSource()
 
 void SetupSource::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetupSource");
     RIALTO_SERVER_LOG_DEBUG("Executing SetupSource");
     m_context.source = m_source;
 

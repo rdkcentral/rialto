@@ -22,6 +22,7 @@
 #include "IGstGenericPlayerClient.h"
 #include "IGstWrapper.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include <gst/gst.h>
 
 namespace firebolt::rialto::server::tasks::generic
@@ -35,6 +36,7 @@ ReportPosition::ReportPosition(GenericPlayerContext &context, IGstGenericPlayerC
 
 void ReportPosition::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::ReportPosition");
     gint64 position = m_player.getPosition(m_context.pipeline);
     if (position == -1)
     {

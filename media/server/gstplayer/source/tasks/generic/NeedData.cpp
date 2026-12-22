@@ -21,6 +21,7 @@
 #include "GenericPlayerContext.h"
 #include "IGstGenericPlayerClient.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 #include <gst/gst.h>
 
@@ -40,6 +41,7 @@ NeedData::~NeedData()
 
 void NeedData::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::NeedData");
     RIALTO_SERVER_LOG_DEBUG("Executing NeedData");
 
     for (auto &elem : m_context.streamInfo)

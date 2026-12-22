@@ -21,6 +21,7 @@
 #include "GenericPlayerContext.h"
 #include "IGstWrapper.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 
 namespace firebolt::rialto::server::tasks::generic
@@ -40,6 +41,7 @@ Eos::~Eos()
 
 void Eos::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::Eos");
     RIALTO_SERVER_LOG_DEBUG("Executing Eos for %s", common::convertMediaSourceType(m_type));
 
     m_player.cancelUnderflow(m_type);

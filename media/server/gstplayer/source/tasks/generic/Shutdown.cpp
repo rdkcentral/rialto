@@ -20,6 +20,7 @@
 #include "tasks/generic/Shutdown.h"
 #include "IGstGenericPlayerPrivate.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -35,6 +36,7 @@ Shutdown::~Shutdown()
 
 void Shutdown::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::Shutdown");
     RIALTO_SERVER_LOG_DEBUG("Executing Shutdown");
     m_player.stopWorkerThread();
 }

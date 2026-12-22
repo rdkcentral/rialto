@@ -20,6 +20,7 @@
 #include "tasks/generic/Play.h"
 #include "IGstGenericPlayerPrivate.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -35,6 +36,7 @@ Play::~Play()
 
 void Play::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::Play");
     RIALTO_SERVER_LOG_DEBUG("Executing Play");
     m_player.changePipelineState(GST_STATE_PLAYING);
     RIALTO_SERVER_LOG_MIL("State change to PLAYING requested");

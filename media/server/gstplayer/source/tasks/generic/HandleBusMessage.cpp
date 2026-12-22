@@ -22,6 +22,7 @@
 #include "IGstGenericPlayerClient.h"
 #include "IGstWrapper.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -45,6 +46,7 @@ HandleBusMessage::~HandleBusMessage()
 
 void HandleBusMessage::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::HandleBusMessage");
     RIALTO_SERVER_LOG_DEBUG("Executing HandleBusMessage");
     switch (GST_MESSAGE_TYPE(m_message))
     {

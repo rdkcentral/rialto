@@ -21,6 +21,7 @@
 #include "GenericPlayerContext.h"
 #include "IGstGenericPlayerPrivate.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -36,6 +37,7 @@ Stop::~Stop()
 
 void Stop::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::Stop");
     RIALTO_SERVER_LOG_DEBUG("Executing Stop");
     m_player.stopPositionReportingAndCheckAudioUnderflowTimer();
     m_player.changePipelineState(GST_STATE_NULL);

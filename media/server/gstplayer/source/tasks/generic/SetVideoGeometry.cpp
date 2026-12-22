@@ -20,6 +20,7 @@
 #include "tasks/generic/SetVideoGeometry.h"
 #include "IGstGenericPlayerPrivate.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -37,6 +38,7 @@ SetVideoGeometry::~SetVideoGeometry()
 
 void SetVideoGeometry::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetVideoGeometry");
     RIALTO_SERVER_LOG_DEBUG("Executing SetVideoGeometry");
     m_context.pendingGeometry = m_rectangle;
     if (m_context.pipeline)

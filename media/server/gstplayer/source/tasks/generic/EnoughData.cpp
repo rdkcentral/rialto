@@ -20,6 +20,7 @@
 #include "tasks/generic/EnoughData.h"
 #include "GenericPlayerContext.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 
 namespace firebolt::rialto::server::tasks::generic
@@ -36,6 +37,7 @@ EnoughData::~EnoughData()
 
 void EnoughData::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::EnoughData");
     RIALTO_SERVER_LOG_DEBUG("Executing EnoughData");
     for (auto &elem : m_context.streamInfo)
     {

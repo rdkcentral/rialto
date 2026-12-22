@@ -19,6 +19,7 @@
 
 #include "SetSyncOff.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -35,6 +36,7 @@ SetSyncOff::~SetSyncOff()
 
 void SetSyncOff::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetSyncOff");
     RIALTO_SERVER_LOG_DEBUG("Executing SetSyncOff");
 
     m_context.pendingSyncOff = m_syncOff;

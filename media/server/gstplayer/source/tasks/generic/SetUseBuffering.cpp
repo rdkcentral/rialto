@@ -19,6 +19,7 @@
 
 #include "SetUseBuffering.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 
 namespace firebolt::rialto::server::tasks::generic
@@ -36,6 +37,7 @@ SetUseBuffering::~SetUseBuffering()
 
 void SetUseBuffering::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetUseBuffering");
     RIALTO_SERVER_LOG_DEBUG("Executing SetUseBuffering");
 
     m_context.pendingUseBuffering = m_useBuffering;

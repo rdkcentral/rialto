@@ -19,6 +19,7 @@
 
 #include "SetBufferingLimit.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 
 namespace firebolt::rialto::server::tasks::generic
@@ -36,6 +37,7 @@ SetBufferingLimit::~SetBufferingLimit()
 
 void SetBufferingLimit::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetBufferingLimit");
     RIALTO_SERVER_LOG_DEBUG("Executing SetBufferingLimit");
 
     m_context.pendingBufferingLimit = m_limit;

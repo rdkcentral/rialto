@@ -19,6 +19,7 @@
 
 #include "RenderFrame.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -35,6 +36,7 @@ RenderFrame::~RenderFrame()
 
 void RenderFrame::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::RenderFrame");
     RIALTO_SERVER_LOG_DEBUG("Executing RenderFrame");
 
     m_context.pendingRenderFrame = true;

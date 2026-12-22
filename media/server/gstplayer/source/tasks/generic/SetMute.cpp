@@ -19,6 +19,7 @@
 
 #include "tasks/generic/SetMute.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 #include <gst/gst.h>
 
@@ -41,6 +42,7 @@ SetMute::~SetMute()
 
 void SetMute::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetMute");
     RIALTO_SERVER_LOG_DEBUG("Executing SetMute");
     if (m_mediaSourceType == MediaSourceType::SUBTITLE)
     {

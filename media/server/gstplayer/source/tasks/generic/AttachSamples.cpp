@@ -21,6 +21,7 @@
 #include "GenericPlayerContext.h"
 #include "IGstGenericPlayerPrivate.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 
 namespace firebolt::rialto::server::tasks::generic
@@ -86,6 +87,7 @@ AttachSamples::~AttachSamples()
 
 void AttachSamples::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::AttachSamples");
     RIALTO_SERVER_LOG_DEBUG("Executing AttachSamples");
     for (AudioData audioData : m_audioData)
     {

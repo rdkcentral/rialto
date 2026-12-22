@@ -19,6 +19,7 @@
 
 #include "tasks/generic/Underflow.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 
 namespace firebolt::rialto::server::tasks::generic
@@ -38,6 +39,7 @@ Underflow::~Underflow()
 
 void Underflow::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::Underflow");
     RIALTO_SERVER_LOG_WARN("Executing Underflow for %s source", common::convertMediaSourceType(m_sourceType));
     if (!m_underflowEnabled)
     {

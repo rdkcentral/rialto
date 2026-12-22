@@ -19,6 +19,7 @@
 
 #include "SetSubtitleOffset.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include <cinttypes>
 
 namespace firebolt::rialto::server::tasks::generic
@@ -37,6 +38,7 @@ SetSubtitleOffset::~SetSubtitleOffset()
 
 void SetSubtitleOffset::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetSubtitleOffset");
     RIALTO_SERVER_LOG_DEBUG("Executing SetSubtitleOffset");
 
     if (m_context.subtitleSink)

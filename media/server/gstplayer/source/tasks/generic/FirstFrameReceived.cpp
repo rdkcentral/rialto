@@ -19,6 +19,7 @@
 
 #include "tasks/generic/FirstFrameReceived.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 
 namespace firebolt::rialto::server::tasks::generic
@@ -37,6 +38,7 @@ FirstFrameReceived::~FirstFrameReceived()
 
 void FirstFrameReceived::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::FirstFrameReceived");
     RIALTO_SERVER_LOG_WARN("Executing FirstFrameReceived for %s source", common::convertMediaSourceType(m_sourceType));
 
     if (m_gstPlayerClient)

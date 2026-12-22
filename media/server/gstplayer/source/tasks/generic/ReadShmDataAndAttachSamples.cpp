@@ -23,6 +23,7 @@
 #include "IGstGenericPlayerPrivate.h"
 #include "IMediaPipeline.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "TypeConverters.h"
 
 namespace
@@ -47,6 +48,7 @@ ReadShmDataAndAttachSamples::~ReadShmDataAndAttachSamples()
 
 void ReadShmDataAndAttachSamples::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::ReadShmDataAndAttachSamples");
     RIALTO_SERVER_LOG_DEBUG("Executing ReadShmDataAndAttachSamples");
     // Read media segments from shared memory
     IMediaPipeline::MediaSegmentVector mediaSegments = m_dataReader->readData();

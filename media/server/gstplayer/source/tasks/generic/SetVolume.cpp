@@ -20,6 +20,7 @@
 #include "tasks/generic/SetVolume.h"
 #include "IRdkGstreamerUtilsWrapper.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include <cmath>
 #include <gst/gst.h>
 #include <stdexcept>
@@ -61,6 +62,7 @@ firebolt::rialto::wrappers::rgu_Ease convertEaseTypeToRguEase(EaseType easeType)
 
 void SetVolume::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetVolume");
     RIALTO_SERVER_LOG_DEBUG("Executing SetVolume");
 
     if (!m_context.pipeline)

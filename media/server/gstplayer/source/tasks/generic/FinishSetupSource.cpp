@@ -22,6 +22,7 @@
 #include "IGstGenericPlayerClient.h"
 #include "IGstGenericPlayerPrivate.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include <gst/app/gstappsrc.h>
 #include <gst/gst.h>
 
@@ -87,6 +88,7 @@ FinishSetupSource::~FinishSetupSource()
 
 void FinishSetupSource::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::FinishSetupSource");
     RIALTO_SERVER_LOG_DEBUG("Executing FinishSetupSource");
     m_context.wereAllSourcesAttached = true;
 

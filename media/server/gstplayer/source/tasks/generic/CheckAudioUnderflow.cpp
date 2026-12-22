@@ -22,6 +22,7 @@
 #include "IGstGenericPlayerClient.h"
 #include "IGstWrapper.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include "tasks/generic/Underflow.h"
 #include <gst/gst.h>
 
@@ -38,6 +39,7 @@ CheckAudioUnderflow::CheckAudioUnderflow(GenericPlayerContext &context, IGstGene
 
 void CheckAudioUnderflow::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::CheckAudioUnderflow");
     // TODO(LLDEV-31012) Check if the audio stream is in underflow state.
     if (m_context.streamInfo.find(firebolt::rialto::MediaSourceType::AUDIO) != m_context.streamInfo.end())
     {

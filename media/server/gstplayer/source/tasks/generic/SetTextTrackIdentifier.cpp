@@ -19,6 +19,7 @@
 
 #include "tasks/generic/SetTextTrackIdentifier.h"
 #include "RialtoServerLogging.h"
+#include "rdk_perf.h"
 #include <gst/gst.h>
 
 namespace firebolt::rialto::server::tasks::generic
@@ -38,6 +39,7 @@ SetTextTrackIdentifier::~SetTextTrackIdentifier()
 
 void SetTextTrackIdentifier::execute() const
 {
+    RDKPerf perf("WorkerThreadTask::GstGenericPlayer::SetTextTrackIdentifier");
     RIALTO_SERVER_LOG_DEBUG("Executing SetTextTrackIdentifier");
 
     if (!m_context.subtitleSink)
