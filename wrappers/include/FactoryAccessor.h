@@ -22,6 +22,7 @@
 
 #include "IFactoryAccessor.h"
 #include <memory>
+#include <mutex>
 
 namespace firebolt::rialto::wrappers
 {
@@ -49,6 +50,7 @@ private:
     std::shared_ptr<IRdkGstreamerUtilsWrapperFactory> m_rdkGstreamerUtilsWrapperFactory{nullptr};
     std::shared_ptr<ITextTrackPluginWrapperFactory> m_textTrackPluginWrapperFactory{nullptr};
     std::shared_ptr<IThunderWrapperFactory> m_thunderWrapperFactory{nullptr};
+    std::mutex m_ocdmSystemFactoryMutex;
 };
 } // namespace firebolt::rialto::wrappers
 

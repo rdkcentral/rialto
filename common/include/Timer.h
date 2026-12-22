@@ -41,6 +41,11 @@ public:
      */
     static std::weak_ptr<ITimerFactory> m_factory;
 
+    /**
+     * @brief Mutex protection for creation of the factory object.
+     */
+    static std::mutex m_creationMutex;
+
     std::unique_ptr<ITimer> createTimer(const std::chrono::milliseconds &timeout, const std::function<void()> &callback,
                                         TimerType timerType = TimerType::ONE_SHOT) const override;
 };
