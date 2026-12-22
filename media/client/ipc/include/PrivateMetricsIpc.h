@@ -47,12 +47,12 @@ public:
                       const std::shared_ptr<common::IEventThreadFactory> &eventThreadFactory);
     ~PrivateMetricsIpc() override;
 
+    bool notifyClientReady() override;
     bool reportClientMetrics(std::uint64_t sampleId, std::uint32_t reason, const std::string &appName,
                              std::uint32_t processId, std::uint64_t monotonicTimeMs, std::uint64_t epochTimeMs,
                              std::uint64_t processCpuTimeMs, std::uint64_t processMemoryKb) override;
 
 private:
-    bool notifyClientReady();
     bool createRpcStubs(const std::shared_ptr<ipc::IChannel> &ipcChannel) override;
     bool subscribeToEvents(const std::shared_ptr<ipc::IChannel> &ipcChannel) override;
     void onMetricsSampleRequested(const std::shared_ptr<firebolt::rialto::MetricsSampleRequestEvent> &event);

@@ -32,6 +32,7 @@ public:
     PrivateMetricsIpcMock() = default;
     virtual ~PrivateMetricsIpcMock() = default;
 
+    MOCK_METHOD(bool, notifyClientReady, (), (override));
     MOCK_METHOD(bool, reportClientMetrics,
                 (std::uint64_t sampleId, std::uint32_t reason, const std::string &appName, std::uint32_t processId,
                  std::uint64_t monotonicTimeMs, std::uint64_t epochTimeMs, std::uint64_t processCpuTimeMs,

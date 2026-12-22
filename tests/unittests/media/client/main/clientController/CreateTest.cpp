@@ -64,6 +64,7 @@ TEST_F(ClientControllerCreateTest, CreateDestroy)
     // Create
     EXPECT_CALL(*m_controlIpcFactoryMock, createControlIpc(_)).WillOnce(Return(m_controlIpcMock));
     EXPECT_CALL(*m_privateMetricsIpcFactoryMock, createPrivateMetricsIpc(_)).WillOnce(Return(m_privateMetricsIpcMock));
+    EXPECT_CALL(*m_privateMetricsIpcMock, notifyClientReady()).WillOnce(Return(true));
 
     EXPECT_NO_THROW(
         controller = std::make_unique<ClientController>(m_controlIpcFactoryMock, m_privateMetricsIpcFactoryMock));
@@ -98,8 +99,21 @@ TEST_F(ClientControllerCreateTest, ReportsClientMetrics)
 {
     EXPECT_CALL(*m_controlIpcFactoryMock, createControlIpc(_)).WillOnce(Return(m_controlIpcMock));
     EXPECT_CALL(*m_privateMetricsIpcFactoryMock, createPrivateMetricsIpc(_)).WillOnce(Return(m_privateMetricsIpcMock));
+    EXPECT_CALL(*m_privateMetricsIpcMock, notifyClientReady()).WillOnce(Return(true));
     auto controller{std::make_unique<ClientController>(m_controlIpcFactoryMock, m_privateMetricsIpcFactoryMock)};
 
     EXPECT_CALL(*m_privateMetricsIpcMock, reportClientMetrics(12, 2, _, _, _, _, _, _)).WillOnce(Return(true));
     static_cast<IPrivateMetricsIpcClient &>(*controller).reportClientMetrics(12, 2);
+}
+
+TEST_F(ClientControllerCreateTest, NotifyClientReadyFailure)
+{
+    std::unique_ptr<ClientController> controller;
+    EXPECT_CALL(*m_controlIpcFactoryMock, createControlIpc(_)).WillOnce(Return(m_controlIpcMock));
+    EXPECT_CALL(*m_privateMetricsIpcFactoryMock, createPrivateMetricsIpc(_)).WillOnce(Return(m_privateMetricsIpcMock));
+    EXPECT_CALL(*m_privateMetricsIpcMock, notifyClientReady()).WillOnce(Return(false));
+
+    EXPECT_THROW(controller = std::make_unique<ClientController>(m_controlIpcFactoryMock, m_privateMetricsIpcFactoryMock),
+                 std::runtime_error);
+    EXPECT_EQ(controller, nullptr);
 }
