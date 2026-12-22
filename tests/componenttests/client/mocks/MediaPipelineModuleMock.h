@@ -83,6 +83,9 @@ public:
     MOCK_METHOD(void, setMetricSubscription,
                 (::google::protobuf::RpcController * controller, const ::firebolt::rialto::SetMediaMetricsRequest *request,
                  ::firebolt::rialto::SetMediaMetricsResponse *response, ::google::protobuf::Closure *done));
+    MOCK_METHOD(void, setZorder,
+                (::google::protobuf::RpcController * controller, const ::firebolt::rialto::SetZorderRequest *request,
+                 ::firebolt::rialto::SetZorderResponse *response, ::google::protobuf::Closure *done));
     MOCK_METHOD(void, getQueuedFrames,
                 (::google::protobuf::RpcController * controller, const ::firebolt::rialto::GetQueuedFramesRequest *request,
                  ::firebolt::rialto::GetQueuedFramesResponse *response, ::google::protobuf::Closure *done));
@@ -263,6 +266,12 @@ public:
     ::firebolt::rialto::SetReportDecodeErrorsResponse SetReportDecodeErrorsResponse()
     {
         firebolt::rialto::SetReportDecodeErrorsResponse response;
+        return response;
+    }
+
+    ::firebolt::rialto::SetZorderResponse setZorderResponse()
+    {
+        firebolt::rialto::SetZorderResponse response;
         return response;
     }
 

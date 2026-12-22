@@ -93,6 +93,8 @@ public:
     void mediaPipelineServiceWillFailToSetReportDecodeErrors();
     void mediaPipelineServiceWillSetBatchDecryption();
     void mediaPipelineServiceWillFailToSetBatchDecryption();
+    void mediaPipelineServiceWillSetZorder();
+    void mediaPipelineServiceWillFailToSetZorder();
     void mediaPipelineServiceWillGetQueuedFrames();
     void mediaPipelineServiceWillFailToGetQueuedFrames();
     void mediaPipelineServiceWillGetStats();
@@ -188,6 +190,8 @@ public:
     void sendSetReportDecodeErrorsRequestAndReceiveFail();
     void sendSetBatchDecryptionRequestAndReceiveResponse();
     void sendSetBatchDecryptionRequestAndReceiveFail();
+    void sendSetZorderRequestAndReceiveResponse();
+    void sendSetZorderRequestAndReceiveFail();
     void sendGetQueuedFramesRequestAndReceiveResponse();
     void sendGetQueuedFramesRequestAndReceiveFail();
     void sendGetStatsRequestAndReceiveResponse();
