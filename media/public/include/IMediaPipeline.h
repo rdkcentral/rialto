@@ -526,6 +526,18 @@ public:
         int64_t getDuration() const { return m_duration; }
 
         /**
+         * @brief Returns the GStreamer buffer flags associated with the segment.
+         */
+        uint32_t getBufferFlags() const { return m_bufferFlags; }
+
+        /**
+         * @brief Sets the GStreamer buffer flags associated with the segment.
+         *
+         * @param[in] bufferFlags : The value of GST_BUFFER_FLAGS for the source buffer.
+         */
+        void setBufferFlags(uint32_t bufferFlags) { m_bufferFlags = bufferFlags; }
+
+        /**
          * @brief Returns a pointer to the extra data.
          *
          * @retval the data.
@@ -718,6 +730,11 @@ public:
          * @brief The offset in the source file of the beginning of the media segment.
          */
         std::optional<uint64_t> m_displayOffset;
+
+        /**
+         * @brief GStreamer buffer flags associated with the media segment.
+         */
+        uint32_t m_bufferFlags{0};
 
     public:
         /**
