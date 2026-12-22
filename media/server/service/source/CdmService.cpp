@@ -106,15 +106,18 @@ bool CdmService::destroyMediaKeys(int mediaKeysHandle)
             RIALTO_SERVER_LOG_ERROR("Media keys handle: %d does not exists", mediaKeysHandle);
             return false;
         }
-        for (auto it = m_sessionInfo.begin(); it != m_sessionInfo.end();)
         {
-            if (it->second.mediaKeysHandle == mediaKeysHandle)
+            std::lock_guard<std::mutex> sessionInfoLock{m_sessionInfoMutex};
+            for (auto it = m_sessionInfo.begin(); it != m_sessionInfo.end();)
             {
-                it = m_sessionInfo.erase(it);
-            }
-            else
-            {
-                ++it;
+                if (it->second.mediaKeysHandle == mediaKeysHandle)
+                {
+                    it = m_sessionInfo.erase(it);
+                }
+                else
+                {
+                    ++it;
+                }
             }
         }
         m_mediaKeys.erase(mediaKeysIter);
@@ -147,9 +150,11 @@ MediaKeyErrorStatus CdmService::createKeySession(int mediaKeysHandle, KeySession
             static_cast<void>(removeKeySessionInternal(mediaKeysHandle, keySessionId));
             return MediaKeyErrorStatus::FAIL;
         }
-        m_sessionInfo.emplace(
-            std::make_pair(keySessionId,
-                           MediaKeySessionInfo{mediaKeysHandle, mediaKeysIter->second->isNetflixPlayreadyKeySystem()}));
+        const bool kIsNetflixPlayready{mediaKeysIter->second->isNetflixPlayreadyKeySystem()};
+        {
+            std::lock_guard<std::mutex> sessionInfoLock{m_sessionInfoMutex};
+            m_sessionInfo.emplace(std::make_pair(keySessionId, MediaKeySessionInfo{mediaKeysHandle, kIsNetflixPlayready}));
+        }
         m_mediaKeysClients.emplace(std::make_pair(keySessionId, client));
     }
 
@@ -205,19 +210,24 @@ MediaKeyErrorStatus CdmService::closeKeySession(int mediaKeysHandle, int32_t key
     RIALTO_SERVER_LOG_DEBUG("CdmService requested to close key session: %d", mediaKeysHandle);
 
     std::lock_guard<std::mutex> lock{m_mediaKeysMutex};
-    auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
-    if (mediaKeysHandleIter == m_sessionInfo.end())
+    int sessionMediaKeysHandle{0};
     {
-        RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
-        return MediaKeyErrorStatus::FAIL;
+        std::lock_guard<std::mutex> sessionInfoLock{m_sessionInfoMutex};
+        auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
+        if (mediaKeysHandleIter == m_sessionInfo.end())
+        {
+            RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
+            return MediaKeyErrorStatus::FAIL;
+        }
+        if (mediaKeysHandleIter->second.refCounter > 0)
+        {
+            RIALTO_SERVER_LOG_INFO("Deferring closing of mksId %d", keySessionId);
+            mediaKeysHandleIter->second.shouldBeClosed = true;
+            return MediaKeyErrorStatus::OK;
+        }
+        sessionMediaKeysHandle = mediaKeysHandleIter->second.mediaKeysHandle;
     }
-    if (mediaKeysHandleIter->second.refCounter > 0)
-    {
-        RIALTO_SERVER_LOG_INFO("Deferring closing of mksId %d", keySessionId);
-        mediaKeysHandleIter->second.shouldBeClosed = true;
-        return MediaKeyErrorStatus::OK;
-    }
-    return m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->closeKeySession(keySessionId);
+    return m_mediaKeys[sessionMediaKeysHandle]->closeKeySession(keySessionId);
 }
 
 MediaKeyErrorStatus CdmService::removeKeySession(int mediaKeysHandle, int32_t keySessionId)
@@ -401,21 +411,26 @@ MediaKeyErrorStatus CdmService::releaseKeySession(int mediaKeysHandle, int32_t k
     RIALTO_SERVER_LOG_DEBUG("CdmService requested to release key session: %d", mediaKeysHandle);
 
     std::lock_guard<std::mutex> lock{m_mediaKeysMutex};
-    auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
-    if (mediaKeysHandleIter == m_sessionInfo.end())
+    int sessionMediaKeysHandle{0};
     {
-        RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
-        return MediaKeyErrorStatus::FAIL;
+        std::lock_guard<std::mutex> sessionInfoLock{m_sessionInfoMutex};
+        auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
+        if (mediaKeysHandleIter == m_sessionInfo.end())
+        {
+            RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
+            return MediaKeyErrorStatus::FAIL;
+        }
+        if (mediaKeysHandleIter->second.refCounter > 0)
+        {
+            RIALTO_SERVER_LOG_INFO("Deferring releasing of key session %d", keySessionId);
+            mediaKeysHandleIter->second.shouldBeReleased = true;
+            return MediaKeyErrorStatus::OK;
+        }
+        sessionMediaKeysHandle = mediaKeysHandleIter->second.mediaKeysHandle;
+        // Erased before the release, so no new user of the session can appear while it is being released
+        m_sessionInfo.erase(mediaKeysHandleIter);
     }
-    if (mediaKeysHandleIter->second.refCounter > 0)
-    {
-        RIALTO_SERVER_LOG_INFO("Deferring releasing of key session %d", keySessionId);
-        mediaKeysHandleIter->second.shouldBeReleased = true;
-        return MediaKeyErrorStatus::OK;
-    }
-    const auto result = m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->releaseKeySession(keySessionId);
-    m_sessionInfo.erase(keySessionId);
-    return result;
+    return m_mediaKeys[sessionMediaKeysHandle]->releaseKeySession(keySessionId);
 }
 
 std::vector<std::string> CdmService::getSupportedKeySystems()
@@ -499,13 +514,18 @@ MediaKeyErrorStatus CdmService::decrypt(int32_t keySessionId, GstBuffer *encrypt
     RIALTO_SERVER_LOG_DEBUG("CdmService requested to decrypt, key session id: %d", keySessionId);
 
     std::lock_guard<std::mutex> lock{m_mediaKeysMutex};
-    auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
-    if (mediaKeysHandleIter == m_sessionInfo.end())
+    int sessionMediaKeysHandle{0};
     {
-        RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
-        return MediaKeyErrorStatus::FAIL;
+        std::lock_guard<std::mutex> sessionInfoLock{m_sessionInfoMutex};
+        auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
+        if (mediaKeysHandleIter == m_sessionInfo.end())
+        {
+            RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
+            return MediaKeyErrorStatus::FAIL;
+        }
+        sessionMediaKeysHandle = mediaKeysHandleIter->second.mediaKeysHandle;
     }
-    return m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->decrypt(keySessionId, encrypted, caps);
+    return m_mediaKeys[sessionMediaKeysHandle]->decrypt(keySessionId, encrypted, caps);
 }
 
 bool CdmService::isNetflixPlayreadyKeySystem(int32_t keySessionId)
@@ -513,7 +533,7 @@ bool CdmService::isNetflixPlayreadyKeySystem(int32_t keySessionId)
     RIALTO_SERVER_LOG_DEBUG("CdmService requested to check if key system is Netflix Playready, key session id: %d",
                             keySessionId);
 
-    std::lock_guard<std::mutex> lock{m_mediaKeysMutex};
+    std::lock_guard<std::mutex> sessionInfoLock{m_sessionInfoMutex};
     auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
     if (mediaKeysHandleIter == m_sessionInfo.end())
     {
@@ -528,18 +548,24 @@ MediaKeyErrorStatus CdmService::selectKeyId(int32_t keySessionId, const std::vec
     RIALTO_SERVER_LOG_DEBUG("CdmService requested to select key id, key session id: %d", keySessionId);
 
     std::lock_guard<std::mutex> lock{m_mediaKeysMutex};
-    auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
-    if (mediaKeysHandleIter == m_sessionInfo.end())
+    int sessionMediaKeysHandle{0};
     {
-        RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
-        return MediaKeyErrorStatus::FAIL;
+        std::lock_guard<std::mutex> sessionInfoLock{m_sessionInfoMutex};
+        auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
+        if (mediaKeysHandleIter == m_sessionInfo.end())
+        {
+            RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
+            return MediaKeyErrorStatus::FAIL;
+        }
+        sessionMediaKeysHandle = mediaKeysHandleIter->second.mediaKeysHandle;
     }
-    return m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->selectKeyId(keySessionId, keyId);
+    return m_mediaKeys[sessionMediaKeysHandle]->selectKeyId(keySessionId, keyId);
 }
 
 void CdmService::incrementSessionIdUsageCounter(int32_t keySessionId)
 {
-    std::lock_guard<std::mutex> lock{m_mediaKeysMutex};
+    // Called for every encrypted sample, so it must not wait for an ongoing DRM operation (m_mediaKeysMutex)
+    std::lock_guard<std::mutex> sessionInfoLock{m_sessionInfoMutex};
     auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
     if (mediaKeysHandleIter == m_sessionInfo.end())
     {
@@ -551,34 +577,61 @@ void CdmService::incrementSessionIdUsageCounter(int32_t keySessionId)
 
 void CdmService::decrementSessionIdUsageCounter(int32_t keySessionId)
 {
+    // Called for every encrypted sample, so the common path must not wait for an ongoing DRM operation
+    {
+        std::lock_guard<std::mutex> sessionInfoLock{m_sessionInfoMutex};
+        auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
+        if (mediaKeysHandleIter == m_sessionInfo.end())
+        {
+            RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
+            return;
+        }
+        if (mediaKeysHandleIter->second.refCounter > 0)
+        {
+            --mediaKeysHandleIter->second.refCounter;
+        }
+        if (mediaKeysHandleIter->second.refCounter > 0 ||
+            (!mediaKeysHandleIter->second.shouldBeClosed && !mediaKeysHandleIter->second.shouldBeReleased))
+        {
+            return;
+        }
+    }
+
+    // Deferred close/release needs the MediaKeys object. Lock order is m_mediaKeysMutex before m_sessionInfoMutex,
+    // so take it now and check the session state again: it may have changed while no lock was held.
     std::lock_guard<std::mutex> lock{m_mediaKeysMutex};
-    auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
-    if (mediaKeysHandleIter == m_sessionInfo.end())
+    int sessionMediaKeysHandle{0};
+    bool shouldBeClosed{false};
+    bool shouldBeReleased{false};
     {
-        RIALTO_SERVER_LOG_ERROR("Media keys handle for mksId: %d does not exists", keySessionId);
-        return;
-    }
-    if (mediaKeysHandleIter->second.refCounter > 0)
-    {
-        --mediaKeysHandleIter->second.refCounter;
-    }
-    if (mediaKeysHandleIter->second.refCounter == 0)
-    {
-        if (mediaKeysHandleIter->second.shouldBeClosed)
+        std::lock_guard<std::mutex> sessionInfoLock{m_sessionInfoMutex};
+        auto mediaKeysHandleIter{m_sessionInfo.find(keySessionId)};
+        if (mediaKeysHandleIter == m_sessionInfo.end() || mediaKeysHandleIter->second.refCounter > 0)
         {
-            RIALTO_SERVER_LOG_INFO("Deferred closing of mksId %d", keySessionId);
-            if (MediaKeyErrorStatus::OK !=
-                m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->closeKeySession(keySessionId))
-            {
-                RIALTO_SERVER_LOG_ERROR("Failed to close the key session %d", keySessionId);
-            }
+            // Already released, or in use again - the last user will handle it
+            return;
         }
-        if (mediaKeysHandleIter->second.shouldBeReleased)
+        sessionMediaKeysHandle = mediaKeysHandleIter->second.mediaKeysHandle;
+        shouldBeClosed = mediaKeysHandleIter->second.shouldBeClosed;
+        shouldBeReleased = mediaKeysHandleIter->second.shouldBeReleased;
+        if (shouldBeReleased)
         {
-            RIALTO_SERVER_LOG_INFO("Deferred releasing of mksId %d", keySessionId);
-            m_mediaKeys[mediaKeysHandleIter->second.mediaKeysHandle]->releaseKeySession(keySessionId);
-            m_sessionInfo.erase(keySessionId);
+            // Erased before the release, so no new user of the session can appear while it is being released
+            m_sessionInfo.erase(mediaKeysHandleIter);
         }
+    }
+    if (shouldBeClosed)
+    {
+        RIALTO_SERVER_LOG_INFO("Deferred closing of mksId %d", keySessionId);
+        if (MediaKeyErrorStatus::OK != m_mediaKeys[sessionMediaKeysHandle]->closeKeySession(keySessionId))
+        {
+            RIALTO_SERVER_LOG_ERROR("Failed to close the key session %d", keySessionId);
+        }
+    }
+    if (shouldBeReleased)
+    {
+        RIALTO_SERVER_LOG_INFO("Deferred releasing of mksId %d", keySessionId);
+        m_mediaKeys[sessionMediaKeysHandle]->releaseKeySession(keySessionId);
     }
 }
 
