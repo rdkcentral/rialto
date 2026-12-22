@@ -18,6 +18,7 @@
  */
 
 #include "MediaPipelineService.h"
+#include "IMainThread.h"
 #include "IMediaPipelineServerInternal.h"
 #include "RialtoServerLogging.h"
 #include <exception>
@@ -31,8 +32,8 @@ namespace firebolt::rialto::server::service
 MediaPipelineService::MediaPipelineService(
     IPlaybackService &playbackService, std::shared_ptr<IMediaPipelineServerInternalFactory> &&mediaPipelineFactory,
     std::shared_ptr<IMediaPipelineCapabilitiesFactory> &&mediaPipelineCapabilitiesFactory,
-    IDecryptionService &decryptionService)
-    : m_playbackService{playbackService}, m_mediaPipelineFactory{mediaPipelineFactory},
+    IDecryptionService &decryptionService, const std::shared_ptr<IMainThread> &playbackThread)
+    : m_playbackService{playbackService}, m_playbackThread{playbackThread}, m_mediaPipelineFactory{mediaPipelineFactory},
       m_mediaPipelineCapabilities{mediaPipelineCapabilitiesFactory->createMediaPipelineCapabilities()},
       m_decryptionService{decryptionService}
 {
@@ -80,7 +81,7 @@ bool MediaPipelineService::createSession(int sessionId, const std::shared_ptr<IM
         auto shmBuffer = m_playbackService.getShmBuffer();
         m_mediaPipelines.emplace(
             std::make_pair(sessionId,
-                           m_mediaPipelineFactory->createMediaPipelineServerInternal(mediaPipelineClient,
+                           m_mediaPipelineFactory->createMediaPipelineServerInternal(mediaPipelineClient, m_playbackThread,
                                                                                      VideoRequirements{maxWidth, maxHeight},
                                                                                      sessionId, shmBuffer,
                                                                                      m_decryptionService)));

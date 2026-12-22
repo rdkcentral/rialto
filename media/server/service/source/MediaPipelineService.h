@@ -21,6 +21,7 @@
 #define FIREBOLT_RIALTO_SERVER_SERVICE_MEDIA_PIPELINE_SERVICE_H_
 
 #include "IDecryptionService.h"
+#include "IMainThread.h"
 #include "IMediaPipelineCapabilities.h"
 #include "IMediaPipelineServerInternal.h"
 #include "IMediaPipelineService.h"
@@ -45,7 +46,8 @@ public:
     MediaPipelineService(IPlaybackService &playbackService,
                          std::shared_ptr<IMediaPipelineServerInternalFactory> &&mediaPipelineFactory,
                          std::shared_ptr<IMediaPipelineCapabilitiesFactory> &&mediaPipelineCapabilitiesFactory,
-                         IDecryptionService &decryptionService);
+                         IDecryptionService &decryptionService,
+                         const std::shared_ptr<IMainThread> &playbackThread);
     ~MediaPipelineService() override;
     MediaPipelineService(const MediaPipelineService &) = delete;
     MediaPipelineService(MediaPipelineService &&) = delete;
@@ -107,6 +109,7 @@ public:
 
 private:
     IPlaybackService &m_playbackService;
+    std::shared_ptr<IMainThread> m_playbackThread;
     std::shared_ptr<IMediaPipelineServerInternalFactory> m_mediaPipelineFactory;
     std::shared_ptr<IMediaPipelineCapabilities> m_mediaPipelineCapabilities;
     IDecryptionService &m_decryptionService;
