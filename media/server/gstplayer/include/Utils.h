@@ -46,6 +46,7 @@ std::optional<std::string> getFirstFrameSignalName(const firebolt::rialto::wrapp
 GstCaps *createCapsFromMediaSource(const std::shared_ptr<firebolt::rialto::wrappers::IGstWrapper> &gstWrapper,
                                    const std::shared_ptr<firebolt::rialto::wrappers::IGlibWrapper> &glibWrapper,
                                    const std::unique_ptr<IMediaPipeline::MediaSource> &source);
+bool isSixChannelPcm(const std::unique_ptr<IMediaPipeline::MediaSource> &source);
 } // namespace firebolt::rialto::server
 
 #endif // FIREBOLT_RIALTO_SERVER_UTILS_H_
