@@ -41,6 +41,7 @@
 #include "ITimer.h"
 #include "RialtoMetrics.h"
 #include "RialtoServerLogging.h"
+#include "SessionServerCommon.h"
 #include "TypeConverters.h"
 #include "Utils.h"
 #include "WorkerThread.h"
@@ -209,7 +210,7 @@ std::shared_ptr<IGstGenericPlayerFactory> IGstGenericPlayerFactory::getFactory()
 
 std::unique_ptr<IGstGenericPlayer> GstGenericPlayerFactory::createGstGenericPlayer(
     IGstGenericPlayerClient *client, IDecryptionService &decryptionService, MediaType type,
-    const VideoRequirements &videoRequirements, bool isLive,
+    const VideoRequirements &videoRequirements, bool isLive, std::chrono::milliseconds playbackInfoTimer,
     const std::shared_ptr<firebolt::rialto::wrappers::IRdkGstreamerUtilsWrapperFactory> &rdkGstreamerUtilsWrapperFactory,
     const std::shared_ptr<IGstProfilerFactory> &gstProfilerFactory)
 {
@@ -248,10 +249,10 @@ std::unique_ptr<IGstGenericPlayer> GstGenericPlayerFactory::createGstGenericPlay
         }
 
         gstPlayer = std::make_unique<
-            GstGenericPlayer>(client, decryptionService, type, videoRequirements, isLive, gstWrapper, glibWrapper,
-                              rdkGstreamerUtilsWrapper, IGstInitialiser::instance(), std::make_unique<FlushWatcher>(),
-                              IGstSrcFactory::getFactory(), resolvedGstProfilerFactory,
-                              common::ITimerFactory::getFactory(),
+            GstGenericPlayer>(client, decryptionService, type, videoRequirements, isLive, playbackInfoTimer, gstWrapper,
+                              glibWrapper, rdkGstreamerUtilsWrapper, IGstInitialiser::instance(),
+                              std::make_unique<FlushWatcher>(), IGstSrcFactory::getFactory(),
+                              resolvedGstProfilerFactory, common::ITimerFactory::getFactory(),
                               std::make_unique<GenericPlayerTaskFactory>(client, gstWrapper, glibWrapper,
                                                                          rdkGstreamerUtilsWrapper,
                                                                          IGstTextTrackSinkFactory::createFactory()),
@@ -268,7 +269,7 @@ std::unique_ptr<IGstGenericPlayer> GstGenericPlayerFactory::createGstGenericPlay
 
 GstGenericPlayer::GstGenericPlayer(
     IGstGenericPlayerClient *client, IDecryptionService &decryptionService, MediaType type,
-    const VideoRequirements &videoRequirements, bool isLive,
+    const VideoRequirements &videoRequirements, bool isLive, std::chrono::milliseconds playbackInfoTimer,
     const std::shared_ptr<firebolt::rialto::wrappers::IGstWrapper> &gstWrapper,
     const std::shared_ptr<firebolt::rialto::wrappers::IGlibWrapper> &glibWrapper,
     const std::shared_ptr<firebolt::rialto::wrappers::IRdkGstreamerUtilsWrapper> &rdkGstreamerUtilsWrapper,
@@ -278,9 +279,10 @@ GstGenericPlayer::GstGenericPlayer(
     std::unique_ptr<IGenericPlayerTaskFactory> taskFactory, std::unique_ptr<IWorkerThreadFactory> workerThreadFactory,
     std::unique_ptr<IGstDispatcherThreadFactory> gstDispatcherThreadFactory,
     std::shared_ptr<IGstProtectionMetadataHelperFactory> gstProtectionMetadataFactory)
-    : m_gstPlayerClient(client), m_gstWrapper{gstWrapper}, m_glibWrapper{glibWrapper},
-      m_rdkGstreamerUtilsWrapper{rdkGstreamerUtilsWrapper}, m_gstProfilerFactory{gstProfilerFactory},
-      m_timerFactory{timerFactory}, m_taskFactory{std::move(taskFactory)}, m_flushWatcher{std::move(flushWatcher)}
+    : m_playbackInfoTimerInterval{playbackInfoTimer}, m_gstPlayerClient(client), m_gstWrapper{gstWrapper},
+      m_glibWrapper{glibWrapper}, m_rdkGstreamerUtilsWrapper{rdkGstreamerUtilsWrapper},
+      m_gstProfilerFactory{gstProfilerFactory}, m_timerFactory{timerFactory}, m_taskFactory{std::move(taskFactory)},
+      m_flushWatcher{std::move(flushWatcher)}
 {
     RIALTO_SERVER_LOG_DEBUG("GstGenericPlayer is constructed.");
 
@@ -453,6 +455,11 @@ void GstGenericPlayer::initMsePipeline()
 
 void GstGenericPlayer::resetWorkerThread()
 {
+    if (!m_workerThread)
+    {
+        return;
+    }
+
     // Shutdown task thread
     m_workerThread->enqueueTask(m_taskFactory->createShutdown(*this));
     m_workerThread->join();
@@ -885,8 +892,22 @@ void GstGenericPlayer::setSourceFlushed(const MediaSourceType &mediaSourceType)
 
 void GstGenericPlayer::notifyPlaybackInfo()
 {
+    notifyPlaybackInfo(false);
+}
+
+void GstGenericPlayer::notifyPlaybackInfo(bool force)
+{
+    static_cast<void>(force);
+    if (!m_gstPlayerClient)
+    {
+        return;
+    }
+
     PlaybackInfo info;
-    getPosition(info.currentPosition);
+    if (!getPosition(info.currentPosition))
+    {
+        return;
+    }
     m_context.streamPosition.store(info.currentPosition);
     if (m_context.audioFadeEnabled)
     {
@@ -896,6 +917,7 @@ void GstGenericPlayer::notifyPlaybackInfo()
     {
         getVolume(info.volume);
     }
+
     m_gstPlayerClient->notifyPlaybackInfo(info);
 }
 
@@ -2968,16 +2990,13 @@ void GstGenericPlayer::stopPositionReportingAndCheckAudioUnderflowTimer()
 
 void GstGenericPlayer::startNotifyPlaybackInfoTimer()
 {
-    static constexpr std::chrono::milliseconds kPlaybackInfoTimerMs{32};
     if (m_playbackInfoTimer && m_playbackInfoTimer->isActive())
     {
         return;
     }
 
-    notifyPlaybackInfo();
-
     const auto kNotifyPlaybackInfo = [this]() { notifyPlaybackInfo(); };
-    m_playbackInfoTimer = m_timerFactory->createTimer(kPlaybackInfoTimerMs, kNotifyPlaybackInfo,
+    m_playbackInfoTimer = m_timerFactory->createTimer(m_playbackInfoTimerInterval, kNotifyPlaybackInfo,
                                                       firebolt::rialto::common::TimerType::PERIODIC);
 }
 

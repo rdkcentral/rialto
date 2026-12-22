@@ -2902,6 +2902,11 @@ void GenericTasksTestsBase::shouldNotifyVideoUnderflow()
     EXPECT_CALL(testContext->m_gstPlayerClient, notifyBufferUnderflow(firebolt::rialto::MediaSourceType::VIDEO));
 }
 
+void GenericTasksTestsBase::shouldStopPlaybackInfoTimer()
+{
+    EXPECT_CALL(testContext->m_gstPlayer, stopNotifyPlaybackInfoTimer());
+}
+
 void GenericTasksTestsBase::shouldStopWorkerThread()
 {
     EXPECT_CALL(testContext->m_gstPlayer, stopWorkerThread());
@@ -3125,11 +3130,13 @@ void GenericTasksTestsBase::shouldReportPosition()
     EXPECT_CALL(testContext->m_gstPlayerClient, notifyPosition(kPosition));
 }
 
-void GenericTasksTestsBase::triggerReportPosition()
+void GenericTasksTestsBase::triggerReportPosition(bool positionAvailable)
 {
+    testContext->m_context.streamPosition.store(kPosition + 1);
     firebolt::rialto::server::tasks::generic::ReportPosition task{testContext->m_context, &testContext->m_gstPlayerClient,
                                                                   testContext->m_gstWrapper, testContext->m_gstPlayer};
     task.execute();
+    EXPECT_EQ(testContext->m_context.streamPosition.load(), positionAvailable ? kPosition : kPosition + 1);
 }
 
 void GenericTasksTestsBase::shouldFailToReportPosition()

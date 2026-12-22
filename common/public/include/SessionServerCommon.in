@@ -70,6 +70,7 @@ struct AppConfig
      * "/tmp/bar" In all cases the name can be retrieved with getAppConnectionInfo()
      */
     std::string clientDisplayName; /**< Socket name that Rialto client should connect to */
+    std::chrono::milliseconds playbackInfoTimer{250};
 };
 
 /**

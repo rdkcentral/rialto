@@ -131,7 +131,8 @@ public:
 
     void mediaPipelineWillPing();
 
-    void mediaPipelineFactoryWillCreateMediaPipeline();
+    void mediaPipelineFactoryWillCreateMediaPipeline(
+        std::chrono::milliseconds playbackInfoTimer = firebolt::rialto::common::AppConfig{}.playbackInfoTimer);
     void mediaPipelineFactoryWillReturnNullptr();
 
     void playbackServiceWillReturnActive();
@@ -140,6 +141,7 @@ public:
     void playbackServiceWillReturnSharedMemoryBuffer();
 
     void createMediaPipelineShouldSuccess();
+    void configurePlaybackInfoTimer(std::chrono::milliseconds playbackInfoTimer);
     void createMediaPipelineShouldFailWhenMediaPipelineCapabilitiesFactoryReturnsNullptr();
 
     void createSessionShouldSucceed();
