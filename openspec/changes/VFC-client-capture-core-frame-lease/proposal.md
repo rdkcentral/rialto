@@ -11,6 +11,7 @@ For GL/Vulkan adapters, raw capture frames exist as interface (IVideoFrame), but
 - Add a client capture core that implements `IVideoFrameCapture`:
   - `getCapabilities()` reports the raw capture capabilities, including the admitted slot count.
   - `acquireCurrentFrame()` acquires the current frame over IPC, builds a `VideoFrame` with its lease, and returns the matching `VideoFrameCaptureStatus` (`OK`, `NO_NEW_FRAME`, `NO_FRAME`, `SESSION_NOT_READY`, `NO_RESOURCES`, `FATAL_ERROR`).
+- Handle DMA-BUF file descriptors the same way the existing shared-memory path does (`ControlIpc::getSharedMemory()` hands the received raw FD to `SharedMemoryHandle`). The IPC layer passes the received raw FDs to the `VideoFrame`, which takes ownership and closes each one exactly once when the frame is destroyed. The raw `DmaBufObject::fd` that the frame exposes is a borrowed view, valid while the frame is alive. Slot lease and FD lifetime stay separate, and both end with the last reference to the frame.
 - Share lease state between the capture core and its frames, so a frame can still release its slot after the capture has been destroyed.
 - Implement `IVideoFrameCaptureFactory` so the application can create a capture instance.
 - Let the GL and Vulkan adapters keep a `shared_ptr<IVideoFrame>` in their frames. The slot is then released automatically when the last adapted frame is dropped, and the adapters need no release logic of their own.
@@ -36,8 +37,7 @@ Dependencies:
 Out of scope:
 - GL/EGL and Vulkan import, and the graphics-resource owners for textures and images (R12, R13).
 - Server capture service, pool admission and teardown (R5 to R10).
-- The decision on ownership of the raw `DmaBufObject::fd`, which is still open and will be settled with the architect. This change keeps frame lifetime separate from FD lifetime so the decision can be applied later.
-- A `getPool` call is not needed for this work. The slot count comes from the capture capabilities.
+- Whether the client needs the internal `getPool` IPC call, or can take the slot count from the capture capabilities, is a design question to settle in `design.md`. It is not part of the public API either way.
 
 Required tests: unit tests for exactly-once release (destructor and `release()`), late release after the capture is gone, release from another thread, and each acquire status mapping. Component tests follow once the server side exists.
 
