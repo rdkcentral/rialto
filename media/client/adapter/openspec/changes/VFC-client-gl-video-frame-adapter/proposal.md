@@ -8,9 +8,10 @@ Applications that render with OpenGL need a way to import Rialto's raw captured 
 
 - Implement `IGLVideoFrameAdapterFactory` and `IGLVideoFrameAdapter` using the EGL display and GL context supplied by the application.
 - Import each supported raw `IVideoFrame` into the GL texture resource or resources described by `GLVideoFrame`, using its DMA-BUF objects, planes, DRM format and modifier, visible region, and colour description.
-- Populate `GLVideoFrame` metadata and `GLVideoFrameCaptureCaps` consistently with the imported frame and the underlying capture capabilities.
+- Populate `GLVideoFrame` metadata and adapter capabilities consistently with the imported frame and the GL implementation. `maxConcurrentFrames` must not exceed the raw capture's admitted slot count; resource count, protected-content support, and HDR support must reflect capabilities the GL adapter actually provides rather than being inferred from raw capture caps.
 - Keep the raw `IVideoFrame` referenced by each returned `GLVideoFrame`, so its frame lease and DMA-BUF descriptors remain alive for the lifetime of the adapted frame.
-- Give each returned GL frame an owner for its EGL/GL resources. Retire those resources according to the EGL/GL context requirements when the last GL frame reference is released; the exact cleanup mechanism and threading constraints are defined in the design.
+- Give each returned GL frame an opaque, shared RAII resource owner for its EGL images and GL textures. The owner is part of the returned frame's lifetime, so copying the frame retains the resources as well. Retire resources only through a valid GL-context cleanup path; the design must specify how cleanup is dispatched if the last frame reference is released on a thread without the context current.
+- Require the application to retain the `GLVideoFrame` until all GPU work using its textures has completed. The adapter does not track arbitrary application GL submissions; the design must define the completion/fence expectation and ensure that slot release and resource cleanup cannot precede completion.
 - Validate the input frame and report unsupported formats, invalid data, resource failures, and capture errors using `VideoFrameCaptureStatus`. Define the precise status mapping and cleanup behaviour in the design and tests.
 - Keep this work client-side and GL/EGL-specific. It does not change the raw public capture contract, the server capture implementation, or the Vulkan adapter.
 
@@ -40,6 +41,6 @@ Out of scope:
 - Server-side capture, HAL integration, pool admission, and protocol changes.
 - Changing how DMA-BUF FDs are received or owned by the raw client frame. The adapter borrows them while the raw frame is retained and must not close the frame-owned descriptors.
 
-Required tests cover factory and argument validation, supported and unsupported frame layouts, metadata conversion, import failure cleanup, capability reporting, and retention/release of both the raw frame lease and GL resources.
+Required tests cover factory and argument validation, supported and unsupported frame layouts, metadata conversion, adapter capability reporting, import failure cleanup, raw-frame/FD retention, resource-owner lifetime, and cleanup when the final frame reference is released without the GL context current.
 
 Ticket: RDKEMW-30020 (R12).
