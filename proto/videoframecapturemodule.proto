@@ -35,18 +35,6 @@ package firebolt.rialto;
 option cc_generic_services = true;
 
 /**
- * @brief Graphics API the client queries capabilities for.
- *
- * Not named GraphicsAPIType: this proto's package is firebolt.rialto, so that name would clash with the public
- * firebolt::rialto::GraphicsAPIType in IVideoFrameCapture.h. Only the type name differs; the wire is unaffected.
- */
-enum VideoFrameCaptureGraphicsAPIType {
-    GRAPHICS_API_TYPE_UNKNOWN = 0;
-    GRAPHICS_API_TYPE_GL = 1;
-    GRAPHICS_API_TYPE_VULKAN = 2;
-}
-
-/**
  * @brief Result of a Video Frame Capture operation.
  *
  * Not named VideoFrameCaptureStatus: this would clash with the public firebolt::rialto::VideoFrameCaptureStatus
@@ -64,25 +52,25 @@ enum VideoFrameCaptureWireStatus {
 }
 
 /**
- * @fn getCapabilities(int session_id, int source_id, VideoFrameCaptureGraphicsAPIType api)
- * @brief Returns platform capture support and limits for the capture of the given source.
+ * @fn getCapabilities(int session_id, int source_id)
+ * @brief Returns the capture capabilities for the capture of the given source.
  *
- * Returns SESSION_NOT_READY until the capture session has been admitted. max_concurrent_frames is the
- * admitted slot count.
+ * Returns SESSION_NOT_READY until the capture session has been admitted. The fields map one-to-one to
+ * VideoFrameCaptureCaps; admitted_slots is the slot count chosen by Rialto.
  */
 message GetVideoFrameCaptureCapabilitiesRequest {
     optional int32 session_id = 1 [default = -1];
     optional int32 source_id = 2 [default = -1];
-    optional VideoFrameCaptureGraphicsAPIType api = 3 [default = GRAPHICS_API_TYPE_UNKNOWN];
 }
 message GetVideoFrameCaptureCapabilitiesResponse {
     optional VideoFrameCaptureWireStatus status = 1 [default = VIDEO_FRAME_CAPTURE_WIRE_STATUS_FATAL_ERROR];
-    optional uint32 max_concurrent_frames = 2;
-    optional uint32 max_resources_per_frame = 3;
-    optional uint32 supports_protected_content = 4;
-    optional uint32 supports_hdr = 5;
-    repeated uint32 drm_fourccs = 6;     // DRM fourcc codes the platform may output
-    repeated uint64 drm_modifiers = 7;   // DRM format modifiers the platform may output
+    optional uint32 drm_format = 2;
+    optional uint64 drm_modifier = 3;
+    optional uint32 maximum_content_width = 4;
+    optional uint32 maximum_content_height = 5;
+    optional uint32 minimum_slots = 6;
+    optional uint32 maximum_slots = 7;
+    optional uint32 admitted_slots = 8;
 }
 
 /**
