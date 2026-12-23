@@ -21,7 +21,6 @@
 #define FIREBOLT_RIALTO_IPC_IPC_SERVICE_EXECUTOR_H_
 
 #include <condition_variable>
-#include <cstddef>
 #include <deque>
 #include <functional>
 #include <mutex>
@@ -37,14 +36,6 @@ namespace firebolt::rialto::ipc
 class ServiceExecutor
 {
 public:
-    /**
-     * @brief The maximum number of tasks that can wait in the queue.
-     *
-     * Rialto clients wait for the reply before they send the next request on the same thread, so in normal use only a
-     * few tasks are queued. The limit protects the server from a client that does not wait.
-     */
-    static constexpr size_t kMaxQueuedTasks{128};
-
     /**
      * @brief Starts the executor thread.
      */
@@ -62,10 +53,8 @@ public:
 
     /**
      * @brief Queues a task. Tasks run in the order they were queued.
-     *
-     * @retval true if the task was queued, false if the queue is full.
      */
-    bool enqueue(std::function<void()> &&task);
+    void enqueue(std::function<void()> &&task);
 
     /**
      * @brief Blocks until the queue is empty and no task is running.

@@ -1036,19 +1036,10 @@ void ServerImpl::processMethodCall(const std::shared_ptr<ClientImpl> &client, co
             return;
         }
 
-        const bool kIsQueued = kExecutor->enqueue(
+        kExecutor->enqueue(
             [this, service = std::move(service), kMethod, client, kSerialId, requestMessage = std::move(requestMessage),
              requestFds = std::move(requestFds), kNoReply]()
             { callServiceMethodOnExecutor(service, kMethod, client, kSerialId, requestMessage.get(), kNoReply); });
-        if (!kIsQueued)
-        {
-            RIALTO_IPC_LOG_ERROR("too many calls are waiting for service '%s', rejecting method '%s'",
-                                 kServiceName.c_str(), kMethodName.c_str());
-            if (!kNoReply)
-            {
-                sendErrorReply(client, kSerialId, "Too many calls are waiting for service '%s'", kServiceName.c_str());
-            }
-        }
     }
 }
 

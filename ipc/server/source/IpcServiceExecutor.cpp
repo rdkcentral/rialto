@@ -43,18 +43,13 @@ ServiceExecutor::~ServiceExecutor()
     }
 }
 
-bool ServiceExecutor::enqueue(std::function<void()> &&task)
+void ServiceExecutor::enqueue(std::function<void()> &&task)
 {
     {
         std::lock_guard<std::mutex> lock{m_mutex};
-        if (m_tasks.size() >= kMaxQueuedTasks)
-        {
-            return false;
-        }
         m_tasks.push_back(std::move(task));
     }
     m_taskCv.notify_one();
-    return true;
 }
 
 void ServiceExecutor::waitUntilIdle()

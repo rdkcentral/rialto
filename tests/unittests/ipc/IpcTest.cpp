@@ -18,7 +18,6 @@
  */
 
 #include "ClientStub.h"
-#include "IpcServiceExecutor.h"
 #include "ServerStub.h"
 #include "TestClientMock.h"
 #include "TestModuleMock.h"
@@ -387,37 +386,4 @@ TEST_F(RialtoIpcServiceExecutorTest, HandlerThrowsExceptionAfterReplyOnServiceEx
 
     EXPECT_TRUE(m_clientStub->sendSingleVarRequest(m_int));
     EXPECT_TRUE(m_clientStub->sendSingleVarRequest(m_int));
-}
-
-/**
- * Test that a request is rejected with an error if too many requests wait for the service executor.
- */
-TEST_F(RialtoIpcServiceExecutorTest, RequestIsRejectedWhenServiceExecutorQueueIsFull)
-{
-    std::promise<void> handlerStarted;
-    std::future<void> handlerStartedFuture{handlerStarted.get_future()};
-    std::promise<void> releaseHandler;
-    std::shared_future<void> releaseHandlerFuture{releaseHandler.get_future().share()};
-
-    EXPECT_CALL(*m_testModuleMock, TestRequestSingleVarNoReply(_, SingleVarRequestMatcher(m_int), _, _))
-        .Times(static_cast<int>(ServiceExecutor::kMaxQueuedTasks) + 1)
-        .WillOnce(InvokeWithoutArgs(
-            [&handlerStarted, releaseHandlerFuture]()
-            {
-                handlerStarted.set_value();
-                releaseHandlerFuture.wait_for(kTimeout);
-            }))
-        .WillRepeatedly(Return());
-
-    EXPECT_TRUE(m_clientStub->sendSingleVarRequestWithNoReply(m_int));
-    EXPECT_EQ(std::future_status::ready, handlerStartedFuture.wait_for(kTimeout));
-    for (size_t i = 0; i < ServiceExecutor::kMaxQueuedTasks; ++i)
-    {
-        EXPECT_TRUE(m_clientStub->sendSingleVarRequestWithNoReply(m_int));
-    }
-
-    // The handler of this request must not be called
-    EXPECT_FALSE(m_clientStub->sendSingleVarRequest(m_int));
-
-    releaseHandler.set_value();
 }

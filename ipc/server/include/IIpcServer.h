@@ -233,9 +233,6 @@ public:
      *
      * Must be called before process() is first called.
      *
-     * The number of calls that can wait for the service thread is limited. A call over the limit is not handled and an
-     * error is returned to the client.
-     *
      * @param[in] serviceName : Full name of the protobuf service (google::protobuf::ServiceDescriptor::full_name()).
      *
      * @retval true if the service thread was created, false otherwise (calls then stay on the IPC thread).
