@@ -76,6 +76,10 @@ enum class MediaSourceType
     VIDEO,
     SUBTITLE
 };
+constexpr std::size_t getMediaSourceTypeCount()
+{
+    return static_cast<std::size_t>(MediaSourceType::SUBTITLE) + 1U;
+}
 
 /**
  * @brief Shows the types of source configuration.

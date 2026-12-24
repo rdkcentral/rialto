@@ -28,6 +28,7 @@
 #include "ITimer.h"
 #include "NeedDataDelayCalculator.h"
 #include <map>
+#include <array>
 #include <memory>
 #include <shared_mutex>
 #include <string>
@@ -268,9 +269,9 @@ protected:
     PlaybackState m_currentPlaybackState;
 
     /**
-     * @brief Map containing scheduled need media data requests.
+     * @brief Array containing scheduled need media data requests.
      */
-    std::unordered_map<MediaSourceType, std::unique_ptr<firebolt::rialto::common::ITimer>> m_needMediaDataTimers;
+    std::array<std::unique_ptr<firebolt::rialto::common::ITimer>, getMediaSourceTypeCount()> m_needMediaDataTimers;
 
     /**
      * @brief Currently attached sources
