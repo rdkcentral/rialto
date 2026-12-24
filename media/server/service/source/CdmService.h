@@ -27,6 +27,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -96,7 +97,16 @@ private:
     std::map<int, std::unique_ptr<IMediaKeysServerInternal>> m_mediaKeys;
     std::map<int, std::shared_ptr<IMediaKeysClient>> m_mediaKeysClients;
     std::map<int32_t, MediaKeySessionInfo> m_sessionInfo;
+    /**
+     * @brief Protects m_mediaKeys and m_mediaKeysClients, and serialises all calls to the MediaKeys objects.
+     *        Lock order: m_mediaKeysMutex before m_sessionInfoMutex.
+     */
     std::mutex m_mediaKeysMutex;
+    /**
+     * @brief Protects m_sessionInfo only. Never held while calling into the MediaKeys objects, so the
+     *        session usage counters (taken per encrypted sample) do not wait for ongoing DRM operations.
+     */
+    std::mutex m_sessionInfoMutex;
 
     MediaKeyErrorStatus removeKeySessionInternal(int mediaKeysHandle, int32_t keySessionId);
 };
