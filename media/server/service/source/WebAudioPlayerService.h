@@ -20,6 +20,7 @@
 #ifndef FIREBOLT_RIALTO_SERVER_SERVICE_WEB_AUDIO_PLAYER_SERVICE_H_
 #define FIREBOLT_RIALTO_SERVER_SERVICE_WEB_AUDIO_PLAYER_SERVICE_H_
 
+#include "IMainThread.h"
 #include "IPlaybackService.h"
 #include "IWebAudioPlayerServerInternal.h"
 #include "IWebAudioPlayerService.h"
@@ -40,7 +41,8 @@ class WebAudioPlayerService : public IWebAudioPlayerService
 {
 public:
     WebAudioPlayerService(IPlaybackService &playbackService,
-                          std::shared_ptr<IWebAudioPlayerServerInternalFactory> &&webAudioPlayerFactory);
+                          std::shared_ptr<IWebAudioPlayerServerInternalFactory> &&webAudioPlayerFactory,
+                          const std::shared_ptr<IMainThread> &playbackThread);
     ~WebAudioPlayerService() override;
     WebAudioPlayerService(const WebAudioPlayerService &) = delete;
     WebAudioPlayerService(WebAudioPlayerService &&) = delete;
@@ -68,6 +70,7 @@ public:
 private:
     IPlaybackService &m_playbackService;
     std::shared_ptr<IWebAudioPlayerServerInternalFactory> m_webAudioPlayerFactory;
+    std::shared_ptr<IMainThread> m_playbackThread;
     std::map<int, std::unique_ptr<IWebAudioPlayerServerInternal>> m_webAudioPlayers;
     std::mutex m_webAudioPlayerMutex;
 };
