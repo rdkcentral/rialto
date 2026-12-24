@@ -101,9 +101,10 @@ MediaFrameWriterV2::MediaFrameWriterV2(uint8_t *shmBuffer, const std::shared_ptr
 {
     RIALTO_COMMON_LOG_INFO("We are using a writer for Metadata V2");
 
-    // Zero memory
+    // Zero the metadata header only. The payload area (up to 7 MB for video) is not cleared: every frame is written
+    // as a length-prefixed record and the server reads exactly the number of frames reported in haveData, so stale
+    // bytes beyond the written records are never read.
     m_byteWriter.fillBytes(m_shmBuffer, shmInfo->metadataOffset, 0, shmInfo->maxMetadataBytes);
-    m_byteWriter.fillBytes(m_shmBuffer, m_dataOffset, 0, m_kMaxBytes);
 
     // Set metadata version
     m_byteWriter.writeUint32(m_shmBuffer, shmInfo->metadataOffset, kMetadataVersion);
