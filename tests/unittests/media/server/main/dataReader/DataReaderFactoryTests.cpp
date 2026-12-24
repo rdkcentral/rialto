@@ -93,8 +93,8 @@ TEST_F(DataReaderFactoryTests, shouldLimitDataReaderV2ToRegionLengthWithoutMetad
     const std::uint32_t kFrameSize{static_cast<std::uint32_t>(sizeof(std::uint32_t)) + shm[kHeaderSize] +
                                    static_cast<std::uint32_t>(kMediaData.size())};
 
-    auto reader = m_sut.createDataReader(kMediaSourceType, shm.data(), 0, kHeaderSize + kFrameSize, kNumFrames,
-                                         kIsBufferFull);
+    auto reader =
+        m_sut.createDataReader(kMediaSourceType, shm.data(), 0, kHeaderSize + kFrameSize, kNumFrames, kIsBufferFull);
     ASSERT_NE(nullptr, reader);
     EXPECT_EQ(1, reader->readData().size());
 

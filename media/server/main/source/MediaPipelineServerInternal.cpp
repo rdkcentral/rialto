@@ -976,9 +976,9 @@ bool MediaPipelineServerInternal::haveDataInternal(MediaSourceStatus status, uin
                                    status == MediaSourceStatus::EOS;
         const std::uint32_t kRegionLength{
             m_shmBuffer->getMaxDataLen(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_sessionId, mediaSourceType)};
-        std::shared_ptr<IDataReader> dataReader =
-            m_dataReaderFactory->createDataReader(mediaSourceType, buffer, regionOffset, kRegionLength, numFrames,
-                                                  kIsBufferFull);
+        std::shared_ptr<IDataReader> dataReader = m_dataReaderFactory->createDataReader(mediaSourceType, buffer,
+                                                                                        regionOffset, kRegionLength,
+                                                                                        numFrames, kIsBufferFull);
         if (!dataReader)
         {
             RIALTO_SERVER_LOG_ERROR("Metadata version not supported for %s request id: %u",
