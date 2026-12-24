@@ -24,6 +24,7 @@
 #include "IIpcServer.h"
 #include "IIpcServerFactory.h"
 #include "IpcServerControllerImpl.h"
+#include "IpcServiceExecutor.h"
 #include "SimpleBufferPool.h"
 
 #include "rialtoipc-transport.pb.h"
@@ -76,6 +77,9 @@ public:
     bool wait(int timeoutMSecs) override;
     bool process() override;
 
+    bool addServiceExecutor(const std::string &serviceName) override;
+    void stopServiceExecutors() override;
+
 protected:
     friend class ClientImpl;
     bool sendEvent(uint64_t clientId, const std::shared_ptr<google::protobuf::Message> &message);
@@ -93,13 +97,24 @@ private:
 
     void processClientSocket(uint64_t clientId, unsigned events);
     void processClientMessage(const std::shared_ptr<ClientImpl> &client, const uint8_t *data, size_t dataLen,
-                              const std::vector<FileDescriptor> &fds = {});
+                              std::vector<FileDescriptor> &&fds = {});
 
     void processMethodCall(const std::shared_ptr<ClientImpl> &client, const transport::MethodCall &call,
-                           const std::vector<FileDescriptor> &fds);
+                           std::vector<FileDescriptor> &&fds);
 
     std::shared_ptr<ClientImpl> addClientSocket(int socketFd, const std::string &listeningSocketPath,
                                                 std::function<void(const std::shared_ptr<IClient> &)> disconnectedCb);
+
+    void callServiceMethod(const std::shared_ptr<google::protobuf::Service> &service,
+                           const google::protobuf::MethodDescriptor *method, ServerControllerImpl *controller,
+                           const google::protobuf::Message *request, bool noReply);
+    void callServiceMethodOnExecutor(const std::shared_ptr<google::protobuf::Service> &service,
+                                     const google::protobuf::MethodDescriptor *method,
+                                     const std::shared_ptr<ClientImpl> &client, uint64_t serialId,
+                                     const google::protobuf::Message *request, bool noReply);
+
+    std::shared_ptr<ServiceExecutor> getServiceExecutor(const std::string &serviceName) const;
+    void waitForServiceExecutorsIdle();
 
     void sendReply(uint64_t clientId, const std::shared_ptr<msghdr> &msg);
 
@@ -152,6 +167,9 @@ private:
     uint8_t m_recvCtrlBuf[SCM_MAX_FD * sizeof(int)];
 
     SimpleBufferPool m_sendBufPool;
+
+    mutable std::mutex m_serviceExecutorsLock;
+    std::map<std::string, std::shared_ptr<ServiceExecutor>> m_serviceExecutors;
 };
 
 } // namespace firebolt::rialto::ipc
