@@ -203,9 +203,9 @@ createSegment(const firebolt::rialto::MediaSegmentMetadata &metadata, const fire
 namespace firebolt::rialto::server
 {
 DataReaderV2::DataReaderV2(const MediaSourceType &mediaSourceType, std::uint8_t *buffer, std::uint32_t dataOffset,
-                           std::uint32_t numFrames, bool isBufferFull)
-    : m_mediaSourceType{mediaSourceType}, m_buffer{buffer}, m_dataOffset{dataOffset}, m_numFrames{numFrames},
-      m_isBufferFull{isBufferFull}
+                           std::uint32_t dataLength, std::uint32_t numFrames, bool isBufferFull)
+    : m_mediaSourceType{mediaSourceType}, m_buffer{buffer}, m_dataOffset{dataOffset}, m_dataLength{dataLength},
+      m_numFrames{numFrames}, m_isBufferFull{isBufferFull}
 {
     RIALTO_SERVER_LOG_DEBUG("Detected Metadata in Version 2. Media source type: %s",
                             common::convertMediaSourceType(m_mediaSourceType));
@@ -215,12 +215,28 @@ IMediaPipeline::MediaSegmentVector DataReaderV2::readData() const
 {
     IMediaPipeline::MediaSegmentVector mediaSegments;
     uint8_t *currentReadPosition{m_buffer + m_dataOffset};
+    std::uint32_t bytesLeft{m_dataLength};
     for (auto i = 0U; i < m_numFrames; ++i)
     {
-        std::uint32_t *metadataSize{reinterpret_cast<uint32_t *>(currentReadPosition)};
-        currentReadPosition += sizeof(uint32_t);
+        if (bytesLeft < sizeof(std::uint32_t))
+        {
+            RIALTO_SERVER_LOG_ERROR("No space left for metadata size of %s frame %u/%u",
+                                    common::convertMediaSourceType(m_mediaSourceType), i, m_numFrames);
+            return IMediaPipeline::MediaSegmentVector{};
+        }
+        const std::uint32_t metadataSize{*reinterpret_cast<const std::uint32_t *>(currentReadPosition)};
+        currentReadPosition += sizeof(metadataSize);
+        bytesLeft -= sizeof(metadataSize);
+
+        // Protobuf throws an exception, when size is bigger than max int
+        if (metadataSize > bytesLeft)
+        {
+            RIALTO_SERVER_LOG_ERROR("Invalid metadata size: %u of %s frame %u/%u, bytes left: %u", metadataSize,
+                                    common::convertMediaSourceType(m_mediaSourceType), i, m_numFrames, bytesLeft);
+            return IMediaPipeline::MediaSegmentVector{};
+        }
         MediaSegmentMetadata metadata;
-        if (!metadata.ParseFromArray(currentReadPosition, *metadataSize))
+        if (!metadata.ParseFromArray(currentReadPosition, static_cast<int>(metadataSize)))
         {
             RIALTO_SERVER_LOG_ERROR("Metadata parsing failed!");
             return IMediaPipeline::MediaSegmentVector{};
@@ -231,9 +247,18 @@ IMediaPipeline::MediaSegmentVector DataReaderV2::readData() const
             RIALTO_SERVER_LOG_ERROR("Segment parsing failed!");
             return IMediaPipeline::MediaSegmentVector{};
         }
-        currentReadPosition += *metadataSize;
+        currentReadPosition += metadataSize;
+        bytesLeft -= metadataSize;
+
+        if (metadata.length() > bytesLeft)
+        {
+            RIALTO_SERVER_LOG_ERROR("Invalid data length: %u of %s frame %u/%u, bytes left: %u", metadata.length(),
+                                    common::convertMediaSourceType(m_mediaSourceType), i, m_numFrames, bytesLeft);
+            return IMediaPipeline::MediaSegmentVector{};
+        }
         newSegment->setData(metadata.length(), currentReadPosition);
         currentReadPosition += metadata.length();
+        bytesLeft -= metadata.length();
         mediaSegments.emplace_back(std::move(newSegment));
     }
     return mediaSegments;
