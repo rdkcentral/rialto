@@ -307,7 +307,7 @@ bool MediaPipelineServerInternal::removeSourceInternal(int32_t id)
     m_gstPlayer->removeSource(type);
     m_needMediaDataTimers[static_cast<std::size_t>(type)].reset();
     m_noAvailableSamplesCounter.erase(type);
-    m_isMediaTypeEosMap.erase(type);
+    m_isMediaTypeEosMap[static_cast<std::size_t>(type)] = false;
 
     m_attachedSources.erase(sourceIter);
     return true;
@@ -463,10 +463,7 @@ bool MediaPipelineServerInternal::setPositionInternal(int64_t position)
     m_gstPlayer->setPosition(position);
 
     // Reset Eos on seek
-    for (auto &isMediaTypeEos : m_isMediaTypeEosMap)
-    {
-        isMediaTypeEos.second = false;
-    }
+    m_isMediaTypeEosMap.reset();
 
     m_needDataDelayCalculator.resetMediaDataDelay();
 
@@ -668,7 +665,7 @@ bool MediaPipelineServerInternal::haveDataInternal(MediaSourceStatus status, uin
     if (status == MediaSourceStatus::EOS)
     {
         m_gstPlayer->setEos(mediaSourceType);
-        m_isMediaTypeEosMap[mediaSourceType] = true;
+        m_isMediaTypeEosMap[static_cast<std::size_t>(mediaSourceType)] = true;
     }
 
     return true;
@@ -770,7 +767,7 @@ bool MediaPipelineServerInternal::haveDataInternal(MediaSourceStatus status, uin
     if (status == MediaSourceStatus::EOS)
     {
         m_gstPlayer->setEos(mediaSourceType);
-        m_isMediaTypeEosMap[mediaSourceType] = true;
+        m_isMediaTypeEosMap[static_cast<std::size_t>(mediaSourceType)] = true;
     }
 
     return true;
@@ -1169,11 +1166,7 @@ bool MediaPipelineServerInternal::flushInternal(int32_t sourceId, bool resetTime
     m_needMediaDataTimers[static_cast<std::size_t>(sourceIter->first)].reset();
 
     // Reset Eos on flush
-    auto it = m_isMediaTypeEosMap.find(sourceIter->first);
-    if (it != m_isMediaTypeEosMap.end() && it->second)
-    {
-        it->second = false;
-    }
+    m_isMediaTypeEosMap[static_cast<std::size_t>(sourceIter->first)] = false;
 
     return true;
 }
@@ -1209,11 +1202,7 @@ bool MediaPipelineServerInternal::setSourcePositionInternal(int32_t sourceId, in
     m_gstPlayer->setSourcePosition(sourceIter->first, position, resetTime, appliedRate, stopPosition);
 
     // Reset Eos on seek
-    auto it = m_isMediaTypeEosMap.find(sourceIter->first);
-    if (it != m_isMediaTypeEosMap.end() && it->second)
-    {
-        it->second = false;
-    }
+    m_isMediaTypeEosMap[static_cast<std::size_t>(sourceIter->first)] = false;
 
     return true;
 }
@@ -1450,8 +1439,8 @@ bool MediaPipelineServerInternal::notifyNeedMediaDataInternal(MediaSourceType me
                                common::convertMediaSourceType(mediaSourceType));
         return false;
     }
-    auto it = m_isMediaTypeEosMap.find(mediaSourceType);
-    if (it != m_isMediaTypeEosMap.end() && it->second)
+
+    if (m_isMediaTypeEosMap[static_cast<std::size_t>(mediaSourceType)])
     {
         RIALTO_SERVER_LOG_INFO("EOS, NeedMediaData not needed for %s", common::convertMediaSourceType(mediaSourceType));
         return false;
@@ -1498,8 +1487,8 @@ bool MediaPipelineServerInternal::notifyNeedMediaDataWithDelayInternal(MediaSour
                                common::convertMediaSourceType(mediaSourceType));
         return false;
     }
-    auto it = m_isMediaTypeEosMap.find(mediaSourceType);
-    if (it != m_isMediaTypeEosMap.end() && it->second)
+
+    if (m_isMediaTypeEosMap[static_cast<std::size_t>(mediaSourceType)])
     {
         RIALTO_SERVER_LOG_INFO("EOS, NeedMediaData not needed for %s", common::convertMediaSourceType(mediaSourceType));
         return false;
