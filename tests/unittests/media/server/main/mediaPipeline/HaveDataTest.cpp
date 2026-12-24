@@ -29,6 +29,7 @@ class RialtoServerMediaPipelineHaveDataTest : public MediaPipelineTestBase
 {
 protected:
     const uint32_t m_kNumFrames{3};
+    const uint32_t m_kRegionLength{1024};
     const uint32_t m_kNeedDataRequestId{0};
     const bool m_kIsBufferFull{true};
     const std::chrono::milliseconds m_kDefaultNeedMediaDataResendTimeout{15};
@@ -358,8 +359,11 @@ TEST_F(RialtoServerMediaPipelineHaveDataTest, ServerInternalHaveDataFailureDueTo
     EXPECT_CALL(*m_sharedMemoryBufferMock, getDataOffset(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_kSessionId,
                                                          firebolt::rialto::MediaSourceType::VIDEO))
         .WillOnce(Return(offset));
-    EXPECT_CALL(*m_dataReaderFactoryMock,
-                createDataReader(firebolt::rialto::MediaSourceType::VIDEO, &data, offset, m_kNumFrames, m_kIsBufferFull))
+    EXPECT_CALL(*m_sharedMemoryBufferMock, getMaxDataLen(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_kSessionId,
+                                                         firebolt::rialto::MediaSourceType::VIDEO))
+        .WillOnce(Return(m_kRegionLength));
+    EXPECT_CALL(*m_dataReaderFactoryMock, createDataReader(firebolt::rialto::MediaSourceType::VIDEO, &data, offset,
+                                                           m_kRegionLength, m_kNumFrames, m_kIsBufferFull))
         .WillOnce(Return(dataReader));
     EXPECT_CALL(*m_mediaPipelineClientMock, notifyPlaybackState(PlaybackState::FAILURE));
     EXPECT_FALSE(m_mediaPipeline->haveData(status, m_kNumFrames, m_kNeedDataRequestId));
@@ -382,8 +386,11 @@ TEST_F(RialtoServerMediaPipelineHaveDataTest, ServerInternalHaveDataSuccess)
     EXPECT_CALL(*m_sharedMemoryBufferMock, getDataOffset(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_kSessionId,
                                                          firebolt::rialto::MediaSourceType::VIDEO))
         .WillOnce(Return(offset));
-    EXPECT_CALL(*m_dataReaderFactoryMock,
-                createDataReader(firebolt::rialto::MediaSourceType::VIDEO, &data, offset, m_kNumFrames, m_kIsBufferFull))
+    EXPECT_CALL(*m_sharedMemoryBufferMock, getMaxDataLen(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_kSessionId,
+                                                         firebolt::rialto::MediaSourceType::VIDEO))
+        .WillOnce(Return(m_kRegionLength));
+    EXPECT_CALL(*m_dataReaderFactoryMock, createDataReader(firebolt::rialto::MediaSourceType::VIDEO, &data, offset,
+                                                           m_kRegionLength, m_kNumFrames, m_kIsBufferFull))
         .WillOnce(Return(dataReader));
     EXPECT_CALL(*m_gstPlayerMock, attachSamples(dataReader));
     EXPECT_TRUE(m_mediaPipeline->haveData(status, m_kNumFrames, m_kNeedDataRequestId));
@@ -406,8 +413,11 @@ TEST_F(RialtoServerMediaPipelineHaveDataTest, ServerInternalHaveDataSuccessWithS
     EXPECT_CALL(*m_sharedMemoryBufferMock, getDataOffset(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_kSessionId,
                                                          firebolt::rialto::MediaSourceType::VIDEO))
         .WillOnce(Return(offset));
-    EXPECT_CALL(*m_dataReaderFactoryMock,
-                createDataReader(firebolt::rialto::MediaSourceType::VIDEO, &data, offset, m_kNumFrames, m_kIsBufferFull))
+    EXPECT_CALL(*m_sharedMemoryBufferMock, getMaxDataLen(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_kSessionId,
+                                                         firebolt::rialto::MediaSourceType::VIDEO))
+        .WillOnce(Return(m_kRegionLength));
+    EXPECT_CALL(*m_dataReaderFactoryMock, createDataReader(firebolt::rialto::MediaSourceType::VIDEO, &data, offset,
+                                                           m_kRegionLength, m_kNumFrames, m_kIsBufferFull))
         .WillOnce(Return(dataReader));
     EXPECT_CALL(*m_gstPlayerMock, attachSamples(dataReader));
     EXPECT_TRUE(m_mediaPipeline->haveData(status, m_kNumFrames, m_kNeedDataRequestId));
@@ -432,8 +442,11 @@ TEST_F(RialtoServerMediaPipelineHaveDataTest,
     EXPECT_CALL(*m_sharedMemoryBufferMock, getDataOffset(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_kSessionId,
                                                          firebolt::rialto::MediaSourceType::VIDEO))
         .WillOnce(Return(offset));
+    EXPECT_CALL(*m_sharedMemoryBufferMock, getMaxDataLen(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_kSessionId,
+                                                         firebolt::rialto::MediaSourceType::VIDEO))
+        .WillOnce(Return(m_kRegionLength));
     EXPECT_CALL(*m_dataReaderFactoryMock, createDataReader(firebolt::rialto::MediaSourceType::VIDEO, &data, offset,
-                                                           m_kNumFrames, kBufferIsNotFull))
+                                                           m_kRegionLength, m_kNumFrames, kBufferIsNotFull))
         .WillOnce(Return(dataReader));
     EXPECT_CALL(*m_gstPlayerMock, attachSamples(dataReader));
     EXPECT_TRUE(m_mediaPipeline->haveData(status, m_kNumFrames, m_kNeedDataRequestId));
@@ -456,8 +469,11 @@ TEST_F(RialtoServerMediaPipelineHaveDataTest, ServerInternalHaveDataAudioSuccess
     EXPECT_CALL(*m_sharedMemoryBufferMock, getDataOffset(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_kSessionId,
                                                          firebolt::rialto::MediaSourceType::AUDIO))
         .WillOnce(Return(offset));
-    EXPECT_CALL(*m_dataReaderFactoryMock,
-                createDataReader(firebolt::rialto::MediaSourceType::AUDIO, &data, offset, m_kNumFrames, m_kIsBufferFull))
+    EXPECT_CALL(*m_sharedMemoryBufferMock, getMaxDataLen(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_kSessionId,
+                                                         firebolt::rialto::MediaSourceType::AUDIO))
+        .WillOnce(Return(m_kRegionLength));
+    EXPECT_CALL(*m_dataReaderFactoryMock, createDataReader(firebolt::rialto::MediaSourceType::AUDIO, &data, offset,
+                                                           m_kRegionLength, m_kNumFrames, m_kIsBufferFull))
         .WillOnce(Return(dataReader));
     EXPECT_CALL(*m_gstPlayerMock, attachSamples(dataReader));
     EXPECT_TRUE(m_mediaPipeline->haveData(status, m_kNumFrames, m_kNeedDataRequestId));
@@ -480,8 +496,11 @@ TEST_F(RialtoServerMediaPipelineHaveDataTest, ServerInternalHaveDataSuccessWithE
     EXPECT_CALL(*m_sharedMemoryBufferMock, getDataOffset(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_kSessionId,
                                                          firebolt::rialto::MediaSourceType::VIDEO))
         .WillOnce(Return(offset));
-    EXPECT_CALL(*m_dataReaderFactoryMock,
-                createDataReader(firebolt::rialto::MediaSourceType::VIDEO, &data, offset, m_kNumFrames, m_kIsBufferFull))
+    EXPECT_CALL(*m_sharedMemoryBufferMock, getMaxDataLen(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, m_kSessionId,
+                                                         firebolt::rialto::MediaSourceType::VIDEO))
+        .WillOnce(Return(m_kRegionLength));
+    EXPECT_CALL(*m_dataReaderFactoryMock, createDataReader(firebolt::rialto::MediaSourceType::VIDEO, &data, offset,
+                                                           m_kRegionLength, m_kNumFrames, m_kIsBufferFull))
         .WillOnce(Return(dataReader));
     EXPECT_CALL(*m_gstPlayerMock, attachSamples(dataReader));
     EXPECT_CALL(*m_gstPlayerMock, setEos(firebolt::rialto::MediaSourceType::VIDEO));
