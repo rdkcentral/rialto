@@ -28,10 +28,11 @@
 #include "ITimer.h"
 #include "NeedDataDelayCalculator.h"
 #include <map>
+#include <bitset>
+#include <array>
 #include <memory>
 #include <shared_mutex>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace firebolt::rialto::server
@@ -268,9 +269,9 @@ protected:
     PlaybackState m_currentPlaybackState;
 
     /**
-     * @brief Map containing scheduled need media data requests.
+     * @brief Array containing scheduled need media data requests.
      */
-    std::unordered_map<MediaSourceType, std::unique_ptr<firebolt::rialto::common::ITimer>> m_needMediaDataTimers;
+    std::array<std::unique_ptr<firebolt::rialto::common::ITimer>, getMediaSourceTypeCount()> m_needMediaDataTimers;
 
     /**
      * @brief Currently attached sources
@@ -298,9 +299,9 @@ protected:
     bool m_IsLowLatencyAudioPlayer{false};
 
     /**
-     * @brief Map of flags used to check if Eos has been set on the media type for this playback
+     * @brief Bitset of flags used to check if Eos has been set on the media type for this playback
      */
-    std::map<MediaSourceType, bool> m_isMediaTypeEosMap;
+    std::bitset<getMediaSourceTypeCount()> m_isMediaTypeEosMap;
 
     /**
      * @brief Mutex to protect gstPlayer access in getPosition method
