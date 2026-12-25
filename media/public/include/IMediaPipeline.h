@@ -177,7 +177,7 @@ public:
     {
     public:
         ~MediaSourceAV() {}
-        std::unique_ptr<MediaSource> copy() const { return std::make_unique<MediaSourceAV>(*this); }
+        std::unique_ptr<MediaSource> copy() const override { return std::make_unique<MediaSourceAV>(*this); }
 
         /**
          * @brief Gets the segment alignment
@@ -308,7 +308,7 @@ public:
         ~MediaSourceVideo() {}
 
         MediaSourceType getType() const override { return MediaSourceType::VIDEO; }
-        std::unique_ptr<MediaSource> copy() const { return std::make_unique<MediaSourceVideo>(*this); }
+        std::unique_ptr<MediaSource> copy() const override { return std::make_unique<MediaSourceVideo>(*this); }
 
         /**
          * @brief Gets the width of the video
@@ -391,7 +391,10 @@ public:
         {
         }
         ~MediaSourceVideoDolbyVision() {}
-        std::unique_ptr<MediaSource> copy() const { return std::make_unique<MediaSourceVideoDolbyVision>(*this); }
+        std::unique_ptr<MediaSource> copy() const override
+        {
+            return std::make_unique<MediaSourceVideoDolbyVision>(*this);
+        }
 
         /**
          * @brief Gets the dolby vision profile
