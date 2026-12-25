@@ -38,6 +38,8 @@ const std::string kAppName{"YouTube"};
 constexpr auto kInitialState{firebolt::rialto::common::SessionServerState::ACTIVE};
 constexpr int kMaxPlaybackSessions{2};
 constexpr int kMaxWebAudioPlayers{1};
+constexpr std::chrono::milliseconds kDecryptionWaitTime{150};
+constexpr unsigned int kDecryptionMaxRetries{6};
 const std::array<int, 2> kSocketPair{1, 2};
 const int kDuplicatedSocket{3};
 constexpr pid_t kPid{123};
@@ -56,13 +58,13 @@ using testing::StrictMock;
 
 void SessionServerAppTests::createPreloadedAppSut()
 {
-    m_sut = std::make_shared<rialto::servermanager::common::SessionServerApp>(std::move(m_linuxWrapper),
-                                                                              m_timerFactoryMock,
-                                                                              m_sessionServerAppManagerMock,
-                                                                              kEnvironmentVariables, kSessionServerPath,
-                                                                              kSessionServerStartupTimeout,
-                                                                              kSocketPermissions, kSocketOwner,
-                                                                              kSocketGroup);
+    m_sut =
+        std::make_shared<rialto::servermanager::common::SessionServerApp>(std::move(m_linuxWrapper), m_timerFactoryMock,
+                                                                          m_sessionServerAppManagerMock,
+                                                                          kEnvironmentVariables, kSessionServerPath,
+                                                                          kSessionServerStartupTimeout,
+                                                                          kSocketPermissions, kSocketOwner, kSocketGroup,
+                                                                          kDecryptionWaitTime, kDecryptionMaxRetries);
     ASSERT_TRUE(m_sut);
     EXPECT_TRUE(m_sut->isPreloaded());
     EXPECT_EQ(kSocketPermissions, m_sut->getSessionManagementSocketPermissions());
@@ -74,20 +76,23 @@ void SessionServerAppTests::createPreloadedAppSut()
     EXPECT_EQ(-1, m_sut->getAppManagementSocketName());
     EXPECT_EQ(kMaxPlaybackSessions, m_sut->getMaxPlaybackSessions());
     EXPECT_EQ(kMaxWebAudioPlayers, m_sut->getMaxWebAudioPlayers());
+    EXPECT_EQ(kDecryptionWaitTime, m_sut->getDecryptionWaitTime());
+    EXPECT_EQ(kDecryptionMaxRetries, m_sut->getDecryptionMaxRetries());
 }
 
 void SessionServerAppTests::createAppSut(const firebolt::rialto::common::AppConfig &appConfig)
 {
     EXPECT_CALL(m_namedSocketMock, bind(_)).WillOnce(Return(true));
-    m_sut = std::make_shared<rialto::servermanager::common::SessionServerApp>(kAppName, kInitialState, appConfig,
-                                                                              std::move(m_linuxWrapper),
-                                                                              m_timerFactoryMock,
-                                                                              m_sessionServerAppManagerMock,
-                                                                              kEnvironmentVariablesWithLogPath,
-                                                                              kSessionServerPath,
-                                                                              kSessionServerStartupTimeout,
-                                                                              kSocketPermissions, kSocketOwner,
-                                                                              kSocketGroup, std::move(m_namedSocket));
+    m_sut =
+        std::make_shared<rialto::servermanager::common::SessionServerApp>(kAppName, kInitialState, appConfig,
+                                                                          std::move(m_linuxWrapper), m_timerFactoryMock,
+                                                                          m_sessionServerAppManagerMock,
+                                                                          kEnvironmentVariablesWithLogPath,
+                                                                          kSessionServerPath,
+                                                                          kSessionServerStartupTimeout,
+                                                                          kSocketPermissions, kSocketOwner, kSocketGroup,
+                                                                          kDecryptionWaitTime, kDecryptionMaxRetries,
+                                                                          std::move(m_namedSocket));
     ASSERT_TRUE(m_sut);
     EXPECT_FALSE(m_sut->isPreloaded());
     EXPECT_EQ(kSocketPermissions, m_sut->getSessionManagementSocketPermissions());
@@ -98,21 +103,24 @@ void SessionServerAppTests::createAppSut(const firebolt::rialto::common::AppConf
     EXPECT_EQ(-1, m_sut->getAppManagementSocketName());
     EXPECT_EQ(kMaxPlaybackSessions, m_sut->getMaxPlaybackSessions());
     EXPECT_EQ(kMaxWebAudioPlayers, m_sut->getMaxWebAudioPlayers());
+    EXPECT_EQ(kDecryptionWaitTime, m_sut->getDecryptionWaitTime());
+    EXPECT_EQ(kDecryptionMaxRetries, m_sut->getDecryptionMaxRetries());
     EXPECT_TRUE(m_sut->isNamedSocketInitialized());
 }
 
 void SessionServerAppTests::createAppSutWithDisabledTimer(const firebolt::rialto::common::AppConfig &appConfig)
 {
     EXPECT_CALL(m_namedSocketMock, bind(_)).WillOnce(Return(true));
-    m_sut = std::make_shared<rialto::servermanager::common::SessionServerApp>(kAppName, kInitialState, appConfig,
-                                                                              std::move(m_linuxWrapper),
-                                                                              m_timerFactoryMock,
-                                                                              m_sessionServerAppManagerMock,
-                                                                              kEnvironmentVariablesWithLogPath,
-                                                                              kSessionServerPath,
-                                                                              std::chrono::milliseconds{0},
-                                                                              kSocketPermissions, kSocketOwner,
-                                                                              kSocketGroup, std::move(m_namedSocket));
+    m_sut =
+        std::make_shared<rialto::servermanager::common::SessionServerApp>(kAppName, kInitialState, appConfig,
+                                                                          std::move(m_linuxWrapper), m_timerFactoryMock,
+                                                                          m_sessionServerAppManagerMock,
+                                                                          kEnvironmentVariablesWithLogPath,
+                                                                          kSessionServerPath,
+                                                                          std::chrono::milliseconds{0},
+                                                                          kSocketPermissions, kSocketOwner, kSocketGroup,
+                                                                          kDecryptionWaitTime, kDecryptionMaxRetries,
+                                                                          std::move(m_namedSocket));
     ASSERT_TRUE(m_sut);
     EXPECT_FALSE(m_sut->isPreloaded());
     EXPECT_EQ(kSocketPermissions, m_sut->getSessionManagementSocketPermissions());
@@ -121,6 +129,8 @@ void SessionServerAppTests::createAppSutWithDisabledTimer(const firebolt::rialto
     EXPECT_EQ(-1, m_sut->getAppManagementSocketName());
     EXPECT_EQ(kMaxPlaybackSessions, m_sut->getMaxPlaybackSessions());
     EXPECT_EQ(kMaxWebAudioPlayers, m_sut->getMaxWebAudioPlayers());
+    EXPECT_EQ(kDecryptionWaitTime, m_sut->getDecryptionWaitTime());
+    EXPECT_EQ(kDecryptionMaxRetries, m_sut->getDecryptionMaxRetries());
 }
 
 void SessionServerAppTests::willFailToInitialiseSockets() const

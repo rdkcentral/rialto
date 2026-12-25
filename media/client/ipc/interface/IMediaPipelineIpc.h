@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -24,6 +25,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "IMediaPipeline.h"
 #include "IMediaPipelineIpcClient.h"
@@ -202,6 +204,15 @@ public:
     virtual bool setReportDecodeErrors(int32_t sourceId, bool reportDecodeErrors) = 0;
 
     /**
+     * @brief Replaces the set of metric types the client is notified about.
+     *
+     * @param[in] types : The metric types to subscribe to. An empty vector disables metric notifications.
+     *
+     * @retval true on success.
+     */
+    virtual bool setMetricSubscription(const std::vector<MetricType> &types) = 0;
+
+    /**
      * @brief Gets the queued frames for this source.
      *
      * This method is synchronous, it gets the queued frames property
@@ -237,6 +248,9 @@ public:
      * @retval true on success.
      */
     virtual bool getStats(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames) = 0;
+
+    virtual bool getFrameCounters(int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
+                                  uint64_t &corruptedFrames, uint64_t &timestamp) = 0;
 
     /**
      * @brief Request new playback rate.
@@ -469,6 +483,15 @@ public:
      * @retval true on success.
      */
     virtual bool getUseBuffering(bool &useBuffering) = 0;
+
+    /**
+     * @brief Enables/disables batch decryption
+     *
+     * @param[in] batchDecryption      : true if batch decryption enabled.
+     *
+     * @retval true on success.
+     */
+    virtual bool setBatchDecryption(bool batchDecryption) = 0;
 
     /**
      * @brief Request to switch the source to the server backend.

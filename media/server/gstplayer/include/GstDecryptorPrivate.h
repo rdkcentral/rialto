@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -24,12 +25,20 @@
 #include "IGlibWrapper.h"
 #include "IGstProtectionMetadataHelper.h"
 #include "IGstWrapper.h"
+#include <chrono>
+#include <condition_variable>
+#include <functional>
 #include <gst/gst.h>
+#include <map>
 #include <memory>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace firebolt::rialto::server
 {
-class GstRialtoDecryptorPrivate
+class GstRialtoDecryptorPrivate : public IDecryptionServiceClient
 {
 public:
     /**
@@ -39,9 +48,14 @@ public:
      * @param[in] gstWrapperFactory     : The gstreamer wrapper factory.
      * @param[in] glibWrapperFactory    : The glib wrapper factory.
      */
-    GstRialtoDecryptorPrivate(GstBaseTransform *parentElement,
+    GstRialtoDecryptorPrivate(GstElement *parentElement,
                               const std::shared_ptr<firebolt::rialto::wrappers::IGstWrapperFactory> &gstWrapperFactory,
                               const std::shared_ptr<firebolt::rialto::wrappers::IGlibWrapperFactory> &glibWrapperFactory);
+
+    /**
+     * @brief The destructor.
+     */
+    ~GstRialtoDecryptorPrivate() override;
 
     /**
      * @brief Decrypts the gst buffer.
@@ -67,7 +81,98 @@ public:
      */
     void setProtectionMetadataWrapper(std::unique_ptr<IGstProtectionMetadataHelper> &&metadataWrapper);
 
-private:
+    /**
+     * @brief Informs GstRialtoDecryptorPrivate that state change to null was requested
+     */
+    void onStateChangeToNull();
+
+    /**
+     * @brief Informs GstRialtoDecryptorPrivate that state change to paused was requested
+     */
+    void onStateChangeToPaused();
+
+    /**
+     * @brief Informs GstRialtoDecryptorPrivate that the flush has started
+     */
+    void onFlushStart();
+
+    /**
+     * @brief Informs GstRialtoDecryptorPrivate that the flush has stopped
+     */
+    void onFlushStop();
+
+    /**
+     * @brief Callback for key status change.
+     *
+     * @param[in] key      : The key that changed the status.
+     * @param[in] status   : The new key status.
+     */
+    void onKeyStatusChanged(const std::vector<uint8_t> &key, KeyStatus status) override;
+
+    /**
+     * @brief Subscribes for a key status change if needed
+     *
+     * @param[in] keySessionId : The session id
+     * @param[in] key          : The key that we need to subscribe for
+     *
+     * @retval true if already subscribed or subscription succeeded
+     */
+    bool subscribeForKeyStatusChange(int32_t keySessionId, const std::vector<uint8_t> &key);
+
+protected:
+    /**
+     * @brief The result of the decryption with retries.
+     */
+    enum class DecryptResult
+    {
+        OK,                ///< Decryption successful
+        FAILED,            ///< Decryption failed, the frames shall be dropped and the failure reported
+        OUTPUT_RESTRICTED, ///< HDCP output restricted after all retries, the frames shall be dropped silently
+        FLUSHING           ///< The flush was started during the wait for the usable key
+    };
+
+    /**
+     * @brief Decrypts with the retries, waiting for the usable key when subscribed for its status changes.
+     *
+     * Retries OUTPUT_RESTRICTED up to the max decryption retries and KEY_NOT_USABLE until the key becomes usable.
+     * Posts the HDCP output restricted and restored messages.
+     *
+     * @param[in] decryptionService   : The service used for the decryption.
+     * @param[in] keyStatusSubscribed : True if subscribed for the current key status changes.
+     * @param[in] decryptFunction     : The function that performs a single decryption attempt.
+     *
+     * @retval the decryption result.
+     */
+    DecryptResult decryptWithRetries(IDecryptionService &decryptionService, bool keyStatusSubscribed,
+                                     const std::function<firebolt::rialto::wrappers::DecryptionStatus()> &decryptFunction);
+
+    /**
+     * @brief Creates the protection meta structure.
+     *
+     * @param[in]  protectionData   : The rialto protection data.
+     *
+     * @retval the gst structure of the protection meta.
+     */
+    GstStructure *createProtectionMetaInfo(GstRialtoProtectionData *protectionData);
+
+    /**
+     * @brief Posts a non-fatal warning message, that decryption failed and frames are dropped.
+     *
+     * @param[in] message : The warning message.
+     */
+    void postDecryptWarning(const std::string &message);
+
+protected:
+    /**
+     * @brief The parent decryptor element.
+     */
+    GstElement *m_decryptorElement;
+
+    /**
+     * @brief The service to perform decryption.
+     */
+    IDecryptionService *m_decryptionService;
+
     /**
      * @brief The gstreamer wrapper object.
      */
@@ -79,19 +184,20 @@ private:
     std::shared_ptr<firebolt::rialto::wrappers::IGlibWrapper> m_glibWrapper;
 
     /**
-     * @brief The parent decryptor element.
-     */
-    GstBaseTransform *m_decryptorElement;
-
-    /**
-     * @brief The service to perform decryption.
-     */
-    IDecryptionService *m_decryptionService;
-
-    /**
      * @brief The protection metadata object
      */
     std::unique_ptr<IGstProtectionMetadataHelper> m_metadataWrapper;
+
+private:
+    /**
+     * @brief Posts an application message, that HDCP output protection failed.
+     */
+    void postHdcpFailure();
+
+    /**
+     * @brief Posts an application message, that HDCP output is restricted and protected frames are dropped.
+     */
+    void postHdcpOutputRestricted();
 
     /**
      * @brief The flag indicating if the output restricted error occurred in the previous decryption attempt.
@@ -99,13 +205,40 @@ private:
     bool m_hdcpOutputRestricted{false};
 
     /**
-     * @brief Creates the protection meta structure.
-     *
-     * @param[in]  protectionData   : The rialto protection data.
-     *
-     * @retval the gst structure of the protection meta.
+     * @brief The flag indicating if the output restricted message was already posted for the current restriction.
      */
-    GstStructure *createProtectionMetaInfo(GstRialtoProtectionData *protectionData);
+    bool m_hdcpRestrictedNotified{false};
+
+    /**
+     * @brief The mutex to synchronize the access to the key state
+     */
+    std::mutex m_keyStateMutex;
+
+    /**
+     * @brief The condition variable to synchronize the access to the key state
+     */
+    std::condition_variable m_keyStateCv;
+
+    /**
+     * @brief The current key used for decryption
+     */
+    std::vector<uint8_t> m_currentKey;
+
+    /**
+     * @brief The state of the key that is currently used for decryption.
+     */
+    KeyStatus m_currentKeyState{KeyStatus::USABLE};
+    std::map<std::vector<uint8_t>, std::pair<KeyStatus, std::unique_ptr<IDecryptionServiceSubscription>>> m_keyStates;
+
+    /**
+     * @brief The flag indicating if the state change to NULL was requested or we are shutting down
+     */
+    bool m_stopping{false};
+
+    /**
+     * @brief The flag indicating if we are flushing
+     */
+    bool m_flushing{false};
 };
 }; // namespace firebolt::rialto::server
 

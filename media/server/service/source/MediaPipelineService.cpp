@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -305,6 +306,20 @@ bool MediaPipelineService::setReportDecodeErrors(int sessionId, int32_t sourceId
     return mediaPipelineIter->second->setReportDecodeErrors(sourceId, reportDecodeErrors);
 }
 
+bool MediaPipelineService::setMetricSubscription(int sessionId, const std::vector<MetricType> &types)
+{
+    RIALTO_SERVER_LOG_INFO("MediaPipelineService requested to setMetricSubscription, session id: %d", sessionId);
+
+    std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
+    auto mediaPipelineIter = m_mediaPipelines.find(sessionId);
+    if (mediaPipelineIter == m_mediaPipelines.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Session with id: %d does not exists", sessionId);
+        return false;
+    }
+    return mediaPipelineIter->second->setMetricSubscription(types);
+}
+
 bool MediaPipelineService::getQueuedFrames(int sessionId, int32_t sourceId, uint32_t &queuedFrames)
 {
     RIALTO_SERVER_LOG_INFO("MediaPipelineService requested to getQueuedFrames, session id: %d", sessionId);
@@ -345,6 +360,26 @@ bool MediaPipelineService::getStats(int sessionId, int32_t sourceId, uint64_t &r
         return false;
     }
     return mediaPipelineIter->second->getStats(sourceId, renderedFrames, droppedFrames);
+}
+
+bool MediaPipelineService::getFrameCounters(int sessionId, int32_t sourceId, uint64_t &renderedFrames,
+                                            uint64_t &droppedFrames, uint64_t &corruptedFrames, uint64_t &timestamp)
+{
+    RIALTO_SERVER_LOG_DEBUG("Looking up playback metrics sessionId: %d, sourceId: %d", sessionId, sourceId);
+
+    std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
+    auto mediaPipelineIter = m_mediaPipelines.find(sessionId);
+    if (mediaPipelineIter == m_mediaPipelines.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("No session for playback metrics request, sessionId: %d, sourceId: %d", sessionId,
+                                sourceId);
+        return false;
+    }
+    const bool success = mediaPipelineIter->second->getFrameCounters(sessionId, sourceId, renderedFrames, droppedFrames,
+                                                                     corruptedFrames, timestamp);
+    RIALTO_SERVER_LOG_DEBUG("Playback metrics lookup %s for sessionId: %d, sourceId: %d",
+                            success ? "succeeded" : "failed", sessionId, sourceId);
+    return success;
 }
 
 bool MediaPipelineService::setVideoWindow(int sessionId, std::uint32_t x, std::uint32_t y, std::uint32_t width,
@@ -670,6 +705,20 @@ bool MediaPipelineService::getUseBuffering(int sessionId, bool &useBuffering)
         return false;
     }
     return mediaPipelineIter->second->getUseBuffering(useBuffering);
+}
+
+bool MediaPipelineService::setBatchDecryption(int sessionId, bool batchDecryption)
+{
+    RIALTO_SERVER_LOG_DEBUG("Set batch decryption requested, session id: %d", sessionId);
+
+    std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
+    auto mediaPipelineIter = m_mediaPipelines.find(sessionId);
+    if (mediaPipelineIter == m_mediaPipelines.end())
+    {
+        RIALTO_SERVER_LOG_ERROR("Session with id: %d does not exist", sessionId);
+        return false;
+    }
+    return mediaPipelineIter->second->setBatchDecryption(batchDecryption);
 }
 
 bool MediaPipelineService::switchSource(int sessionId, const std::unique_ptr<IMediaPipeline::MediaSource> &source)

@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2023 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -63,6 +64,7 @@ public:
 protected:
     // Set context methods
     void setContextStreamInfo(firebolt::rialto::MediaSourceType sourceType);
+    void setContextBatchDecryption();
     void setContextPlaying();
     void setContextNeedData(bool doNeedData);
     void setContextAudioUnderflowOccured(bool isUnderflow);
@@ -94,6 +96,10 @@ protected:
     void shouldSetupVideoElementWithoutFallbackAfterApiCall();
     void checkPendingGeometry(const firebolt::rialto::server::Rectangle &geometry);
     void shouldSetupVideoElementWithPendingImmediateOutput();
+    void shouldSkipImmediateOutputAlreadyAppliedInElementSetup();
+    void shouldSetImmediateOutputWhenElementSetupAppliedDifferentValue();
+    void checkImmediateOutputNotPending();
+    void checkElementSetupMarkCleared();
     void shouldSetupAudioSinkElementWithPendingLowLatency();
     void shouldSetupAudioSinkElementWithPendingLowLatencyAudioSink();
     void shouldSetupAudioDecoderElementWithPendingLowLatency();
@@ -176,6 +182,8 @@ protected:
     void triggerAttachSamplesAudio();
     void shouldAttachAllVideoSamples();
     void triggerAttachSamplesVideo();
+    void shouldAttachAllAudioAndVideoSamples();
+    void triggerAttachSamplesAudioAndVideo();
     void shouldAttachAllSubtitleSamples();
     void shouldSkipAttachingSubtitleSamples();
     void triggerAttachSamplesSubtitle();
@@ -311,6 +319,10 @@ protected:
     void shouldSetReportDecodeErrors();
     void triggerSetReportDecodeErrors();
 
+    // SetBatchDecryption test methods
+    void triggerSetBatchDecryption();
+    void triggerSetBatchDecryptionAfterSetupSourceFinished();
+
     // immediate-output sink property test methods
     void shouldSetImmediateOutput();
     void triggerSetImmediateOutput();
@@ -374,7 +386,7 @@ protected:
     void shouldFailToReportPosition();
 
     // FinishSetupSource test methods
-    void shouldFinishSetupSource();
+    void shouldFinishSetupSource(bool batchDecryption = false);
     void triggerFinishSetupSource();
     void shouldScheduleNeedMediaDataAudio();
     void triggerAudioCallbackNeedData();

@@ -134,12 +134,18 @@ public:
     /**
      * @brief Notifies the client that video data is available
      *
+     * Currently sent with hasData = true when output protection (e.g. HDCP) is restored after
+     * notifyPlaybackError(sourceId, PlaybackError::OUTPUT_PROTECTION) for the video source.
+     *
      * @param[in] hasData: true if video data is available.
      */
     virtual void notifyVideoData(bool hasData) = 0;
 
     /**
      * @brief Notifies the client that audio data is available
+     *
+     * Currently sent with hasData = true when output protection (e.g. HDCP) is restored after
+     * notifyPlaybackError(sourceId, PlaybackError::OUTPUT_PROTECTION) for the audio source.
      *
      * @param[in] hasData: true if audio data is available.
      */
@@ -187,6 +193,17 @@ public:
      * @param[in] qosInfo   : The information provided in the update.
      */
     virtual void notifyQos(int32_t sourceId, const QosInfo &qosInfo) = 0;
+
+    /**
+     * @brief Notifies the client about a playback metric event.
+     *
+     * Optional fields of the event that are not known are left as std::nullopt.
+     *
+     * @param[in] metric : The metric event, with its type (1 video frame drop, 2 audio frame drop, 3 video decode
+     *                     error, 4 audio decode error, 5 video frame repeat, 6 audio gap, 7 buffer underflow),
+     *                     its phase (1 occurrence, 2 episode started, 3 episode resolved) and timing information.
+     */
+    virtual void notifyMetric(const MetricEvent &metric) = 0;
 
     /**
      * @brief Notifies the client that buffer underflow occurred.

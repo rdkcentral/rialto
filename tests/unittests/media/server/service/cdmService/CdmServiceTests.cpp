@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -363,15 +364,15 @@ TEST_F(CdmServiceTests, shouldDecrypt)
     createMediaKeysShouldSucceed();
     mediaKeysWillCreateKeySessionWithStatus(firebolt::rialto::MediaKeyErrorStatus::OK);
     createKeySessionShouldSucceed();
-    mediaKeysWillDecryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::OK);
-    decryptShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus::OK);
+    mediaKeysWillDecryptWithStatus(firebolt::rialto::wrappers::DecryptionStatus::OK);
+    decryptShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus::OK);
     destroyMediaKeysShouldSucceed();
 }
 
 TEST_F(CdmServiceTests, shouldFailToDecryptWhenNoMediaKeys)
 {
     triggerSwitchToActiveSuccess();
-    decryptShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus::FAIL);
+    decryptShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus::FAIL);
 }
 
 TEST_F(CdmServiceTests, shouldFailToDecryptWhenMediaKeysFails)
@@ -381,8 +382,8 @@ TEST_F(CdmServiceTests, shouldFailToDecryptWhenMediaKeysFails)
     createMediaKeysShouldSucceed();
     mediaKeysWillCreateKeySessionWithStatus(firebolt::rialto::MediaKeyErrorStatus::OK);
     createKeySessionShouldSucceed();
-    mediaKeysWillDecryptWithStatus(firebolt::rialto::MediaKeyErrorStatus::INVALID_STATE);
-    decryptShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus::INVALID_STATE);
+    mediaKeysWillDecryptWithStatus(firebolt::rialto::wrappers::DecryptionStatus::KEY_NOT_USABLE);
+    decryptShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus::KEY_NOT_USABLE);
     destroyMediaKeysShouldSucceed();
 }
 
@@ -391,7 +392,46 @@ TEST_F(CdmServiceTests, shouldFailToDecryptWhenMediaKeysIsNotFoundForSession)
     triggerSwitchToActiveSuccess();
     mediaKeysFactoryWillCreateMediaKeys();
     createMediaKeysShouldSucceed();
-    decryptShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus::FAIL);
+    decryptShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus::FAIL);
+    destroyMediaKeysShouldSucceed();
+}
+
+TEST_F(CdmServiceTests, shouldDecryptMulti)
+{
+    triggerSwitchToActiveSuccess();
+    mediaKeysFactoryWillCreateMediaKeys();
+    createMediaKeysShouldSucceed();
+    mediaKeysWillCreateKeySessionWithStatus(firebolt::rialto::MediaKeyErrorStatus::OK);
+    createKeySessionShouldSucceed();
+    mediaKeysWillDecryptMultiWithStatus(firebolt::rialto::wrappers::DecryptionStatus::OK);
+    decryptMultiShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus::OK);
+    destroyMediaKeysShouldSucceed();
+}
+
+TEST_F(CdmServiceTests, shouldFailToDecryptMultiWhenNoMediaKeys)
+{
+    triggerSwitchToActiveSuccess();
+    decryptMultiShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus::FAIL);
+}
+
+TEST_F(CdmServiceTests, shouldFailToDecryptMultiWhenMediaKeysFails)
+{
+    triggerSwitchToActiveSuccess();
+    mediaKeysFactoryWillCreateMediaKeys();
+    createMediaKeysShouldSucceed();
+    mediaKeysWillCreateKeySessionWithStatus(firebolt::rialto::MediaKeyErrorStatus::OK);
+    createKeySessionShouldSucceed();
+    mediaKeysWillDecryptMultiWithStatus(firebolt::rialto::wrappers::DecryptionStatus::INVALID_SESSION);
+    decryptMultiShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus::INVALID_SESSION);
+    destroyMediaKeysShouldSucceed();
+}
+
+TEST_F(CdmServiceTests, shouldFailToDecryptMultiWhenMediaKeysIsNotFoundForSession)
+{
+    triggerSwitchToActiveSuccess();
+    mediaKeysFactoryWillCreateMediaKeys();
+    createMediaKeysShouldSucceed();
+    decryptMultiShouldReturnStatus(firebolt::rialto::wrappers::DecryptionStatus::FAIL);
     destroyMediaKeysShouldSucceed();
 }
 
@@ -727,6 +767,23 @@ TEST_F(CdmServiceTests, shouldFailToReleaseKeySessionAfterSwitchToInactive)
     releaseKeySessionShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus::FAIL);
 }
 
+TEST_F(CdmServiceTests, shouldSubscribeForKeyStatusChange)
+{
+    triggerSwitchToActiveSuccess();
+    mediaKeysFactoryWillCreateMediaKeys();
+    createMediaKeysShouldSucceed();
+    mediaKeysWillCreateKeySessionWithStatus(firebolt::rialto::MediaKeyErrorStatus::OK);
+    createKeySessionShouldSucceed();
+    willSubscribeForKeyStatusChange();
+    subscribeForKeyStatusChangeShouldSucceed();
+}
+
+TEST_F(CdmServiceTests, shouldFailToSubscribeForKeyStatusChangeWhenNoMediaKeys)
+{
+    triggerSwitchToActiveSuccess();
+    subscribeForKeyStatusChangeShouldFail();
+}
+
 TEST_F(CdmServiceTests, shouldGetNoKeySystemsFromGetSupportedKeySystemsInInactiveState)
 {
     getSupportedKeySystemsReturnNon();
@@ -903,4 +960,37 @@ TEST_F(CdmServiceTests, shouldFailToGetMetricSystemDataWhenMediaKeysFails)
     mediaKeysWillGetMetricSystemDataWithStatus(firebolt::rialto::MediaKeyErrorStatus::INVALID_STATE);
     getMetricSystemDataShouldReturnStatus(firebolt::rialto::MediaKeyErrorStatus::INVALID_STATE);
     destroyMediaKeysShouldSucceed();
+}
+
+TEST_F(CdmServiceTests, shouldReturnBatchDecryptionSupported)
+{
+    ocdmFactoryWillReturnOcdm();
+    ocdmWillReturnBatchDecryptionSupported(true);
+    isBatchDecryptionSupportedShouldReturn(true);
+}
+
+TEST_F(CdmServiceTests, shouldReturnBatchDecryptionNotSupported)
+{
+    ocdmFactoryWillReturnOcdm();
+    ocdmWillReturnBatchDecryptionSupported(false);
+    isBatchDecryptionSupportedShouldReturn(false);
+}
+
+TEST_F(CdmServiceTests, shouldReturnBatchDecryptionNotSupportedWhenNoOcdm)
+{
+    ocdmFactoryWillReturnNullptr();
+    isBatchDecryptionSupportedShouldReturn(false);
+}
+
+TEST_F(CdmServiceTests, shouldReturnDefaultDecryptionRetryParams)
+{
+    decryptionRetryParamsShouldBe(std::chrono::milliseconds{150}, 6);
+}
+
+TEST_F(CdmServiceTests, shouldSetDecryptionRetryParams)
+{
+    constexpr std::chrono::milliseconds kDecryptionWaitTime{200};
+    constexpr unsigned int kDecryptionMaxRetries{4};
+    triggerSetDecryptionRetryParams(kDecryptionWaitTime, kDecryptionMaxRetries);
+    decryptionRetryParamsShouldBe(kDecryptionWaitTime, kDecryptionMaxRetries);
 }

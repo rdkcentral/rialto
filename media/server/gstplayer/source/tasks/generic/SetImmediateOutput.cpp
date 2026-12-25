@@ -58,6 +58,7 @@ void SetImmediateOutput::execute() const
     else if (m_type == MediaSourceType::VIDEO)
     {
         m_context.pendingImmediateOutputForVideo = m_immediateOutput;
+        m_context.requestedImmediateOutputForVideo = m_immediateOutput ? 1 : 0;
         if (m_context.pipeline)
         {
             m_player.setImmediateOutput();

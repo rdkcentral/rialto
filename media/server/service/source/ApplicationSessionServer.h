@@ -64,7 +64,8 @@ private:
         firebolt::rialto::server::IControlServerInternalFactory::createFactory()};
     firebolt::rialto::server::service::CdmService
         m_cdmService{firebolt::rialto::server::IMediaKeysServerInternalFactory::createFactory(),
-                     firebolt::rialto::IMediaKeysCapabilitiesFactory::createFactory()};
+                     firebolt::rialto::IMediaKeysCapabilitiesFactory::createFactory(),
+                     firebolt::rialto::wrappers::IOcdmFactory::createFactory()};
     firebolt::rialto::server::service::PlaybackService
         m_playbackService{firebolt::rialto::server::IMediaPipelineServerInternalFactory::createFactory(),
                           firebolt::rialto::IMediaPipelineCapabilitiesFactory::createFactory(),

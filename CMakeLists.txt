@@ -207,6 +207,14 @@ if (NOT NUM_OF_PINGS_BEFORE_RECOVERY)
     set( NUM_OF_PINGS_BEFORE_RECOVERY 3 )
 endif()
 
+if (NOT DECRYPTION_WAIT_TIME_MS)
+    set( DECRYPTION_WAIT_TIME_MS 150 )
+endif()
+
+if (NOT DECRYPTION_MAX_RETRIES)
+    set( DECRYPTION_MAX_RETRIES 6 )
+endif()
+
 if( NATIVE_BUILD )
     add_compile_options(-Wno-error=attributes)
     add_subdirectory( stubs/rdk_gstreamer_utils )

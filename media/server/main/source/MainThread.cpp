@@ -151,6 +151,11 @@ void MainThread::enqueueTask(uint32_t clientId, const Task &task)
 
 void MainThread::enqueueTaskAndWait(uint32_t clientId, const Task &task)
 {
+    if (std::this_thread::get_id() == m_thread.get_id())
+    {
+        task();
+        return;
+    }
     thread_local TaskState taskState;
     taskState.done = false;
     std::shared_ptr<TaskInfo> newTask = std::make_shared<TaskInfo>();

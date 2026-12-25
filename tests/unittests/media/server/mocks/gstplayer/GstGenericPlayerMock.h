@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -33,6 +34,8 @@ public:
     GstGenericPlayerMock() = default;
     virtual ~GstGenericPlayerMock() = default;
 
+    MOCK_METHOD(std::shared_ptr<IRialtoMetrics>, getRialtoMetrics, (), (const, override));
+    MOCK_METHOD(void, setMetricSessionId, (int32_t), (override));
     MOCK_METHOD(void, attachSource, (const std::unique_ptr<IMediaPipeline::MediaSource> &mediaSource), (override));
     MOCK_METHOD(void, removeSource, (const MediaSourceType &mediaSourceType), (override));
     MOCK_METHOD(void, allSourcesAttached, (), (override));
@@ -81,6 +84,7 @@ public:
     MOCK_METHOD(bool, getBufferingLimit, (uint32_t & limitBufferingMs), (override));
     MOCK_METHOD(void, setUseBuffering, (bool useBuffering), (override));
     MOCK_METHOD(bool, getUseBuffering, (bool &useBuffering), (override));
+    MOCK_METHOD(void, setBatchDecryption, (bool batchDecryption), (override));
     MOCK_METHOD(void, switchSource, (const std::unique_ptr<IMediaPipeline::MediaSource> &mediaSource), (override));
 };
 } // namespace firebolt::rialto::server

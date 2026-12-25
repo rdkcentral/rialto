@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2024 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -157,6 +158,31 @@ TEST_F(RialtoClientMediaPipelineProxyTest, TestPassthrough)
 
     /////////////////////////////////////////////
 
+    firebolt::rialto::VideoFrameCounters frameCounters{sizeof(firebolt::rialto::VideoFrameCounters), kRenderedFrames,
+                                                       kDroppedFrames, 2u};
+    EXPECT_CALL(*mediaPipelineMock, getFrameCounters(kSourceId, _))
+        .WillOnce(DoAll(SetArgReferee<1>(frameCounters), Return(true)));
+    {
+        firebolt::rialto::VideoFrameCounters counters{};
+        EXPECT_TRUE(proxy->getFrameCounters(kSourceId, counters));
+        EXPECT_EQ(counters.renderedFrames, kRenderedFrames);
+        EXPECT_EQ(counters.droppedFrames, kDroppedFrames);
+        EXPECT_EQ(counters.corruptedFrames, 2u);
+    }
+
+    EXPECT_CALL(*mediaPipelineMock, getFrameCounters(kSourceId, _)).WillOnce(Return(false));
+    {
+        firebolt::rialto::VideoFrameCounters counters{};
+        EXPECT_FALSE(proxy->getFrameCounters(kSourceId, counters));
+    }
+
+    /////////////////////////////////////////////
+
+    EXPECT_CALL(*mediaPipelineMock, setMetricSubscription(_)).WillOnce(Return(true));
+    EXPECT_TRUE(proxy->setMetricSubscription({firebolt::rialto::MetricType::VIDEO_FRAME_DROP}));
+
+    /////////////////////////////////////////////
+
     EXPECT_CALL(*mediaPipelineMock, setImmediateOutput(kSourceId, true)).WillOnce(Return(true));
     EXPECT_TRUE(proxy->setImmediateOutput(kSourceId, true));
 
@@ -175,6 +201,11 @@ TEST_F(RialtoClientMediaPipelineProxyTest, TestPassthrough)
 
     EXPECT_CALL(*mediaPipelineMock, setReportDecodeErrors(kSourceId, true)).WillOnce(Return(true));
     EXPECT_TRUE(proxy->setReportDecodeErrors(kSourceId, true));
+
+    /////////////////////////////////////////////
+
+    EXPECT_CALL(*mediaPipelineMock, setBatchDecryption(true)).WillOnce(Return(true));
+    EXPECT_TRUE(proxy->setBatchDecryption(true));
 
     /////////////////////////////////////////////
 
