@@ -23,8 +23,12 @@
 
 namespace firebolt::rialto::wrappers
 {
+std::mutex OcdmFactory::m_creationMutex;
+
 std::shared_ptr<IOcdm> OcdmFactory::getOcdm() const
 {
+    std::lock_guard<std::mutex> lock{m_creationMutex};
+
     static std::shared_ptr<IOcdm> ocdm;
     if (!ocdm)
     {

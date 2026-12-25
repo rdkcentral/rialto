@@ -23,15 +23,24 @@
 #include "TestModuleMock.h"
 #include <gtest/gtest.h>
 
+#include <chrono>
+#include <future>
+#include <stdexcept>
+#include <string>
+#include <thread>
+
 using namespace firebolt::rialto;
 using namespace firebolt::rialto::ipc;
 
 using ::testing::_;
 using ::testing::ByMove;
+using ::testing::DoAll;
 using ::testing::Invoke;
+using ::testing::InvokeWithoutArgs;
 using ::testing::Return;
 using ::testing::SetArgPointee;
 using ::testing::StrictMock;
+using ::testing::Throw;
 using ::testing::WithArgs;
 
 MATCHER_P(SingleVarRequestMatcher, var1, "")
@@ -244,4 +253,137 @@ TEST_F(RialtoIpcTest, NoReply)
                                                [&] { return messageReceived; });
 
     ASSERT_TRUE(status);
+}
+
+class RialtoIpcServiceExecutorTest : public RialtoIpcTest
+{
+protected:
+    static constexpr std::chrono::milliseconds kBlockedCallbackCheckTime{50};
+    static constexpr std::chrono::seconds kTimeout{5};
+
+    void SetUp() override
+    {
+        m_testModuleMock = std::make_shared<StrictMock<TestModuleMock>>();
+        m_testClientMock = std::make_shared<StrictMock<TestClientMock>>();
+
+        constexpr bool kUseServiceExecutor{true};
+        m_serverStub = std::make_shared<ServerStub>(m_testModuleMock);
+        m_serverStub->init(kUseServiceExecutor);
+
+        m_clientStub = std::make_shared<ClientStub>(m_testClientMock, m_socketName);
+        m_clientStub->connect();
+    }
+};
+
+/**
+ * Test that a request to a service with an executor is handled on the executor thread and its response is sent.
+ */
+TEST_F(RialtoIpcServiceExecutorTest, SingleVarResponseIsHandledOnServiceExecutor)
+{
+    int32_t retInt = 0;
+    std::promise<std::thread::id> handlerThreadId;
+
+    EXPECT_CALL(*m_testModuleMock, TestResponseSingleVar(_, _, _, _))
+        .WillOnce(DoAll(InvokeWithoutArgs([&]() { handlerThreadId.set_value(std::this_thread::get_id()); }),
+                        SetArgPointee<2>(m_testModuleMock->getSingleVarResponse(m_int)),
+                        WithArgs<0, 3>(Invoke(&(*m_testModuleMock), &TestModuleMock::defaultReturn))));
+
+    EXPECT_TRUE(m_clientStub->sendRequestWithSingleVarResponse(retInt));
+
+    EXPECT_EQ(m_int, retInt);
+    EXPECT_NE(m_serverStub->getServerThreadId(), handlerThreadId.get_future().get());
+}
+
+/**
+ * Test that a request is still valid when its handler runs later on the service executor.
+ */
+TEST_F(RialtoIpcServiceExecutorTest, MultiVarRequestIsHandledOnServiceExecutor)
+{
+    std::promise<std::thread::id> handlerThreadId;
+
+    EXPECT_CALL(*m_testModuleMock, TestRequestMultiVar(_, MultiVarRequestMatcher(m_int, m_uint, m_enum, m_str), _, _))
+        .WillOnce(DoAll(InvokeWithoutArgs([&]() { handlerThreadId.set_value(std::this_thread::get_id()); }),
+                        WithArgs<0, 3>(Invoke(&(*m_testModuleMock), &TestModuleMock::defaultReturn))));
+
+    EXPECT_TRUE(m_clientStub->sendMultiVarRequest(m_int, m_uint, m_enum, m_str));
+
+    EXPECT_NE(m_serverStub->getServerThreadId(), handlerThreadId.get_future().get());
+}
+
+/**
+ * Test that a request without a reply is handled on the executor thread.
+ */
+TEST_F(RialtoIpcServiceExecutorTest, NoReplyRequestIsHandledOnServiceExecutor)
+{
+    std::promise<std::thread::id> handlerThreadId;
+    std::future<std::thread::id> handlerThreadIdFuture{handlerThreadId.get_future()};
+
+    EXPECT_CALL(*m_testModuleMock, TestRequestSingleVarNoReply(_, SingleVarRequestMatcher(m_int), _, _))
+        .WillOnce(DoAll(WithArgs<0, 3>(Invoke(&(*m_testModuleMock), &TestModuleMock::defaultReturn)),
+                        InvokeWithoutArgs([&]() { handlerThreadId.set_value(std::this_thread::get_id()); })));
+
+    EXPECT_TRUE(m_clientStub->sendSingleVarRequestWithNoReply(m_int));
+
+    ASSERT_EQ(std::future_status::ready, handlerThreadIdFuture.wait_for(kTimeout));
+    EXPECT_NE(m_serverStub->getServerThreadId(), handlerThreadIdFuture.get());
+}
+
+/**
+ * Test that the client disconnected callback is not called while a handler still runs on the service executor.
+ */
+TEST_F(RialtoIpcServiceExecutorTest, ClientDisconnectedIsNotifiedAfterRunningHandlerCompletes)
+{
+    std::promise<void> handlerStarted;
+    std::future<void> handlerStartedFuture{handlerStarted.get_future()};
+    std::promise<void> releaseHandler;
+    std::shared_future<void> releaseHandlerFuture{releaseHandler.get_future().share()};
+
+    EXPECT_CALL(*m_testModuleMock, TestRequestSingleVarNoReply(_, SingleVarRequestMatcher(m_int), _, _))
+        .WillOnce(DoAll(InvokeWithoutArgs(
+                            [&handlerStarted, releaseHandlerFuture]()
+                            {
+                                handlerStarted.set_value();
+                                releaseHandlerFuture.wait_for(kTimeout);
+                            }),
+                        WithArgs<0, 3>(Invoke(&(*m_testModuleMock), &TestModuleMock::defaultReturn))));
+
+    EXPECT_TRUE(m_clientStub->sendSingleVarRequestWithNoReply(m_int));
+    EXPECT_EQ(std::future_status::ready, handlerStartedFuture.wait_for(kTimeout));
+
+    m_clientStub->disconnect();
+    m_clientStub.reset();
+
+    std::this_thread::sleep_for(kBlockedCallbackCheckTime);
+    EXPECT_TRUE(m_serverStub->isClientConnected());
+
+    releaseHandler.set_value();
+    EXPECT_TRUE(m_serverStub->waitForClientDisconnected(kTimeout));
+}
+
+/**
+ * Test that the client gets an error if a handler throws an exception on the service executor.
+ */
+TEST_F(RialtoIpcServiceExecutorTest, HandlerThrowsExceptionOnServiceExecutor)
+{
+    EXPECT_CALL(*m_testModuleMock, TestRequestSingleVar(_, SingleVarRequestMatcher(m_int), _, _))
+        .WillOnce(Throw(std::runtime_error("test exception")))
+        .WillOnce(WithArgs<0, 3>(Invoke(&(*m_testModuleMock), &TestModuleMock::defaultReturn)));
+
+    EXPECT_FALSE(m_clientStub->sendSingleVarRequest(m_int));
+    EXPECT_TRUE(m_clientStub->sendSingleVarRequest(m_int));
+}
+
+/**
+ * Test that only the reply of the handler is sent if it throws an exception on the service
+ * executor after it has replied.
+ */
+TEST_F(RialtoIpcServiceExecutorTest, HandlerThrowsExceptionAfterReplyOnServiceExecutor)
+{
+    EXPECT_CALL(*m_testModuleMock, TestRequestSingleVar(_, SingleVarRequestMatcher(m_int), _, _))
+        .WillOnce(DoAll(WithArgs<0, 3>(Invoke(&(*m_testModuleMock), &TestModuleMock::defaultReturn)),
+                        Throw(std::runtime_error("test exception"))))
+        .WillOnce(WithArgs<0, 3>(Invoke(&(*m_testModuleMock), &TestModuleMock::defaultReturn)));
+
+    EXPECT_TRUE(m_clientStub->sendSingleVarRequest(m_int));
+    EXPECT_TRUE(m_clientStub->sendSingleVarRequest(m_int));
 }

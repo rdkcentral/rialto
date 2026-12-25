@@ -22,6 +22,7 @@
 
 #include "IFactoryAccessor.h"
 #include <memory>
+#include <mutex>
 
 namespace firebolt::rialto::wrappers
 {
@@ -51,6 +52,7 @@ private:
     std::shared_ptr<ITextTrackPluginWrapperFactory> m_textTrackPluginWrapperFactory{nullptr};
     std::shared_ptr<IThunderWrapperFactory> m_thunderWrapperFactory{nullptr};
     std::shared_ptr<IYamlCppWrapperFactory> m_yamlCppWrapperFactory{nullptr};
+    std::mutex m_ocdmSystemFactoryMutex;
 };
 } // namespace firebolt::rialto::wrappers
 
