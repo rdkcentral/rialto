@@ -259,6 +259,13 @@ namespace firebolt::rialto::server::ct
     return request;
 }
 
+::firebolt::rialto::SetVolumeRequest createSetVolumeWithInstantFadeRequest(int sessionId)
+{
+    ::firebolt::rialto::SetVolumeRequest request{createSetVolumeWithFadeRequest(sessionId)};
+    request.set_volume_duration(kInstantAudioFadeDuration);
+    return request;
+}
+
 ::firebolt::rialto::GetVolumeRequest createGetVolumeRequest(int sessionId)
 {
     ::firebolt::rialto::GetVolumeRequest request;

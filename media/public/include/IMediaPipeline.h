@@ -1351,7 +1351,9 @@ public:
      *        By default volume is set immediately if duration and type are not set.
      *
      * @param[in] targetVolume : Target volume level (0.0 - 1.0)
-     * @param[in] volumeDuration : (Optional) Duration of the volume transition in milliseconds
+     * @param[in] volumeDuration : (Optional) Duration of the volume transition in milliseconds. 0 changes the stream
+     *                             volume immediately. The maximum uint32_t value requests an audio fade with zero
+     *                             duration.
      * @param[in] easeType : (Optional) Easing type for the volume transition
      *
      * @retval true on success, false otherwise.
