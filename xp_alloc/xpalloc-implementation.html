@@ -1,0 +1,802 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>xp_alloc — Implementation and verification</title><style>
+:root{font-family:"Segoe UI",Arial,sans-serif;color:#203850;background:#fff;--navy:#102f49;--teal:#00695e;line-height:1.62}
+*{box-sizing:border-box}
+body{margin:0;border-top:6px solid #168879}
+header{background:var(--navy);color:white}
+.wrap{max-width:1390px;padding:0 4%;margin:auto}
+header .wrap{padding-top:35px;padding-bottom:39px}
+header p{font-size:.82rem;font-weight:650;letter-spacing:.14em;color:#94e1d5;text-transform:uppercase;margin:0 0 10px}
+h1{font-size:clamp(1.75rem,3.1vw,2.7rem);line-height:1.18;margin:0;font-weight:600;letter-spacing:-.025em}
+main{display:grid;grid-template-columns:235px minmax(0,1fr);gap:5%;align-items:start}
+nav{position:sticky;top:8px;padding:32px 0 22px;max-height:95vh;overflow:auto;font-size:.93rem}
+nav strong{display:block;color:var(--teal);letter-spacing:.11em;text-transform:uppercase;font-size:.77rem;margin-bottom:14px}
+nav a{display:flex;text-decoration:none;padding:10px 4px;gap:12px;line-height:1.4;color:#2d4660;border-top:1px solid #e1e9ee}
+nav a b{color:var(--teal);font-size:.85rem}
+nav a:hover{background:#eff9f7}
+article{min-width:0;padding:0 0 75px;font-size:1.035rem}
+h2,h3{color:var(--navy);line-height:1.25;break-after:avoid}
+h2{font-size:1.65rem;letter-spacing:-.02em;border-top:2px solid #cbdce6;margin:52px 0 20px;padding-top:25px}
+h2:first-child{border-top:0;margin-top:0;padding-top:33px}
+h3{color:var(--teal);margin:33px 0 12px;font-size:1.22rem}
+strong{font-weight:650;color:#102f49}
+p,ol{margin:12px 0 16px;max-width:88ch}
+li{padding:3px 0}
+a{color:var(--teal);text-underline-offset:.18em;text-decoration-thickness:1px}
+code{font-family:Consolas,monospace;font-size:.91em;background:#eff4f7;padding:.09em .27em;border-radius:3px;overflow-wrap:anywhere}
+pre{margin:22px 0;background:var(--navy);color:#eef9ff;padding:19px 22px;border-radius:7px;overflow:auto;font-size:.98rem;line-height:1.52;break-inside:avoid}
+pre code{background:transparent;padding:0}
+figure,.wide{overflow:auto;margin:24px 0}
+figure{border:1px solid #cfdee4;border-radius:8px;padding:18px 12px 0;background:white}
+figcaption{font-size:.86rem;padding:10px;color:#3d536b;border-top:1px solid #dce8ed;margin-top:15px}
+img{display:block;max-width:100%;margin:auto;width:100%}
+#figure-1 img,#figure-4 img{max-width:660px}
+table{width:100%;border-collapse:collapse;line-height:1.46;font-size:.936rem;min-width:535px}
+td,th{text-align:left;vertical-align:top;padding:11px 13px;border-bottom:1px solid #d8e2eb;min-width:115px}
+th{background:#16435c;color:#fff;font-weight:600}
+td:first-child{font-weight:600;color:#183d54;min-width:155px;width:22%}
+tr:nth-child(even){background:#f4f8fa}
+th code{background:none;color:#fff}
+#sources+ol{font-size:.92rem}
+li:target{background:#fff1ce}
+@media(max-width:1100px){main{display:block}nav{position:static;display:grid;grid-template-columns:1fr 1fr;gap:0 28px;padding:22px 0 0}nav strong{grid-column:1/-1}}
+@media(max-width:650px){nav{display:block;font-size:.9rem}nav a{padding:6px 0}article{font-size:1rem}h2{font-size:1.4rem}header .wrap{padding-top:24px;padding-bottom:26px}figure{padding:12px 4px 0}}
+@media print{body{border:0}nav{display:none}main{display:block}article{font-size:10.5pt}.wrap{padding:0}header{background:white;color:#142f46}header p{color:#136e63}header .wrap{padding:10px 0}pre,code{white-space:pre-wrap;overflow-wrap:anywhere}pre{color:#142f46;background:#f0f6f9;border:1px solid #aac2d2}img{min-width:0!important;max-height:85vh;object-fit:contain}figure,tr{break-inside:avoid}figure,.wide{overflow:visible}th{color:#112c44;background:#dae7f1}th code{color:#112c44}table{font-size:9.5pt;min-width:0}th,td{min-width:0!important;padding:6px}h2{margin-top:24px;padding-top:15px}}
+</style></head><body id="top"><header><div class="wrap"><p>Engineering companion &nbsp; · &nbsp; Revision 22</p><h1>xp_alloc — Implementation and verification</h1></div></header><main class="wrap"><nav><strong>Contents</strong><a href="#1-standalone-interfaces"><b>01</b>Standalone interfaces</a><a href="#2-milestones-and-product-integration"><b>02</b>Milestones and product integration</a><a href="#3-integration-acceptance-tests"><b>03</b>Integration acceptance tests</a><a href="#4-decisions-for-team-review"><b>04</b>Decisions for team review</a><a href="#sources"><b>+</b>Source references</a></nav><article><p><strong>Review scope.</strong> This directory contains the proposed interfaces. The <a href="README.md#standalone-harness">standalone harness</a> and external source references belong to the prototype workspace.</p><h2 id="1-standalone-interfaces">1. Standalone interfaces</h2>
+<p><strong>Milestone 1 is ready for interface review.</strong> A native C producer, a forwarder and a reader can exercise the same allocator in memory or across Linux process boundaries. The forwarder can pass a sample on without mapping it. These tests need no RDK source tree, running platform service, decoder, GStreamer or DRM session.</p>
+<p>The <a title="xpalloc-design.md" href="#ref-1">design</a> describes the product path. This companion defines which code owns each operation and how to test it independently. The headers are proposals. Review the C interfaces for callers and the C++ interfaces for service and platform implementers separately.</p>
+<h3 id="where-each-interface-belongs">Where each interface belongs</h3>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Boundary</th>
+<th>Contract</th>
+<th>Standalone check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Native producer → allocator</td>
+<td><a title="include/xpalloc/xpalloc.h" href="#ref-2">xpalloc.h</a> exposes an opaque client, stream configuration, pool, handle, local references and scoped maps. Offsets are relative to the allocation.</td>
+<td><a title="xpalloc-poc/producer.c" href="#ref-3">producer.c</a> includes only the application header. It allocates and writes the input directly.</td>
+</tr>
+<tr>
+<td>GStreamer → allocator</td>
+<td><a title="include/xpalloc/gstxpallocator.h" href="#ref-4">gstxpallocator.h</a> wraps the same client. Wrap adopts a reference. Extract detaches it. Peek inspects a handle for a loan.</td>
+<td><a title="xpalloc-poc/gst_examples.c" href="#ref-5">GStreamer examples</a> compile separately. Runtime ownership and copy tests belong to milestone 4.</td>
+</tr>
+<tr>
+<td>Media sender → receiver</td>
+<td><a title="include/xpalloc/xpalloc_ipc.h" href="#ref-6">xpalloc_ipc.h</a> defines transfer, borrow, import, cancel and return. Only transport code needs a ticket.</td>
+<td><a title="xpalloc-poc/sample.h" href="#ref-7">sample.h</a> models a prepared sample, backpressure, cancellation and confirmation of a specific delivery.</td>
+</tr>
+<tr>
+<td>Client → service</td>
+<td><a title="include/xpalloc/xpalloc_service.h" href="#ref-8">ClientConnection</a> carries requests and replies. The <a title="xpalloc-poc/client.cpp" href="#ref-9">client</a> owns the local reference table and serializes its calls.</td>
+<td><a title="xpalloc-poc/contracts.cpp" href="#ref-10">Loopback</a> calls the service directly. The <a title="xpalloc-poc/socket.cpp" href="#ref-11">Linux adapter</a> sends the same operations over private sockets.</td>
+</tr>
+<tr>
+<td>Service host → ownership table</td>
+<td><a title="include/xpalloc/xpalloc_service.h" href="#ref-8">AllocationService</a> accepts a connection identity and an operation. The host reports disconnection and serializes access across clients.</td>
+<td>Both hosts use the same <a title="xpalloc-poc/server.cpp" href="#ref-12">service</a>. Tests inject disconnects and reject old tickets after restart.</td>
+</tr>
+<tr>
+<td>Service ↔︎ trusted helper</td>
+<td><a title="include/xpalloc/xpalloc_shared_table.h" href="#ref-13">xpalloc_shared_table.h</a> defines the internal per-pool control layout. The service allocates and frees blocks. Helpers coordinate permitted operations in shared slots.</td>
+<td><a title="xpalloc-poc/table_contracts.cpp" href="#ref-14">Table checks</a> validate the layout and serialized states independently of the service.</td>
+</tr>
+<tr>
+<td>Service → storage</td>
+<td><a title="include/xpalloc/xpalloc_provider.h" href="#ref-15">Provider and PoolProvider</a> declare capabilities, open a pool for a stream, reserve a block and release it once.</td>
+<td>A one-block array exposes premature reuse and leaks. A Linux provider uses a separate shared-memory region for each pool.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="connecting-to-an-allocator">Connecting to an allocator</h3>
+<p>The host creates an allocator instance with a fresh nonzero epoch and an ordered list of providers. It assigns each connection a nonzero client ID that stays unique within the epoch. The client never chooses its identity in a media message. A new host can supply its own connection through <code>createClient</code>. Native producers and wrappers share the resulting <code>XPClient *</code> within a process for that allocator. The host chooses the scope. Rialto can dedicate an instance to each pipeline.</p>
+<p>Each ticket carries the service’s <code>epoch</code>. After restart, even if both handle and ticket ID repeat, the new epoch prevents the old ticket from matching. Each export gets a new ID within the same epoch.</p>
+<p><code>XPStreamConfig.kind</code> selects the active union member. Audio and video have distinct hints. Subtitle, metadata, data and other kinds ignore the union. Zero means unknown for numeric hints.</p>
+<pre class="c"><code>XPStreamConfig audio = {
+    .kind = XP_AUDIO, .peak_bitrate_bps = 320000,
+    .audio = {.channels = 2, .sample_rate_hz = 48000, .bits_per_sample = 16}
+};
+XPStreamConfig data = {.kind = XP_DATA};</code></pre>
+<p>The service selects the first compatible provider that accepts the stream. <code>XP_UNSUPPORTED</code> permits trying the next provider. Capacity errors propagate to the caller. The prototype requests CPU-readable, writable, transferable input. A provider can reject borrowing. Secure providers are excluded from this input path.</p>
+<p><strong>CPU mapping supplies an address for the payload bytes.</strong> In the current prototype the service pins the block and supplies a service-local <code>MapGrant</code>. The adapter resolves the block to a local array or delivers a pool descriptor to the caller. The mapping starts at the requested allocation-relative offset. A failed local attachment must undo the pin or end the connection. Import, range queries, forwarding, cancellation and release need no payload access. Provider pointers and local addresses stay inside their process.</p>
+<p>Close local pools when allocation stops. Existing handles keep their storage. Drain local mappings and wrappers before destroying the client. On peer death the host calls <code>disconnected</code> for that connection. An unclaimed ticket can still reach a live receiver. Allocator teardown reclaims any remaining unclaimed tickets after connections drain.</p>
+<h3 id="linux-descriptor-delivery">Linux descriptor delivery</h3>
+<p>The <a title="xpalloc-poc/socket.cpp" href="#ref-11">Linux adapter</a> resolves a service-local <code>MapGrant</code> only after the ownership check. The provider supplies a borrowed base FD, backing size, block offset and scope. The adapter sends the FD with <code>SCM_RIGHTS</code> on the map reply. The <a title="include/xpalloc/xpalloc_ipc.h" href="#ref-6">public IPC ticket</a> is identical for both scopes.</p>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Scope</th>
+<th>Service lifetime</th>
+<th>Client lifetime</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pool</td>
+<td>One base FD per pool. Each block has an offset in that pool.</td>
+<td>Attach on first access, close the received FD after mapping and cache the mapping for the connection.</td>
+</tr>
+<tr>
+<td>Allocation</td>
+<td>One base FD per live block. The provider closes it on final release.</td>
+<td>Receive an FD for each map. Track the mapping and FD by map ID. Unmap and close before sending the unmap request.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Only the allocator connection accepts ancillary descriptors. The <a title="xpalloc-poc/demo.cpp" href="#ref-16">test peers</a> reject unexpected descriptors on the application channel. They run the same transfer, borrow, retry and flush sequence with both scopes. The writer exits before the last reader maps. The reader checks that the backing identity and bytes match the writer’s.</p>
+<p>The independent provider uses one Linux <code>memfd</code> per allocation. This exercises real descriptor delivery and cleanup. DMA-BUF cache synchronization, device fences and hardware access remain target-specific tests.</p>
+<h3 id="proposed-helper-operations">Proposed helper operations</h3>
+<p>The standalone demo currently exercises CPU mapping. The following native operations are <strong>design proposals</strong> for XPAllocHelper. They preserve the <a title="rdk-halif-aidl/avbuffer/current/avbufferhelper.h#L61" href="#ref-17">AVBuffer helper ABI</a> and the existing <code>XPTransfer</code> layout. A provider must supply native FD access directly. A CPU address alone cannot provide this capability.</p>
+<ul>
+<li><strong>Temporary FD access.</strong> Reuse the authorization and pinning checks for mapping. Skip <code>mmap</code> and expose the helper-owned FD, FD-relative offset and length to a trusted consumer. Hold the pin until hardware completion. End access by closing the local FD and dropping the pin. Any loan still requires its own return.</li>
+<li><strong>Temporary secure write access.</strong> The DRM service asks XPAllocHelper to resolve a managed destination using the secure provider’s adapter in the DRM process. The result is a scoped pointer of the type expected by the SoC DRM implementation. Keep the type and pointer inside the platform binding. End access after the last write without retiring the handle or freeing its backing.</li>
+<li><strong>Terminal release.</strong> Follow the ownership rule in <a title="libsecurebuffer/src/allocator_unified.cpp#L293" href="#ref-18">libsecurebuffer Release</a>. The caller takes the native allocation and the old handle is retired. <a title="rdk-halif-aidl/avbuffer/current/com/rdk/hal/avbuffer/IAVBuffer.aidl#L289" href="#ref-19">IAVBuffer.free</a> and <a title="include/xpalloc/xpalloc_provider.h#L34" href="#ref-20">PoolProvider::release</a> normally reclaim storage. A provider needs an explicit detach capability to guarantee the backing will remain valid outside the service.</li>
+</ul>
+<p>One possible C binding for the FD form of <code>release()</code> is</p>
+<pre class="c"><code>XPStatus xp_release_to_fd(XPClient *client, XPHandle *handle, int *out_fd);</code></pre>
+<p>Initialize <code>*out_fd</code> to -1. On confirmed success the helper sets <code>*handle</code> to zero and returns an owned FD. The caller owes no <code>xp_unref</code>. No CPU mapping is required. On a definitive rejection the handle remains valid and the caller receives no FD. The helper must reconcile an ambiguous delivery before retrying or exposing either ownership outcome.</p>
+<p>During handoff, reserve the exclusive allocation against reuse and deliver the descriptor to the helper. Commit the provider detach and retire the handle before reporting success. If delivery fails before commit, close any provisional descriptor and restore ownership once rollback is confirmed. After a successful detach, service teardown must leave the native backing alone. A raw <code>dup()</code> of a temporary FD does not establish this guarantee.</p>
+<h3 id="exporting-bytes-across-processes">Exporting bytes across processes</h3>
+<p><code>xp_export_handle</code> exports all bytes the sender may access. <code>xp_export_range(client, handle, 128, 3000, mode, &amp;ticket)</code> exports only bytes 128 through 3127 of the original allocation. Importing this ticket and calling <code>xp_map</code> yields 3000 bytes starting at byte 128. The allocation remains whole. The sender cannot keep a separately owned prefix or suffix.</p>
+<h3 id="what-crosses-a-media-boundary">What crosses a media boundary</h3>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Event</th>
+<th>Responsibility after the event</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Prepare</td>
+<td>Save timestamps and protection metadata. A native producer hands its existing reference to the sample. Successful GStreamer extraction moves the duty to release that reference to the sample without changing the reference count. The wrapper can be destroyed immediately.</td>
+</tr>
+<tr>
+<td>Queue full</td>
+<td>Reserve space for the descriptor before export. On <code>XP_NO_SPACE</code> the prepared sample retains its handle and range. Retry it without accessing the producer or copying bytes again.</td>
+</tr>
+<tr>
+<td>Transfer</td>
+<td>Successful export consumes the sole local reference. Send the handle, offset, length, mode, ticket ID and epoch alongside media metadata. Import gives the receiver one reference without mapping.</td>
+</tr>
+<tr>
+<td>Uncertain delivery</td>
+<td>Keep the attempt until a matching acknowledgement or successful cancellation. Only cancellation restores the sender’s original reference and range. A stale response alone cannot authorize replay. A retry gets a fresh ticket.</td>
+</tr>
+<tr>
+<td>Borrow</td>
+<td>The forwarder keeps ownership. Its access stops while the reader has a read-only loan. Unmap and return the exact ticket after the final read, including on failure. A retry can borrow the same ciphertext again. A flush drops the owner’s reference without invalidating an active read.</td>
+</tr>
+<tr>
+<td>Complete</td>
+<td>The final owner calls <code>xp_unref</code>. Reuse waits for the last reference, ticket and mapping. The provider receives one release per successful reservation.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The <a title="xpalloc-poc/demo.cpp" href="#ref-16">Linux peers</a> stand in for an application, a pipeline and a consumer. Their media channel carries a ticket, subsample sizes and test instrumentation. A retry or completion event stands in for the consumer response. The test compares backing identity and bytes. It does not perform decryption or measure product copy counts.</p>
+<h3 id="run-the-tests">Run the tests</h3>
+<p>Run these commands in the separate prototype workspace with <code>include/xpalloc/</code> and <code>xpalloc-poc/</code> side by side. The <a title="xpalloc-poc/Makefile" href="#ref-21">Makefile</a> keeps optional dependencies out of the core build.</p>
+<pre class="sh"><code># Shared table contract only, with C++17 and Make
+make -C xpalloc-poc check-table
+
+# Includes the table checks and the native C11 producer
+make -C xpalloc-poc check-core
+
+# Linux process test with Unix sockets, memfd and timeout
+make -C xpalloc-poc check-linux
+
+# Optional syntax checks with pkg-config and GStreamer development headers
+make -C xpalloc-poc check-gst</code></pre>
+<p><code>make -C xpalloc-poc check</code> runs both native suites. <code>check-all</code> adds the GStreamer syntax checks.</p>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Suite</th>
+<th>What a pass establishes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Shared table</td>
+<td>Header and slot layout, rejection of truncated or incompatible tables, SHM bounds, exact ticket and map matching, and retirement after the last use.</td>
+</tr>
+<tr>
+<td>Core</td>
+<td>Provider selection and errors, stream configuration, short reservations, nested ranges, failed map recovery, single-use transfers, delayed acknowledgements, read-only loans, flush, disconnect and service restart.</td>
+</tr>
+<tr>
+<td>Linux recovery</td>
+<td><a title="xpalloc-poc/recovery_contracts.cpp" href="#ref-22">Two-process test</a> of interrupted updates in either of two slots, preserving the other slot and rejecting an invalid recovery index.</td>
+</tr>
+<tr>
+<td>Linux demo</td>
+<td>Both FD scopes, local FD closure on unmap for independent allocations, direct writes and one compatibility copy, matching backing and bytes, zero FD deliveries to the forwarder, retry, delayed reads, producer death and balanced allocation and release counts before service teardown.</td>
+</tr>
+<tr>
+<td>GStreamer</td>
+<td>The proposed wrapper header compiles as C and C++. The example call sites compile as C. No allocator plugin is linked or run.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Prototype limits.</strong> Each allocator has one fixed configuration per kind and each allocation permits one active mapping. The pooled Linux provider uses free ranges. It does not implement ring reclamation. Private inherited sockets and same-build structs simplify the test. A deployment needs authenticated admission, negotiated serialization, quotas and recovery of uncertain outcomes. Read-only access is enforced cooperatively by the API when a process caches a writable shared pool.</p>
+<h3 id="cost-per-sample">Cost per sample</h3>
+<p>The <a title="xpalloc-poc/server.cpp" href="#ref-12">service</a> checks read-only borrowing during the map request. The <a title="xpalloc-poc/client.cpp" href="#ref-9">client</a> also checks local references. Neither check adds a service round trip of its own. The <a title="xpalloc-poc/socket.cpp" href="#ref-11">Linux connection</a> still exchanges a request and reply for each map and unmap, even when it reuses a pool mapping.</p>
+<p>A temporary counter around the <a title="xpalloc-poc/contracts.cpp" href="#ref-10">loopback service</a> recorded the following calls for 100 samples of 4096 bytes per case. The producer wrote each sample once. Each case opened its pool before counting and released all 100 allocations. These are allocator operation counts. They exclude application IPC and do not measure Linux IPC time, DRM execution or memory savings.</p>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Path</th>
+<th style="text-align: right;">Current prototype</th>
+<th style="text-align: right;">Local maps only</th>
+<th style="text-align: right;">Local maps and handoffs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Forward without mapping, one DRM read</td>
+<td style="text-align: right;">11</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr>
+<td>Also map the sample once in the parser</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr>
+<td>First attempt returns before reading, then retry</td>
+<td style="text-align: right;">14</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr>
+<td>Both the failed attempt and retry read the input</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">10</td>
+<td style="text-align: right;">2</td>
+</tr>
+</tbody>
+</table></div>
+<p>The 11 calls comprise allocation (1), producer map and unmap (2), transfer export and import (2), borrow export and import (2), reader map and unmap (2), loan return (1) and final unref (1). The map operations are logical access requests. A cached pool does not require a new OS mapping on every request.</p>
+<p><strong>Only the current prototype column is measured.</strong> Both projections assume attached SHM pools, available ticket IDs, a single allocation retained across retries and no recovery or setup calls. Local map and unmap remove four calls on the one-read path. Handling transfer export and import, borrow export and import, and return in the shared table removes five more. The target for trusted SHM is one allocation and one reclamation request per sample. Each extra decrypt attempt still needs media IPC and local table operations. Measure FD grants, pin releases and secure provider calls separately.</p>
+<p><strong>Measure on the target.</strong> Compare the current copying path, direct XP allocation and the one-copy compatibility path with the same input, queue limits and throughput. Separate pool setup from steady playback. Run small audio samples and larger video samples separately.</p>
+<ul>
+<li>Sum application, allocator, pipeline and DRM CPU time per delivered sample. Record end-to-end latency at the median and 95th percentile.</li>
+<li>Count distinct resident backing bytes once across processes. Report private memory, reserved pool capacity and peak live payload bytes separately to expose unused capacity and retention during retries.</li>
+<li>Count bytes copied, control round trips, descriptor deliveries, OS mappings and protection changes. Compare optional access policies one at a time while keeping mandatory isolation and lifetime checks intact.</li>
+<li>Measure shared table memory and lock wait time with several active pools. Confirm that contention does not erase the CPU savings from eliminating service calls.</li>
+</ul>
+<h3 id="shared-allocation-record">Shared allocation record</h3>
+<p><strong>The version 1 contract is in <a title="include/xpalloc/xpalloc_shared_table.h" href="#ref-13">xpalloc_shared_table.h</a>.</strong> The service and trusted helpers use the C++17 namespace <code>xpalloc::shared</code>. The <a title="xpalloc-poc/server.cpp#L17" href="#ref-23">current prototype</a> still keeps its records in the service. Sharing live records across processes is milestone 2.</p>
+<p>The <a title="libsecurebuffer/src/allocator_unified.cpp#L308" href="#ref-24">libSecureBuffer lookup</a> uses a <a title="libsecurebuffer/common/shared_table.h#L16" href="#ref-25">shared table</a> to find a cached pointer for a process. Here, each process keeps its own base address. The table holds byte offsets. A reader may update the control table while keeping the separate payload mapping read-only.</p>
+<h4 id="control-mapping">Control mapping</h4>
+<p>The service initializes one control region per pool before publishing it. Participants use the same byte order. Fixed-width fields, explicit enum values and compile-time checks define the layout.</p>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Region</th>
+<th style="text-align: right;">Start in bytes</th>
+<th style="text-align: right;">Size in bytes</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>TableHeader</code></td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">64</td>
+<td>Immutable format, epoch, internal pool identity and generation, backing kind, payload size, local operation flags and synchronization format.</td>
+</tr>
+<tr>
+<td>Synchronization</td>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;"><code>syncBytes</code></td>
+<td>One process-shared lock, one 120-byte <code>RecoveryRecord</code> and padding to an 8-byte boundary.</td>
+</tr>
+<tr>
+<td><code>SharedSlot</code> array</td>
+<td style="text-align: right;"><code>64 + syncBytes</code></td>
+<td style="text-align: right;"><code>112 × slotCount</code></td>
+<td>One record per live allocation, including outstanding loans and allocations awaiting reclamation.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Use <code>tableBytes(slotCount, syncBytes)</code> to compute the minimum length in 64 bits. Check that it fits the host address space before mapping. For example, 256 slots occupy <strong>28 KiB</strong> plus the header and synchronization area. Count the shared storage once across participants.</p>
+<p>The adapter supplies the expected header from the negotiated setup. It must recognize the lock format and size and meet its alignment requirements. Call <code>validateTable(base, mappedBytes, expected)</code> with the actual control mapping length before touching the lock or slots. Reject stale identities, incompatible formats and truncated mappings. Use the service path only if both endpoints support that fallback.</p>
+<p>The service can enable <code>LocalMap</code>, <code>LocalTransfer</code> and <code>LocalBorrow</code> independently. A clear bit routes that operation through the service. An FD-backed pool sets <code>payloadBytes</code> to zero and cannot enable <code>LocalMap</code>. Its service retains the base FD and publishes any active access pin under the same lock before permitting local handoffs. Protected resources have no writable client table in version 1.</p>
+<h4 id="inside-a-slot">Inside a slot</h4>
+<p>Offsets in the first column are byte positions within <code>SharedSlot</code>. All fields are 64 bits except the two 32-bit fields in the final row.</p>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Byte positions</th>
+<th>Fields</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0–23</td>
+<td><code>handle</code>, <code>blockOffset</code>, <code>capacity</code></td>
+<td>Service-assigned identity and backing limits. The block offset is relative to the SHM pool and zero for independent FDs.</td>
+</tr>
+<tr>
+<td>24–47</td>
+<td><code>holder</code>, <code>ownerOffset</code>, <code>ownerLength</code></td>
+<td>Owner connection and authorized range. Keep the original range during export so cancellation can restore it.</td>
+</tr>
+<tr>
+<td>48–79</td>
+<td><code>exporter</code>, <code>ticketId</code>, <code>ticketOffset</code>, <code>ticketLength</code></td>
+<td>Sender and single outstanding ticket. Both owner and ticket offsets are relative to the allocation.</td>
+</tr>
+<tr>
+<td>80–103</td>
+<td><code>borrower</code>, <code>mappedBy</code>, <code>mapId</code></td>
+<td>Loan recipient, connection holding the access pin and identity of the current or last map.</td>
+</tr>
+<tr>
+<td>104–111</td>
+<td><code>phase</code>, <code>generation</code></td>
+<td>Lifecycle state and slot reuse counter.</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="slot-lifetime">Slot lifetime</h4>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Phase</th>
+<th>Meaning and permitted next action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Free</code></td>
+<td>The service can publish a new allocation with a fresh handle and generation.</td>
+</tr>
+<tr>
+<td><code>Held</code></td>
+<td>The holder can map, export or unref. If the last reference has gone, an existing map can finish.</td>
+</tr>
+<tr>
+<td><code>TransferPending</code></td>
+<td>The ticket pins the block. Import takes the ticket range. Cancellation restores the original range.</td>
+</tr>
+<tr>
+<td><code>LoanPending</code></td>
+<td>The lender’s access is suspended. Import or cancellation settles the pending request.</td>
+</tr>
+<tr>
+<td><code>Borrowed</code></td>
+<td>Only the borrower can read the ticket range. A return while mapped fails with <code>XP_BUSY</code>.</td>
+</tr>
+<tr>
+<td><code>Retiring</code></td>
+<td>All interests have drained. Block new access and request reclamation.</td>
+</tr>
+<tr>
+<td><code>Reclaiming</code></td>
+<td>The service has claimed this release. Only confirmed provider completion allows a return to <code>Free</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The phase determines the ticket mode. A zero connection ID means absent. <code>mappedBy</code> identifies the active pin. Keep <code>mapId</code> as a counter after unmapping. A zero holder during a loan means the lender already dropped its last reference. The design’s <em>draining</em> state is represented by the remaining loan or map together with a zero holder.</p>
+<p>Keep <code>XPHandle</code> opaque to callers. Find a candidate slot within the issuing pool and verify the full handle under the lock. Give a reused slot a fresh handle within the epoch and advance its generation. Keep the generation when clearing a slot. Check the slot index against <code>slotCount</code> before reading it. Never reuse a live identity on counter wrap. Replace the pool or epoch before exhausting its IDs.</p>
+<h4 id="service-and-pool-lookup">Service and pool lookup</h4>
+<p>For the first standalone implementation, keep all three local operation bits clear. The service processes the current requests against shared slots. Its private index maps a handle to a pool, slot and generation. Keep provider resources private and store ownership only in the slot. This keeps the standalone tests independent of the final pool ID layout.</p>
+<p>Use <strong>one table per pool</strong>. Only middleware interprets the pool field of <code>XPHandle</code>. The vendor keeps its own handle format. The <a title="include/xpalloc/xpalloc_ipc.h" href="#ref-6">transfer ticket</a> carries the middleware handle and allocator epoch unchanged.</p>
+<ol type="1">
+<li>Verify the <a title="include/xpalloc/xpalloc.h" href="#ref-2">client</a> and allocator epoch. Use the internal pool ID to find the pool and its registered backend. Key local attachments by allocator instance, epoch, pool ID and pool generation. Keep any HAL pool token opaque.</li>
+<li>For a trusted host pool, check the full handle, generation and ticket under the pool lock. Locating a slot grants no access.</li>
+<li>For a secure allocation, authorize the operation using private records. If the wrapper needs a HAL value, resolve the current binding. Keep vendor credentials, native handles and protected state outside the version 1 shared table.</li>
+</ol>
+<p>Test duplicate numeric values in the middleware and HAL namespaces, pool replacement and independent restarts. A missing binding for a secure allocation must never cause a lookup or free against the host pool.</p>
+<p><strong>Generator locking.</strong> The x86 example calls <a title="avbuffer/avbuffer/RDKAVBuffer.cpp#L751" href="#ref-26">GetUniqueAllocID</a> inside <a title="avbuffer/avbuffer/RDKAVBuffer.cpp#L705" href="#ref-27">alloc</a>, guarded by a <a title="avbuffer/avbuffer/RDKAVBuffer.cpp#L40" href="#ref-28">service-local recursive mutex</a>. It also <a title="avbuffer/avbuffer/RDKAVBuffer.cpp#L117" href="#ref-29">extracts pool IDs</a>. The referenced <a title="avbuffer/avbuffer/RDKAVBuffer.h#L73" href="#ref-30">HandleGenerator and SharedCounter headers</a> are absent from this checkout. Their internal synchronization is unverified. Keep ID generation service-side. A counter shared by multiple pools would require synchronization across those pools.</p>
+<h3 id="local-handoffs">Local handoffs</h3>
+<p>Start with the map path, then move the ticket operations onto the same record. Keep one set of transition rules for the helper and the service. Each operation checks the authenticated connection and current record under the pool lock. Prepare local bookkeeping before committing a change. The media message is sent only after unlocking.</p>
+<p><code>matchesTicket</code> compares the full <code>XPTransfer</code> with the pool epoch and slot. The caller checks the actor and phase separately. An exact ticket in <code>Borrowed</code> can be returned but cannot be imported again.</p>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Operation</th>
+<th>Change to the shared record</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Export</td>
+<td>Check holder, range, mode, local reference count and absence of a map or ticket. Save the original extent. Publish a fresh ticket and exporter. Clear the holder for transfer or suspend it for a loan.</td>
+</tr>
+<tr>
+<td>Import</td>
+<td>Match epoch, full handle, ticket ID, mode and range. Only a different authorized connection may claim a pending ticket. Transfer installs the new holder and narrowed extent, then clears the ticket. Borrow records the reader and keeps the ticket until return.</td>
+</tr>
+<tr>
+<td>Cancel</td>
+<td>Only the original exporter can cancel a matching pending ticket. A transfer restores the original holder and extent. A loan cancellation must never recreate a dropped lender reference.</td>
+</tr>
+<tr>
+<td>Return</td>
+<td>Match the borrower and full loan ticket. Reject an active map. Clear borrower, ticket and exporter. Resume a remaining holder or retire the allocation.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Issue disjoint blocks of ticket IDs to helpers at setup and replenish them outside the pool lock. A retry takes a fresh ID without a per-frame request. Never reuse an ID within the epoch. Pool membership and trusted cooperation are prerequisites for this optimization. The table cannot authenticate a caller who can alter its contents arbitrarily.</p>
+<h3 id="local-shm-mapping">Local SHM mapping</h3>
+<ol type="1">
+<li><strong>Locate the pool.</strong> Check the local reference or borrow and look up the pool identity for the handle. Cache attachments by allocator instance, epoch, pool ID and pool generation. On a miss obtain the descriptor and map the pool outside the shared lock. Retain the local attachment through the lifetime of the mapping.</li>
+<li><strong>Validate and pin.</strong> Under the pool lock, recheck the session, epoch, handle and slot generation, pool identity, holder or exact imported loan, mode and range. A lender cannot map during a loan. A borrower can only read its loan range. Reject a second map with <code>XP_BUSY</code>. Use <code>validShmRange</code> with the actual payload mapping size to check the block, owner range, any narrower loan and the requested bytes without overflowing the offset arithmetic. Record the connection ID in <code>mappedBy</code> and increment the slot’s <code>mapId</code> before unlocking. Export, return, disconnect and reclamation take this same lock when inspecting or changing the record.</li>
+<li><strong>Expose the pointer.</strong> Add the block offset and requested allocation-relative offset to the local byte pointer. <code>xp_map</code> uses the authorized start. <code>xp_map_range</code> already supplies the absolute allocation offset. Undo the pin if local setup fails.</li>
+<li><strong>End access.</strong> On <code>xp_unmap</code>, use <code>matchesMap</code> to check the handle, slot generation, connection and map ID before clearing the pin. Keep the pool mapped. Check for retirement under this same lock.</li>
+</ol>
+<h3 id="retirement-and-recovery">Retirement and recovery</h3>
+<p>When the final local owner reference goes away, clear the holder even if a map or loan remains. On transfer import, cancellation or loan return, clear the ticket, exporter and borrower and restore <code>Held</code> under the lock. On every operation that removes an interest, including disconnect cleanup, call <code>canRetire</code>. If the slot has <strong>no holder, no ticket and no mapping</strong>, change it to <code>Retiring</code> before unlocking. A pending ticket keeps the allocation alive after sender exit. Resolve undelivered tickets during explicit teardown.</p>
+<p>The helper that marked the slot retiring requests reclamation after unlocking. The service checks epoch, pool generation, handle and slot generation, then claims the retiring slot as reclaiming under the lock. Only the winner releases the provider block outside the lock. Mark the slot free once release completes. Duplicate requests cannot claim a reclaiming or reused slot. On client death, scan for retiring slots in case the client died before sending its request. A live client retries a lost request with the same identity at the coordinator. The coordinator must reconcile an uncertain vendor free before retrying it. A bare <code>IAVBuffer.free(handle)</code> carries no generation or request ID. Keep this managed reclamation separate from the terminal native <code>release()</code> operation.</p>
+<h4 id="one-process-shared-mutex-per-pool">One process-shared mutex per pool</h4>
+<p>On Linux, the service initializes one <code>pthread_mutex_t</code> inside the pool’s shared synchronization area before publishing it. Set the mutex attributes to <code>PTHREAD_PROCESS_SHARED</code> and <code>PTHREAD_MUTEX_ROBUST</code>. All participants map that same storage writable and use the initialized object in place. No process creates a private copy. Reject incompatible lock layouts and check every initialization result. Keep the lock type and layout behind <code>syncAbi</code>. The payload can remain unattached or mapped read-only.</p>
+<h4 id="atomic-slot-updates">Atomic slot updates</h4>
+<p>Under the pool lock, update one slot at a time. The shared table header defines one <code>RecoveryRecord</code> per pool in the synchronization area.</p>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Offset in record</th>
+<th>Field</th>
+<th style="text-align: right;">Bytes</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>state</code></td>
+<td style="text-align: right;">4</td>
+<td>Atomic marker. <code>Clean</code> means the backup is inactive. <code>Prepared</code> means a write may be incomplete.</td>
+</tr>
+<tr>
+<td>4</td>
+<td><code>slotIndex</code></td>
+<td style="text-align: right;">4</td>
+<td>Zero-based position in this pool’s slot array. Zero is a valid index.</td>
+</tr>
+<tr>
+<td>8</td>
+<td><code>previous</code></td>
+<td style="text-align: right;">112</td>
+<td>Complete slot image saved before the update.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Only the initializing service constructs this object. The platform binding must support the atomic marker across processes and preserve the following order even if a writer exits before unlocking.</p>
+<ol type="1">
+<li>Validate the transition and save the slot index and previous contents.</li>
+<li>Publish <code>Prepared</code> after the backup is complete and before changing any byte of the live slot.</li>
+<li>Write the updated slot. Publishing <code>Clean</code> after all writes are visible commits the update. Unlock before reporting success.</li>
+</ol>
+<p>If locking returns <code>EOWNERDEAD</code>, the caller owns the mutex. With <code>Clean</code>, ignore the backup and keep the current slot. With <code>Prepared</code>, require <code>slotIndex &lt; slotCount</code> before accessing the slot. Validate the backup for the interrupted transition, restore only that slot and then publish <code>Clean</code>. A second recovery must be safe if the recovering thread also dies. Validate consistency before calling <code>pthread_mutex_consistent()</code>. Stop using the pool if recovery is ambiguous or the mutex is unrecoverable.</p>
+<p>Lock owner death can mean one thread exited. Only the service handles client cleanup after confirming session loss. Recovery of a slot does not establish message delivery, undo a provider call or prove completion of a device operation. A service restart invalidates the old epoch.</p>
+<p><strong>Linux recovery check.</strong> The <a title="xpalloc-poc/recovery_contracts.cpp" href="#ref-22">standalone fixture</a> interrupts a transfer at six points for slots 0 and 1. The parent restores uncommitted changes, preserves committed changes and checks the adjacent slot. Two additional cases inject an invalid index and require the mutex to become unrecoverable. These tests exercise the shared record in isolation. The development VM used a 40-byte mutex and a 120-byte recovery record. The mutex size depends on the platform.</p>
+<p><strong>Earlier design check.</strong> A separate, temporary single-threaded model checked both orders of import versus cancellation and three positions for flush relative to unmap and return. Across 720 orderings of flush, unmap, return, borrower exit, a reclamation request and a cleanup scan, each case ended with one release after processing any remaining notification. This checks serialized transitions only. The integrated service still needs the following tests with live client connections.</p>
+<p><strong>Recovery tests.</strong> Race map against export and unmap against return. Delay a first attachment across reuse of the slot. Replay a stale unmap. Drop the final reference during a map and check for exactly one release. Kill a test process with an active map, while it holds the lock and after it marks a slot retiring. Race a delayed reclaim request with disconnect cleanup. After restart, reject old sessions and discard cached attachments once local users drain.</p>
+<p><strong>Acceptance check.</strong> After attachment, trace zero allocator calls for ordinary SHM map, unmap and ticket operations with IDs already available. Measure setup and ID refills separately. Count one allocation and one reclamation for the original sample across any number of decrypt retries. Verify that the forwarder receives no payload FD unless it reads the sample. Run the same ownership and retry cases with the existing service path for comparison. Keep per-allocation FD delivery and protected native access under their providers’ control.</p>
+<h2 id="2-milestones-and-product-integration">2. Milestones and product integration</h2>
+<p>Milestones 1–4 must remain buildable and testable outside the product repositories. AVBuffer runs in middleware. The native connection supports legacy platforms and provides an independent Linux test path.</p>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Milestone</th>
+<th>Deliverable and completion check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 · Native proof of concept</td>
+<td>Demonstrate cross-process backing identity, deferred mapping and cleanup.</td>
+</tr>
+<tr>
+<td>1 · Interfaces</td>
+<td>Review the six headers against the standalone suites above. Keep application code independent of tickets, transports, table layout and providers.</td>
+</tr>
+<tr>
+<td>2 · Standalone service and providers</td>
+<td>Test local SHM maps, ticket operations and retirement against the service path. Exercise bounded pools, ordered ring reclamation, stream changes, provider retirement, concurrent clients and recovery from lost replies. Hold an early frame across ring wrap and prove the writer cannot overwrite it.</td>
+</tr>
+<tr>
+<td>3 · AVBuffer adapter</td>
+<td>Exercise the platform adapter against a local substitute for AVBuffer and its helper. Check pool requirements, lazy access, helper failures and peer death. Run the same ownership cases through both connections. Validate real Binder and vendor behavior separately.</td>
+</tr>
+<tr>
+<td>4 · Standalone bindings and media peers</td>
+<td>Run a native application and the real GstXPAllocator with synthetic peers. Exercise wrap, detach, peek, single-copy fallback and retry. Simulate clear replies, opaque tokens and failure without a CDM.</td>
+</tr>
+<tr>
+<td>5 · Application and Rialto</td>
+<td>Integrate Firebolt and GStreamer producers, submission, transport, import, wrapping and flush.</td>
+</tr>
+<tr>
+<td>6 · OCDM and DRM</td>
+<td>Integrate handle requests, result blocks, retry and output ownership with the actual adapter and session.</td>
+</tr>
+<tr>
+<td>7 · End-to-end verification</td>
+<td>Trace payload writes, backing identity, capacity, latency and cleanup on a target platform.</td>
+</tr>
+<tr>
+<td>8 · Phase 2</td>
+<td>Exercise the secure destination from allocation through DRM, decoder acceptance, native release and final hardware free. Validate exclusive migration and device completion on the target.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="before-product-integration">Before product integration</h3>
+<p>A new transport must pass the same transfer, cancellation, loan, crash and restart scenarios. A new provider must demonstrate its actual reuse rules and reject unsupported access. Keep test-only media types outside the allocator API. A simulated session should accept a borrowed ticket and unchanged crypto metadata, return the loan, then signal completion with the attempt identity, status and an independently sized result. Exercise late delivery, malformed results and retry after a failed attempt before connecting real product peers.</p>
+<p>The remaining sections describe <strong>future integration work</strong>. The standalone build has no dependency on the source files linked below.</p>
+<h3 id="rialtoclient-and-rialtoserver">RialtoClient and RialtoServer</h3>
+<p>At the <a title="rialto-gstreamer/source/GStreamerMSEMediaPlayerClient.cpp#L1279" href="#ref-31">GStreamer sink</a>, retain the prepared segment on backpressure. Capture metadata before extraction so the original sample can be released immediately. Keep export and retry of the prepared segment in the client submission path.</p>
+<p>Extend <a title="rialto/media/public/include/IMediaPipeline.h#L448" href="#ref-32">MediaSegment</a> to adopt a handle with offset and length alongside the legacy pointer option. Keep the existing <a title="rialto/media/public/include/IMediaPipeline.h#L1298" href="#ref-33">submission and batch contract</a>. Define copy, move and destruction semantics explicitly. A shallow copy of the segment must never create a second owner of a consumed reference. Check 64-bit ranges before conversion to the existing 32-bit media length.</p>
+<p><a title="rialto/media/client/main/source/MediaPipeline.cpp#L424" href="#ref-34">MediaPipeline::addSegment</a> currently rejects a missing data pointer. Add validation for the alternative handle representation and reserve descriptor capacity in the <a title="rialto/media/common/source/MediaFrameWriterV2.cpp#L112" href="#ref-35">frame writer</a> before export. Replace the <a title="rialto/media/common/source/MediaFrameWriterV2.cpp#L130" href="#ref-36">payload write</a> with negotiated fields. Save the segment and ticket with the request until delivery is resolved. If cancellation restores a reference, retry the same segment with a fresh ticket or release it. Replace the server’s <a title="rialto/media/server/gstplayer/source/GstGenericPlayer.cpp#L1434" href="#ref-37">AppSrc allocation and fill</a> with an import and wrap.</p>
+<h3 id="opencdmi-and-drm">OpenCDMi and DRM</h3>
+<p>The current <a title="entservices-opencdmi/client/open_cdm_impl.h#L681" href="#ref-38">DataExchange client</a> writes the encrypted block, then reads the reply into the same address using the input length. The <a title="entservices-opencdmi/plugin/FrameworkRPC.cpp#L446" href="#ref-39">DRM worker</a> can already receive either the input pointer or a separately allocated result. It copies a distinct result to the exchange and calls <code>ReleaseClearContent</code>. The caller sees in-place behavior either way.</p>
+<p><strong>Request.</strong> Detect XP-backed memory before the adapter’s <a title="entservices-opencdmi/client/adapter/rdk/open_cdm_adapter.cpp#L332" href="#ref-40">read-write map</a>. Keep the wrapper attached. Skip the <a title="entservices-opencdmi/client/adapter/rdk/open_cdm_adapter.cpp#L567" href="#ref-41">SVP staging copy</a> and the DataExchange ciphertext write. Negotiate handle mode and dispatch it independently of <code>BytesWritten()</code>. Pass the handle, offset, length, mode, ticket ID, allocator epoch and existing crypto and stream fields. Preserve the requested output policy and any preallocated destination in per-attempt metadata. The input length stays valid when the request payload is empty.</p>
+<p><strong>DRM session.</strong> Import the source ticket, then call <code>DecryptWithHandle</code>. When a secure destination is preallocated, carry its handle to the DRM-side adapter. Resolve it there before the direct SoC call, as described below. A pointer-based CDM must accept read-only input and a separate output for this path. A CDM that requires a writable input must use an explicitly accounted compatibility path. A successful result cannot alias the loan. Finish all reads and return the loan even on failure. If the session owns the result storage, release it exactly once after the exchange has copied or otherwise taken responsibility for the result. Releasing the serialized bytes must preserve the secure allocation until ownership is resolved.</p>
+<p><strong>Reply.</strong> Use the existing DataExchange payload area for the returned block. Correlate status and <code>decryptedContentSize</code> with the attempt, reset the reply length before each request and send zero result bytes on error. Read the status first. On success bound the encoded size by the exchange capacity, then validate the negotiated header layout and output mode. Decode the actual reply length independently of the encrypted sample size. Never read a reply into a borrowed input mapping.</p>
+<p>The <a title="gst-svp-ext-common/gst_svp_header.h#L30" href="#ref-42">SVP header API</a> defines <code>InPlace</code>, <code>Handle</code> and <code>PreAllocatedHandle</code>, plus a <code>Fake</code> type for platform-specific handling. The <a title="gst-svp-ext-common/gst_svp_header.cpp#L30" href="#ref-43">header layout</a> includes a GUID, type, version, data size and variable token storage. Use the negotiated provider’s header and token sizes. Keep the exchange format independent of compiler padding and process-local pointer values. If the token is already in the header, count it once. Preserve the platform’s meaning of <code>DataSize</code> and confirm whether a separate logical output length is required when input and output sizes differ.</p>
+<p><strong>Transform.</strong> After the borrow has ended, validate success and the current stream generation before updating the GstBuffer. For clear output, check the length and destination capacity before applying the bytes. For SVP, pass the validated result block and retained subsample metadata to the <a title="entservices-opencdmi/client/adapter/rdk/open_cdm_adapter.cpp#L612" href="#ref-44">adapter transform</a>. The <a title="gst-svp-ext-common/gst_svp_meta.cpp#L178" href="#ref-45">common transform</a> delegates to the platform. Confirm token import and ownership on the target. Check the transform result and follow the <a title="gst-svp-ext-common/gst_svp_header.cpp#L253" href="#ref-46">preallocated block cleanup</a> contract so successful adoption, failure, cancellation and flush each release unclaimed resources exactly once.</p>
+<p>The <a title="rialto/media/server/gstplayer/source/GstDecryptor.cpp#L309" href="#ref-47">decryptor</a> currently drops output-restricted frames. Add retry handling for HDCP reauthentication and license expiry. Confirm that the CDM supports separate SVP metadata and leaves ciphertext intact on failure. The AIDL <a title="rdk-halif-aidl/drm/current/com/rdk/hal/drm/DecryptArgs.aidl" href="#ref-48">DecryptArgs</a> has a source handle but no source offset. Reject unsupported slices or negotiate an approved extension.</p>
+<h3 id="platform-integration">Platform integration</h3>
+<p><strong>Target architecture.</strong> Middleware AVBuffer owns non-secure pools. The middleware wrapper keeps the <code>xp_alloc</code> API independent of the secure deployment. The vendor provides a shared library or a separate service. Both are Phase 2 integration options. The current standalone provider list implements neither secure path.</p>
+<p><strong>Compatibility with today’s HAL.</strong> The published <a title="rdk-halif-aidl/avbuffer/current/docs/av_buffer.md#L3" href="#ref-49">AVBuffer specification</a> covers both heaps. Its <a title="rdk-halif-aidl/avbuffer/current/docs/av_buffer.md#L81" href="#ref-50">system context</a> requires a common namespace for application and vendor frame handles. The target design needs an agreed migration path for clients that call the published API directly. In particular, route returned decoder frames through the wrapper or retain their original vendor disposal path. The name <code>AVBufferHal</code> describes a proposed endpoint.</p>
+<p>Keep managed allocation and disposal paired at the selected backend. The current <a title="rdk-halif-aidl/avbuffer/current/com/rdk/hal/avbuffer/IAVBuffer.aidl#L230" href="#ref-51">IAVBuffer.alloc</a> and <a title="rdk-halif-aidl/avbuffer/current/com/rdk/hal/avbuffer/IAVBuffer.aidl#L289" href="#ref-19">IAVBuffer.free</a> can run through <a title="rdk-halif-aidl/avbuffer/current/docs/av_buffer.md#L172" href="#ref-52">different client sessions</a>. The host ring provider retains control of pool accounting.</p>
+<p>The <a title="rdk-halif-aidl/avbuffer/current/avbufferhelper.h#L61" href="#ref-17">vendor mapping helper</a> returns the allocation base. Apply the allocation-relative range offset once. Only a helper with direct knowledge of the pool layout computes the block address from a pool base. The <a title="rdk-halif-aidl/avbuffer/current/docs/av_buffer.md#L328" href="#ref-53">AVBuffer mapping guidance</a> describes caching this attachment. Keep the <a title="rdk-halif-aidl/avbuffer/current/docs/av_buffer.md#L135" href="#ref-54">vendor pool token</a> opaque. A native FD grant or shared table attachment needs a cooperating implementation beyond the published mapping calls.</p>
+<p>Use the published <a title="rdk-halif-aidl/avbuffer/current/com/rdk/hal/avbuffer/IAVBuffer.aidl" href="#ref-55">IAVBuffer</a> pool preconditions. Video requires a valid decoder ID. Audio permits <code>UNDEFINED</code> for non-vendor-decoder use. An x86 experiment with an undefined video ID would be a local deviation. The <a title="avbuffer/avbufferhelper/AVBufferHelper.h" href="#ref-56">x86 helper</a> illustrates mapping and size queries. Its heap and pool layout do not determine the provider model.</p>
+<p>The shared-memory prototype enforces read access cooperatively, with a read-write pool mapping cached in the process. For a native deployment, use a private socket and <code>SCM_RIGHTS</code> for descriptor delivery. Bind clients to pipeline sessions and observe disconnects or Binder death. Verify vendor support for access revocation and sender-independent backing lifetime.</p>
+<h4 id="client-side-service-selection">Client-side service selection</h4>
+<p><strong>Option 1. HAL shared library.</strong> The vendor registers a secure <a title="include/xpalloc/xpalloc_provider.h" href="#ref-15">provider</a> inside the middleware AVBuffer process. The client uses one allocation endpoint. The provider must supply a HAL-issued handle that the DRM and decoder HALs can resolve. Keep native pointers process-local. Define a versioned library interface, validate privileges and reject unsupported secure operations. Keep the library loaded until its last pool, native access and allocation have drained.</p>
+<p><strong>Option 2. Separate AVBufferHal service.</strong> The middleware wrapper holds a proxy for each endpoint. AVBuffer handles host storage. <code>AVBufferHal</code> handles secure storage. Resolve both endpoints explicitly and reconcile the <a title="rdk-halif-aidl/avbuffer/current/docs/av_buffer.md#L63" href="#ref-57">existing registration rule</a> with the platform. The wrapper sends each operation directly to the selected endpoint. The following are routing rules for the proposed integration.</p>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Request</th>
+<th>How the wrapper routes it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Heap metrics or pool creation</td>
+<td>Select the endpoint by memory requirements. Retain the endpoint, connection generation and opaque pool token with the middleware pool.</td>
+</tr>
+<tr>
+<td>Allocation, pool metrics, space notification or pool destruction</td>
+<td>Use the recorded pool binding. For a new secure block, associate the returned HAL handle with a fresh middleware handle before exposing it.</td>
+</tr>
+<tr>
+<td>Trim, validate, acquire or free</td>
+<td>Validate the middleware record and caller. Resolve the service and backend handle. Pass the HAL handle only to the vendor endpoint.</td>
+</tr>
+<tr>
+<td>Import or forward</td>
+<td>Preserve the middleware handle and ticket. A forwarding process needs no native object. Make the binding available to a later authorized consumer.</td>
+</tr>
+</tbody>
+</table></div>
+<h4 id="cross-process-handle-translation">Cross-process handle translation</h4>
+<p>A process-local map alone cannot resolve a handle created in another process. One candidate is a private registry managed by middleware AVBuffer, with a binding supplied during authorized import or fetched on first use. The choice of registry and delivery mechanism is open. Keep one source of truth for the allocation lifetime even if multiple wrappers cache the route.</p>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Example field</th>
+<th>Value</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Middleware identity</td>
+<td>Allocator epoch 12, XP handle 9001</td>
+<td>Identify the allocation throughout middleware IPC.</td>
+</tr>
+<tr>
+<td>Destination</td>
+<td><code>AVBufferHal</code>, connection generation 4</td>
+<td>Select the secure endpoint and reject stale entries after a restart.</td>
+</tr>
+<tr>
+<td>Backend identity</td>
+<td>HAL handle 37</td>
+<td>Refer to the same secure object in vendor operations.</td>
+</tr>
+</tbody>
+</table></div>
+<p>A DRM adapter receiving 9001 checks its grant and resolves 37 before a call that expects a vendor handle. Preserve 9001 on the return path. Do not replace it with 37 in the media segment. A translated handle alone does not authorize a write or give the caller a native pointer.</p>
+<ul>
+<li><strong>Creation.</strong> If publishing the binding fails after HAL allocation, clean up the unexposed allocation exactly once. Reconcile a lost reply before retrying or freeing.</li>
+<li><strong>Handoff.</strong> Test a second process importing the ticket with an empty cache after the allocating process exits. Verify the HAL allocation survives the producer session. Validate authorization and pin the record before calling out. Never hold the pool mutex across a service call.</li>
+<li><strong>Reclamation.</strong> Permit one final disposal after outstanding use ends. On confirmed decoder acceptance, retire the pipeline claim and leave disposal to the decoder. Rejection preserves the binding for retry. Ordinary <code>PoolProvider::release(Block)</code> reclaims memory. Native detach requires its own contract.</li>
+<li><strong>Restart.</strong> Invalidate stale bindings and cached routes when either relevant service generation changes. Test reuse of HAL value 37 after a restart. Reject the old request without trying another service.</li>
+</ul>
+<p>Use a fake library and a fake <code>AVBufferHal</code> independently. Count calls to each service for binding publication, first lookup, cached use, import and disposal. A cached route permits one direct AIDL call for a backend operation. It does not establish the total IPC cost of an allocation.</p>
+<h4 id="buffer-arguments-at-the-hal-boundary">Buffer arguments at the HAL boundary</h4>
+<p>The middleware adapter translates each authorized buffer independently. Use the same two alternatives with either secure provider. The following is an illustrative contract for the target interfaces.</p>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Operation</th>
+<th>Source or decoder input</th>
+<th>Decrypt destination</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Decrypt to host memory</td>
+<td>Payload FD, offset, input size</td>
+<td>Writable payload FD, offset, capacity</td>
+</tr>
+<tr>
+<td>Decrypt to secure memory</td>
+<td>Payload FD, offset, input size</td>
+<td>HAL-issued secure handle</td>
+</tr>
+<tr>
+<td>Decode clear input</td>
+<td>Payload FD, offset, valid size</td>
+<td>N/A</td>
+</tr>
+<tr>
+<td>Decode secure input</td>
+<td>HAL-issued secure handle</td>
+<td>N/A</td>
+</tr>
+</tbody>
+</table></div>
+<p>Preserve crypto parameters, frame metadata and any required valid length separately. The vendor needs neither an XP client nor a shared control table. Never pass a process-local pointer, an <code>XPHandle</code> or an <code>XPTransfer</code> to a HAL. Test this with a vendor fixture that accepts its own FD and a fake HAL handle. Use different numeric values for the XP and HAL identities.</p>
+<h4 id="host-input-at-the-vendor-boundary">Host input at the vendor boundary</h4>
+<p>For the host <code>(FD, offset, size)</code> form, transfer the payload descriptor using the IPC transport’s FD support. Sending the sender’s integer value alone cannot transfer an FD. Keep the ownership table out of the exported storage. Verify the sample is within the authorized allocation before adding its relative offset to the block’s FD-relative start. Check for overflow. The HAL validates <code>offset &lt;= capacity</code> and <code>size &lt;= capacity - offset</code> with nonnegative byte counts. A range describes the requested access. It cannot isolate other bytes in the same backing.</p>
+<p>Exercise a block at 4096, sample offset 128 and length 3000. The HAL must read exactly 3000 bytes at FD offset 4224 without a middleware lookup. Test invalid ranges, duplicate offset application, and premature reuse. Compare direct FD delivery with optional registration once per pool. A registered ID can stand in for the FD only on a connection that already has that backing. Invalidate registrations on disconnect.</p>
+<p>For synchronous decrypt, end the loan when the input is no longer in use. For asynchronous decoder borrowing, require per-submission completion before ring reuse. The <a title="rdk-halif-aidl/videodecoder/current/com/rdk/hal/videodecoder/IVideoDecoderControllerListener.aidl#L114" href="#ref-58">queue-space callback</a> cannot identify a completed input. An extension must also reconcile borrowing with <a title="rdk-halif-aidl/videodecoder/current/com/rdk/hal/videodecoder/IVideoDecoderController.aidl#L104" href="#ref-59">ownership on acceptance</a>. The <a title="rdk-halif-aidl/videodecoder/current/com/rdk/hal/videodecoder/IVideoDecoderController.aidl#L149" href="#ref-60">current decoder signature</a> takes a <code>long</code> buffer handle. Agree on a compatible extension or import adapter for FD ranges before integration.</p>
+<h3 id="secure-destination-and-decoder-ownership">Secure destination and decoder ownership</h3>
+<p>Phase 2 needs two distinct decisions from the decoder. The public HAL accepts responsibility for a managed input. The native hardware interface then accepts responsibility for the detached secure resource. The second handoff is a proposed provider contract. The checked-in AIDL specifies only the first.</p>
+<p><strong>Decrypt.</strong> <a title="rdk-halif-aidl/drm/current/com/rdk/hal/drm/DecryptArgs.aidl#L80" href="#ref-61">DecryptArgs</a> currently carries <code>sourceBufferHandle</code> and <code>destinationBufferHandle</code> as two <code>long</code> values. It needs a compatible extension or import adapter to represent an FD range. Never pack an FD number into either field. <a title="rdk-halif-aidl/drm/current/com/rdk/hal/drm/ICryptoPlugin.aidl#L41" href="#ref-62">ICryptoPlugin.decrypt</a> is synchronous, returns the decrypted byte count and leaves source cleanup with the caller. Validate the count against the destination capacity. The caller already knows the middleware destination. For secure output the wrapper supplies the HAL-issued handle in both deployments. The DRM HAL resolves the native object in its own process at the SoC entry point. The middleware identity remains unchanged on the return path.</p>
+<h4 id="native-secure-pointer-at-the-soc-call">Native secure pointer at the SoC call</h4>
+<p>The <a title="entservices-opencdmi/plugin/FrameworkRPC.cpp#L446" href="#ref-39">current OpenCDMi call site</a> uses a payload pointer and result parameters. The proposed handle-aware path needs a platform binding that accepts a preallocated native secure destination. The x86 helper’s <a title="avbuffer/avbufferhelper/AVBufferHelper.h#L67" href="#ref-63">CPU mapping</a> does not establish that capability.</p>
+<p>This C++ sketch shows the direct call inside a middleware DRM service when it binds the SoC library itself. A separate DRM HAL would instead resolve the HAL-issued handle with its own vendor code. The names illustrate the contract. The target binding supplies the actual SoC types, function signature and completion mechanism. The outer attempt manages the source loan and the destination handoff on every exit.</p>
+<pre class="cpp"><code>auto write = helper.acquireSecureWrite(destinationHandle);
+if (!write)
+    return failAttempt(write.status());
+
+// Valid only in this DRM process while write is active.
+SocSecureBuffer* nativeDst = write.nativePointer();
+const auto capacity = write.capacity();
+auto result = socDrm.decrypt(source, nativeDst, capacity,
+                             sampleInfo, streamProperties);
+
+// End access even when decrypt fails. Wait for the final device write.
+auto status = write.finish(result.completion);
+if (status != XP_OK)
+    return quarantineAttempt(status);
+if (!result.ok())
+    return failAttempt(result.status);
+if (result.bytesWritten &gt; capacity)
+    return failAttempt(XP_INVALID);
+return completeAttempt(result.bytesWritten);</code></pre>
+<p>The helper checks provider capability, destination bounds and exclusive write authority before exposing a pointer. Keep the allocation pinned and block transfer, reuse and terminal release during native access. A failed import must unwind any partial local state. If the provider cannot confirm that writes have stopped, keep the resource unavailable until reconciled. Never report partial bytes as successful output. The source retains its own read-only lifetime and may need a separate mapping for a pointer-based SoC input.</p>
+<h4 id="returning-the-managed-destination">Returning the managed destination</h4>
+<p>For a transport that passes ownership explicitly, send a read loan for the source and a separate <code>XP_EXPORT_TRANSFER</code> for the destination. After DRM finishes writing, transfer the destination back with a fresh ticket. Only the source loan ends through <code>xp_return_handle</code>. Correlate both with the decrypt attempt. On failure, settle the destination even when the reply contains zero result bytes. A preallocated SVP header describes the result and must never create another owning reference.</p>
+<p><strong>Decoder admission.</strong> <a title="rdk-halif-aidl/videodecoder/current/com/rdk/hal/videodecoder/IVideoDecoderController.aidl#L104" href="#ref-59">decodeBufferWithMetadata</a> transfers ownership on <code>true</code>. On <code>false</code> or an exception the caller retains the input. On queue full, wait for <a title="rdk-halif-aidl/videodecoder/current/com/rdk/hal/videodecoder/IVideoDecoderController.aidl#L131" href="#ref-64">onDecodeBufferAvailable</a> and resubmit the same handle and metadata. Keep the handle managed through admission. An implementation that stages a transfer must undo it on a confirmed rejection. A lost transport reply requires reconciliation.</p>
+<p><strong>Native submission.</strong> Only the accepting decoder calls <code>release()</code>. On success it owns the native resource until the device takes it. The provider must retire the handle without returning the storage to a free list. Hardware then frees the native resource after consumption. Verify the SoC ownership contract. If the device only borrows the input, the decoder HAL must perform final disposal after confirmed device completion. Choose one cleanup path per submission.</p>
+<p><strong>Flush and teardown.</strong> The <a title="rdk-halif-aidl/videodecoder/current/com/rdk/hal/videodecoder/IVideoDecoderController.aidl#L154" href="#ref-65">decoder flush contract</a> requires cleanup of accepted, undecoded inputs. Route cleanup to the current managed or native owner. Track decoded output handles separately. Check the <a title="rdk-halif-aidl/avbuffer/current/com/rdk/hal/avbuffer/IAVBuffer.aidl#L152" href="#ref-66">empty pool precondition</a> and confirm that detachment updates accounting without recycling storage that hardware still uses.</p>
+<p><strong>Standalone test first.</strong> Use a fake secure provider with no CPU mapping, a DRM writer and a decoder that can reject a submission, delay completion or flush. Record the backing identity, current owner and final free count. Exercise the following cases before connecting a vendor decoder.</p>
+<h2 id="3-integration-acceptance-tests">3. Integration acceptance tests</h2>
+<div class="wide"><table>
+
+<thead>
+<tr>
+<th>Test</th>
+<th>Evidence required</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Firebolt native and direct GStreamer producers</td>
+<td>Build the native client without GStreamer. For each producer, trace the same backing and range through both IPC hops and count zero payload copies after writing.</td>
+</tr>
+<tr>
+<td>Ordinary GstBuffer</td>
+<td>Count exactly one copy per input byte, including multi-block input and a <code>NO_SPACE</code> retry.</td>
+</tr>
+<tr>
+<td>Extract and release</td>
+<td>Destroy GstMemory immediately after extraction. Confirm the handle still maps and that exactly one reference remains. Abandon the segment and verify exactly one release. Check that failed extraction leaves the wrapper usable.</td>
+</tr>
+<tr>
+<td>Submission and IPC retry</td>
+<td>Force <code>NO_SPACE</code>, then a failed send before import. Cancel, resubmit the same segment with a fresh ticket and verify the original backing, range and metadata. Require no GstMemory access.</td>
+</tr>
+<tr>
+<td>Partial or ambiguous delivery</td>
+<td>Race import against cancellation. Reconcile each ticket in a partial batch and ensure a lost reply cannot produce a duplicate frame.</td>
+</tr>
+<tr>
+<td>Provider selection</td>
+<td>Register multiple providers. Reject unsupported capabilities. Hold a ring entry across wraparound and verify later releases cannot overwrite it. Check independent FD cleanup and secure isolation on capable platforms.</td>
+</tr>
+<tr>
+<td>AVBuffer allocation and free</td>
+<td>Allocate through one session. Forward without mapping, then flush while a third session holds a loan. Verify one service allocation, no payload FD in the forwarder and exactly one service free after return. Check that the service reports space only when the provider can reuse it.</td>
+</tr>
+<tr>
+<td>Temporary native FD access</td>
+<td>Exercise an FD-only consumer with zero CPU maps. Delay its completion. Verify that transfer, terminal release and loan return cannot race the active use. End access and verify the handle remains managed.</td>
+</tr>
+<tr>
+<td>Terminal release</td>
+<td>Release an independent allocation, reject the retired handle, stop the service and read the original bytes through the returned FD. Close it without contacting the service. Reject a pool slice and a borrowed handle. Inject failed delivery and a lost acknowledgement.</td>
+</tr>
+<tr>
+<td>Native pointer resolution</td>
+<td>Give a fake SoC decryptor a process-local secure object from the provider. Require its exact pointer at the call site, no pointer in IPC, no CPU map of the destination and no terminal release by DRM. Let the decoder resolve a different local object for the same backing.</td>
+</tr>
+<tr>
+<td>Secure write failure and completion</td>
+<td>Reject native import and verify zero SoC calls. Then inject a failed decrypt with delayed device completion. Check that access ends once after completion, no result is published and the allocation cannot be reused early.</td>
+</tr>
+<tr>
+<td>Secure destination and backpressure</td>
+<td>Verify one protected allocation from DRM write to hardware consumption. Reject the first decoder submission and accept the second. Require one decrypt, one terminal release, zero CPU maps of the secure allocation and one hardware free.</td>
+</tr>
+<tr>
+<td>Secure handoff failures</td>
+<td>Inject decrypt failure, flush before and after admission, failed detach, native rejection and late completion. Require exactly one final disposal by the current owner, no premature reuse and no managed free after detach.</td>
+</tr>
+<tr>
+<td>Clear result</td>
+<td>Return a header plus bytes. Verify the borrowed input stays unchanged throughout the call, then apply the result only after return. Count output copies separately.</td>
+</tr>
+<tr>
+<td>SVP result</td>
+<td>Return a token much smaller than the represented sample. Verify no protected payload enters DataExchange, the transform imports it once, and both fresh and preallocated destinations have a single owner.</td>
+</tr>
+<tr>
+<td>Invalid or late result</td>
+<td>Reject truncated headers, unsupported types, oversized lengths, stale attempts and clear output for protected requests. Flush between return and transform. Verify no leaked token or stale output.</td>
+</tr>
+<tr>
+<td>Slice and decrypt retry</td>
+<td>Use a nonzero offset and mixed clear/encrypted subsamples. Force failure after a partial result. Verify zero reply bytes, no transform and identical input and metadata on a new ticket.</td>
+</tr>
+<tr>
+<td>Lazy access and flush</td>
+<td>Observe zero payload mappings in a forwarding-only Rialto process. Flush before access and during DRM access. Verify one final release and no early reuse.</td>
+</tr>
+<tr>
+<td>Disconnect and restart</td>
+<td>Kill a sender and a borrower separately. Reject duplicate and old-session tickets. Drain pending work without leaking or double freeing.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Instrument actual payload writes in the sink, frame writer, AppSrc, parser, adapter, DataExchange and CDM integration before claiming an end-to-end result.</p>
+<h2 id="4-decisions-for-team-review">4. Decisions for team review</h2>
+<ol type="1">
+<li><strong>Rialto API and compatibility.</strong> Finalize how native clients obtain the pipeline context, how <code>MediaSegment</code> adopts the handle and range without breaking existing clients, and how both IPC peers negotiate descriptor support.</li>
+<li><strong>Lifecycle and platform support.</strong> Define middleware startup, authentication and lost-reply recovery. Compare the shared-library provider with direct routing to <code>AVBufferHal</code>. For the latter, decide where to publish and resolve bindings, how to invalidate cached routes and how to handle vendor-originated frame buffers. Validate independent HAL tests, decoder takeover and native migration for both options.</li>
+<li><strong>Provider registration and capacity.</strong> Review capability matching and define pool retirement. Measure outstanding compressed bytes by stream profile and set default limits, quotas and pool replacement policy.</li>
+<li><strong>DRM integration.</strong> Confirm output metadata delivery to the session, the negotiated header and token layout, result release rules, read-only input support, representable AIDL ranges and completion semantics for each target CDM.</li>
+</ol>
+<p><a title="xpalloc-design-v1.md" href="#ref-67">Original design proposal</a></p>
+<h2 id="sources">Source references</h2><p>Paths and line numbers refer to the prototype workspace. The <code>rialto/</code> prefix denotes this repository.</p><ol><li id="ref-1"><code>xpalloc-design.md</code></li><li id="ref-2"><code>include/xpalloc/xpalloc.h</code></li><li id="ref-3"><code>xpalloc-poc/producer.c</code></li><li id="ref-4"><code>include/xpalloc/gstxpallocator.h</code></li><li id="ref-5"><code>xpalloc-poc/gst_examples.c</code></li><li id="ref-6"><code>include/xpalloc/xpalloc_ipc.h</code></li><li id="ref-7"><code>xpalloc-poc/sample.h</code></li><li id="ref-8"><code>include/xpalloc/xpalloc_service.h</code></li><li id="ref-9"><code>xpalloc-poc/client.cpp</code></li><li id="ref-10"><code>xpalloc-poc/contracts.cpp</code></li><li id="ref-11"><code>xpalloc-poc/socket.cpp</code></li><li id="ref-12"><code>xpalloc-poc/server.cpp</code></li><li id="ref-13"><code>include/xpalloc/xpalloc_shared_table.h</code></li><li id="ref-14"><code>xpalloc-poc/table_contracts.cpp</code></li><li id="ref-15"><code>include/xpalloc/xpalloc_provider.h</code></li><li id="ref-16"><code>xpalloc-poc/demo.cpp</code></li><li id="ref-17"><code>rdk-halif-aidl/avbuffer/current/avbufferhelper.h · line 61</code></li><li id="ref-18"><code>libsecurebuffer/src/allocator_unified.cpp · line 293</code></li><li id="ref-19"><code>rdk-halif-aidl/avbuffer/current/com/rdk/hal/avbuffer/IAVBuffer.aidl · line 289</code></li><li id="ref-20"><code>include/xpalloc/xpalloc_provider.h · line 34</code></li><li id="ref-21"><code>xpalloc-poc/Makefile</code></li><li id="ref-22"><code>xpalloc-poc/recovery_contracts.cpp</code></li><li id="ref-23"><code>xpalloc-poc/server.cpp · line 17</code></li><li id="ref-24"><code>libsecurebuffer/src/allocator_unified.cpp · line 308</code></li><li id="ref-25"><code>libsecurebuffer/common/shared_table.h · line 16</code></li><li id="ref-26"><code>avbuffer/avbuffer/RDKAVBuffer.cpp · line 751</code></li><li id="ref-27"><code>avbuffer/avbuffer/RDKAVBuffer.cpp · line 705</code></li><li id="ref-28"><code>avbuffer/avbuffer/RDKAVBuffer.cpp · line 40</code></li><li id="ref-29"><code>avbuffer/avbuffer/RDKAVBuffer.cpp · line 117</code></li><li id="ref-30"><code>avbuffer/avbuffer/RDKAVBuffer.h · line 73</code></li><li id="ref-31"><code>rialto-gstreamer/source/GStreamerMSEMediaPlayerClient.cpp · line 1279</code></li><li id="ref-32"><code>rialto/media/public/include/IMediaPipeline.h · line 448</code></li><li id="ref-33"><code>rialto/media/public/include/IMediaPipeline.h · line 1298</code></li><li id="ref-34"><code>rialto/media/client/main/source/MediaPipeline.cpp · line 424</code></li><li id="ref-35"><code>rialto/media/common/source/MediaFrameWriterV2.cpp · line 112</code></li><li id="ref-36"><code>rialto/media/common/source/MediaFrameWriterV2.cpp · line 130</code></li><li id="ref-37"><code>rialto/media/server/gstplayer/source/GstGenericPlayer.cpp · line 1434</code></li><li id="ref-38"><code>entservices-opencdmi/client/open_cdm_impl.h · line 681</code></li><li id="ref-39"><code>entservices-opencdmi/plugin/FrameworkRPC.cpp · line 446</code></li><li id="ref-40"><code>entservices-opencdmi/client/adapter/rdk/open_cdm_adapter.cpp · line 332</code></li><li id="ref-41"><code>entservices-opencdmi/client/adapter/rdk/open_cdm_adapter.cpp · line 567</code></li><li id="ref-42"><code>gst-svp-ext-common/gst_svp_header.h · line 30</code></li><li id="ref-43"><code>gst-svp-ext-common/gst_svp_header.cpp · line 30</code></li><li id="ref-44"><code>entservices-opencdmi/client/adapter/rdk/open_cdm_adapter.cpp · line 612</code></li><li id="ref-45"><code>gst-svp-ext-common/gst_svp_meta.cpp · line 178</code></li><li id="ref-46"><code>gst-svp-ext-common/gst_svp_header.cpp · line 253</code></li><li id="ref-47"><code>rialto/media/server/gstplayer/source/GstDecryptor.cpp · line 309</code></li><li id="ref-48"><code>rdk-halif-aidl/drm/current/com/rdk/hal/drm/DecryptArgs.aidl</code></li><li id="ref-49"><code>rdk-halif-aidl/avbuffer/current/docs/av_buffer.md · line 3</code></li><li id="ref-50"><code>rdk-halif-aidl/avbuffer/current/docs/av_buffer.md · line 81</code></li><li id="ref-51"><code>rdk-halif-aidl/avbuffer/current/com/rdk/hal/avbuffer/IAVBuffer.aidl · line 230</code></li><li id="ref-52"><code>rdk-halif-aidl/avbuffer/current/docs/av_buffer.md · line 172</code></li><li id="ref-53"><code>rdk-halif-aidl/avbuffer/current/docs/av_buffer.md · line 328</code></li><li id="ref-54"><code>rdk-halif-aidl/avbuffer/current/docs/av_buffer.md · line 135</code></li><li id="ref-55"><code>rdk-halif-aidl/avbuffer/current/com/rdk/hal/avbuffer/IAVBuffer.aidl</code></li><li id="ref-56"><code>avbuffer/avbufferhelper/AVBufferHelper.h</code></li><li id="ref-57"><code>rdk-halif-aidl/avbuffer/current/docs/av_buffer.md · line 63</code></li><li id="ref-58"><code>rdk-halif-aidl/videodecoder/current/com/rdk/hal/videodecoder/IVideoDecoderControllerListener.aidl · line 114</code></li><li id="ref-59"><code>rdk-halif-aidl/videodecoder/current/com/rdk/hal/videodecoder/IVideoDecoderController.aidl · line 104</code></li><li id="ref-60"><code>rdk-halif-aidl/videodecoder/current/com/rdk/hal/videodecoder/IVideoDecoderController.aidl · line 149</code></li><li id="ref-61"><code>rdk-halif-aidl/drm/current/com/rdk/hal/drm/DecryptArgs.aidl · line 80</code></li><li id="ref-62"><code>rdk-halif-aidl/drm/current/com/rdk/hal/drm/ICryptoPlugin.aidl · line 41</code></li><li id="ref-63"><code>avbuffer/avbufferhelper/AVBufferHelper.h · line 67</code></li><li id="ref-64"><code>rdk-halif-aidl/videodecoder/current/com/rdk/hal/videodecoder/IVideoDecoderController.aidl · line 131</code></li><li id="ref-65"><code>rdk-halif-aidl/videodecoder/current/com/rdk/hal/videodecoder/IVideoDecoderController.aidl · line 154</code></li><li id="ref-66"><code>rdk-halif-aidl/avbuffer/current/com/rdk/hal/avbuffer/IAVBuffer.aidl · line 152</code></li><li id="ref-67"><code>xpalloc-design-v1.md</code></li></ol><a href="#top">Back to top</a></article></main></body></html>
