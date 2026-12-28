@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-28
+goal: Provide a wrapper-owned, lazily loaded capture HAL session for downstream
+  video-frame-capture server work.
