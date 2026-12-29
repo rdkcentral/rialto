@@ -2283,6 +2283,26 @@ void GenericTasksTestsBase::expectSetGenericVideoCaps()
     EXPECT_CALL(*testContext->m_gstWrapper, gstCapsUnref(&testContext->m_gstCaps1));
 }
 
+void GenericTasksTestsBase::expectFindVideoDecoderFactory(const char *factoryName)
+{
+    GstElementFactory *factory{reinterpret_cast<GstElementFactory *>(&testContext->m_dummyVideoDecoderFactory)};
+    testContext->m_videoDecoderFactories.data = factory;
+    EXPECT_CALL(*testContext->m_gstWrapper,
+                gstElementFactoryListGetElements(GST_ELEMENT_FACTORY_TYPE_DECODER | GST_ELEMENT_FACTORY_TYPE_MEDIA_VIDEO,
+                                                 GST_RANK_MARGINAL))
+        .WillOnce(Return(&testContext->m_videoDecoderFactories));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstPluginFeatureGetName(factory)).WillOnce(Return(factoryName));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(StrEq(factoryName), StrEq("omx")))
+        .WillOnce(Return(g_str_has_prefix(factoryName, "omx")));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstPluginFeatureListFree(&testContext->m_videoDecoderFactories));
+}
+
+void GenericTasksTestsBase::expectSetSecureStreamVideoCaps()
+{
+    EXPECT_CALL(*testContext->m_gstWrapper, gstCapsSetSimpleStringStub(&testContext->m_gstCaps1, StrEq("secure-stream"),
+                                                                       G_TYPE_STRING, StrEq("video")));
+}
+
 void GenericTasksTestsBase::shouldReattachAudioSource()
 {
     EXPECT_CALL(testContext->m_gstPlayer, reattachSource(_)).WillOnce(Return(true));

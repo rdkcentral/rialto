@@ -68,6 +68,8 @@ public:
     // Gstreamer members
     GstElement *m_element{};
     GstElementFactory *m_elementFactory{};
+    char m_dummyVideoDecoderFactory{};
+    GList m_videoDecoderFactories{};
     GstElement m_pipeline{};
     GstBuffer m_audioBuffer{};
     GstBuffer m_videoBuffer{};

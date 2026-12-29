@@ -79,6 +79,8 @@ public:
     GstCaps *buildCaps() override;
 
 protected:
+    bool isOmxVideoDecoderAvailable() const;
+
     const IMediaPipeline::MediaSourceVideo &m_attachedVideoSource;
 };
 

@@ -221,6 +221,8 @@ protected:
     void triggerAttachVideoSourceWithEmptyCodecData();
     void shouldAttachVideoSourceWithDolbyVisionSource();
     void triggerAttachVideoSourceWithDolbyVisionSource();
+    void expectFindVideoDecoderFactory(const char *factoryName);
+    void expectSetSecureStreamVideoCaps();
     void shouldReattachAudioSource();
     void shouldFailToReattachAudioSource();
     void triggerReattachAudioSource();
