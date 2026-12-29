@@ -9,7 +9,7 @@ The Video Frame Capture server needs a stable way to create and own vendor captu
 - Relocate the capture-session contract into the Rialto wrapper interface layer.
 - Add a wrapper-owned HAL library/session interface that loads the vendor implementation only when capture is requested.
 - Keep the loaded library alive for as long as any session created from it can still be used, and report load or session-creation failures explicitly.
-- Update wrapper build rules, test doubles, and focused unit tests for the new contract and lifecycle.
+- Update wrapper build rules and test doubles for the new contract. Wrapper implementations are not unit-tested, as they are hard to test; server tests use the mocks.
 - Do not add a new pkg-config file or change the public Rialto client API or IPC protocol.
 
 ## Capabilities
@@ -24,4 +24,4 @@ None.
 
 ## Impact
 
-Affected areas are `wrappers/interface`, wrapper implementation and build files, and wrapper unit-test mocks/tests. The change is a prerequisite for the R5 Video Frame Capture server implementation. It does not change public client headers, protobuf messages, or package metadata.
+Affected areas are `wrappers/interface`, wrapper implementation and build files, and wrapper mocks. The change is a prerequisite for the R5 Video Frame Capture server implementation. It does not change public client headers, protobuf messages, or package metadata.

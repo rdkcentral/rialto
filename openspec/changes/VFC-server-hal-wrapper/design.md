@@ -48,21 +48,20 @@ This lets the server apply the SDD's attach failure behavior. The exact vendor l
 
 ### D5: Extend the existing wrapper build without adding package metadata
 
-Add the interface, implementation, and test support to the existing wrapper target and install/interface rules. Keep `CMAKE_DL_LIBS` or equivalent dynamic-loader linkage scoped to the wrapper build as required. Do not add a separate pkg-config file for the relocated interface.
+Add the interface, implementation, and mocks to the existing wrapper target and install/interface rules. Keep `CMAKE_DL_LIBS` or equivalent dynamic-loader linkage scoped to the wrapper build as required. Do not add a separate pkg-config file for the relocated interface.
 
 ## Risks / Trade-offs
 
-- **Library unloaded before a session is destroyed** → Make the session wrapper retain shared ownership of the loaded-library state and test the destruction order.
+- **Library unloaded before a session is destroyed** → Make the session wrapper retain shared ownership of the loaded-library state and verify the destruction order by review.
 - **Optional HAL is unavailable on a device** → Load only when requested and propagate the failure explicitly; ordinary startup without capture remains unaffected.
 - **Vendor ABI differs across supported platforms** → Resolve the library and factory using the provider's documented ABI and keep platform-specific details behind the wrapper.
-- **Test behavior diverges from production loading** → Test the loader/session factory through injected or mocked boundaries and retain focused tests for the concrete loader's success and failure paths.
+- **Wrapper implementation is not unit-tested** → Wrappers are hard to unit-test, so none are required. Keep the implementation thin, expose it through mockable interfaces so server tests cover consumers, and verify loading on a target device.
 
 ## Migration Plan
 
 1. Move the capture-session declaration into the wrapper interface layer and update dependent includes.
 2. Add the wrapper library/session abstraction and concrete lazy-loading implementation using the provider ABI.
 3. Update wrapper source lists, link configuration, and test doubles without changing pkg-config metadata.
-4. Add and run focused wrapper unit tests for deferred loading, load/create failures, and library lifetime across multiple sessions.
-5. Build the Rialto wrapper target and verify downstream server code can consume the wrapper interface without vendor-header includes.
+4. Build the Rialto wrapper target and verify downstream server code can consume the wrapper interface without vendor-header includes.
 
 Rollback consists of reverting the wrapper interface and loader changes together; no public client or IPC migration is required.
