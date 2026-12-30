@@ -12,5 +12,5 @@
 
 ## 3. Build Integration
 
-- [ ] 3.1 Register wrapper sources, include paths, and dynamic-loader linkage in the existing wrapper target; run the native wrapper build, and verify no new pkg-config file is introduced.
-- [ ] 3.2 Build a downstream server consumer against the wrapper interface and verify it compiles against the production wrapper implementation and that server tests using the wrapper mocks pass.
+- [x] 3.1 Register wrapper sources, include paths, and dynamic-loader linkage in the existing wrapper target; run the native wrapper build, and verify no new pkg-config file is introduced.
+- [x] 3.2 Build a downstream server consumer against the wrapper interface and verify it compiles against the production wrapper implementation and that server tests using the wrapper mocks pass.

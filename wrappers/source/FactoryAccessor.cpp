@@ -20,6 +20,7 @@
 #include "FactoryAccessor.h"
 
 #ifdef WRAPPERS_ENABLED
+#include "CaptureHalLibrary.h"
 #include "GlibWrapper.h"
 #include "GstWrapper.h"
 #include "LinuxWrapper.h"
@@ -37,6 +38,17 @@ IFactoryAccessor &IFactoryAccessor::instance()
 {
     static FactoryAccessor accessor;
     return accessor;
+}
+
+std::shared_ptr<ICaptureHalLibraryFactory> &FactoryAccessor::captureHalLibraryFactory()
+{
+#ifdef WRAPPERS_ENABLED
+    if (!m_captureHalLibraryFactory)
+    {
+        m_captureHalLibraryFactory = std::make_shared<CaptureHalLibraryFactory>();
+    }
+#endif // WRAPPERS_ENABLED
+    return m_captureHalLibraryFactory;
 }
 
 std::shared_ptr<IGlibWrapperFactory> &FactoryAccessor::glibWrapperFactory()
