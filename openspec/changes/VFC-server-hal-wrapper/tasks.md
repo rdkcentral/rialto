@@ -7,8 +7,8 @@
 
 ## 2. Lazy Loading and Session Lifetime
 
-- [ ] 2.1 Implement the wrapper loader using the HAL provider's documented library and factory ABI, loading only on a session-creation request and report explicit failure for unavailable library, missing factory, and failed session creation. No wrapper unit tests are required.
-- [ ] 2.2 Make each live session retain the loaded-library state until after vendor-session destruction and unload it only after the last session is destroyed. No wrapper unit tests are required.
+- [x] 2.1 Implement the wrapper loader using the HAL provider's documented library and factory ABI, loading only on a session-creation request and report explicit failure for unavailable library, missing factory, and failed session creation. No wrapper unit tests are required.
+- [x] 2.2 Make each live session retain the loaded-library state until after vendor-session destruction and unload it only after the last session is destroyed. No wrapper unit tests are required.
 
 ## 3. Build Integration
 
