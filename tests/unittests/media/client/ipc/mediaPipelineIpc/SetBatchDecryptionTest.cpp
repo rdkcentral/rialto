@@ -62,10 +62,6 @@ TEST_F(RialtoClientMediaPipelineIpcSetBatchDecryptionTest, ChannelDisconnected)
     expectUnsubscribeEvents();
 
     EXPECT_FALSE(m_mediaPipelineIpc->setBatchDecryption(true));
-
-    // Reattach channel on destroySession
-    EXPECT_CALL(*m_ipcClientMock, getChannel()).WillOnce(Return(m_channelMock)).RetiresOnSaturation();
-    expectSubscribeEvents();
 }
 
 /**
