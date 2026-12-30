@@ -2,8 +2,8 @@
 
 ## 1. Wrapper Contract
 
-- [ ] 1.1 Define the Rialto-owned capture-session and HAL-library interfaces in `wrappers/interface`, relocate the session contract, and update consumers; verify the interfaces compile without server code including vendor HAL headers.
-- [ ] 1.2 Add or update wrapper test doubles for the new interfaces; verify the test doubles compile and can inject HAL load/session-creation outcomes.
+- [x] 1.1 Define the Rialto-owned capture-session and HAL-library interfaces in `wrappers/interface`, relocate the session contract, and update consumers; verify the interfaces compile without server code including vendor HAL headers.
+- [x] 1.2 Add or update wrapper test doubles for the new interfaces; verify the test doubles compile and can inject HAL load/session-creation outcomes.
 
 ## 2. Lazy Loading and Session Lifetime
 

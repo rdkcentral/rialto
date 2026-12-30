@@ -28,6 +28,16 @@ Move `ICaptureSession` into `wrappers/interface` and expose the HAL-library/sess
 
 This keeps the vendor boundary consistent with existing wrapper interfaces and allows server tests to provide mocks. Keeping the interface in the server tree would make the HAL dependency harder to share with the sink setup path and would not satisfy the R2 ownership boundary.
 
+The R2 checkout has no existing capture-session header or capture consumers to
+relocate. Task 1.1 therefore introduces the contract directly in
+`wrappers/interface`, using the RDKEMW-28972 header as the agreed starting point.
+Its HAL readiness value is named `CAPABILITIES_NOT_AVAILABLE_YET` at the existing
+numeric position, and admission documentation uses configured READY rather than
+PAUSED. Vendor implementations must rebuild against this header revision.
+`ICaptureHalLibrary::createSession()` is the only loading operation; the older
+loading `isAvailable()` probe is not exposed, preserving session-request-only
+loading. Loader implementation and factory definitions remain subsequent tasks.
+
 ### D2: Load the HAL only from an explicit session-creation request
 
 The wrapper's concrete library implementation resolves the provider's documented factory entry point when a caller requests a session. Do not load or resolve the capture HAL from static initialization or normal Rialto startup.
