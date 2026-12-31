@@ -19,6 +19,16 @@
 
 #include "PlaybackServiceTestsFixture.h"
 
+TEST_F(PlaybackServiceTests, shouldFailToCreateServiceWhenPlaybackThreadCreationFails)
+{
+    createPlaybackServiceShouldFailWhenPlaybackThreadCreationFails();
+}
+
+TEST_F(PlaybackServiceTests, shouldFailToCreateServiceWhenWebAudioThreadCreationFails)
+{
+    createPlaybackServiceShouldFailWhenWebAudioThreadCreationFails();
+}
+
 TEST_F(PlaybackServiceTests, shouldFailToGetSharedMemoryInInactiveState)
 {
     createPlaybackServiceShouldSuccess();

@@ -22,6 +22,8 @@
 
 #include "DecryptionServiceMock.h"
 #include "HeartbeatProcedureMock.h"
+#include "MainThreadFactoryMock.h"
+#include "MainThreadMock.h"
 #include "MediaPipelineCapabilitiesFactoryMock.h"
 #include "MediaPipelineCapabilitiesMock.h"
 #include "MediaPipelineServerInternalFactoryMock.h"
@@ -51,6 +53,8 @@ public:
     void triggerPing();
 
     void createPlaybackServiceShouldSuccess();
+    void createPlaybackServiceShouldFailWhenPlaybackThreadCreationFails();
+    void createPlaybackServiceShouldFailWhenWebAudioThreadCreationFails();
     void getSharedMemoryShouldSucceed();
     void getSharedMemoryShouldFail();
     void getShmBufferShouldSucceed();
@@ -61,6 +65,8 @@ public:
     void clientDisplayNameShouldBeSet();
 
 private:
+    void createPlaybackServiceShouldThrow();
+
     std::shared_ptr<StrictMock<firebolt::rialto::server::MediaPipelineServerInternalFactoryMock>> m_mediaPipelineFactoryMock;
     std::shared_ptr<StrictMock<firebolt::rialto::server::MediaPipelineCapabilitiesFactoryMock>>
         m_mediaPipelineCapabilitiesFactoryMock;
@@ -73,6 +79,9 @@ private:
     StrictMock<firebolt::rialto::server::SharedMemoryBufferMock> &m_shmBufferMock;
     StrictMock<firebolt::rialto::server::DecryptionServiceMock> m_decryptionServiceMock;
     std::shared_ptr<StrictMock<firebolt::rialto::server::HeartbeatProcedureMock>> m_heartbeatProcedureMock;
+    std::shared_ptr<StrictMock<firebolt::rialto::server::mock::MainThreadFactoryMock>> m_mainThreadFactoryMock;
+    std::shared_ptr<StrictMock<firebolt::rialto::server::mock::MainThreadMock>> m_playbackThreadMock;
+    std::shared_ptr<StrictMock<firebolt::rialto::server::mock::MainThreadMock>> m_webAudioThreadMock;
     std::unique_ptr<firebolt::rialto::server::service::PlaybackService> m_sut;
 };
 

@@ -23,6 +23,7 @@
 
 #include "ICdmService.h"
 #include "IDecryptionService.h"
+#include "IMainThread.h"
 #include "IOcdm.h"
 #include <atomic>
 #include <chrono>
@@ -63,7 +64,8 @@ class CdmService : public ICdmService, public IDecryptionService
 public:
     CdmService(std::shared_ptr<IMediaKeysServerInternalFactory> &&mediaKeysFactory,
                std::shared_ptr<IMediaKeysCapabilitiesFactory> &&mediaKeysCapabilitiesFactory,
-               std::shared_ptr<firebolt::rialto::wrappers::IOcdmFactory> &&ocdmFactory);
+               std::shared_ptr<firebolt::rialto::wrappers::IOcdmFactory> &&ocdmFactory,
+               const std::shared_ptr<IMainThreadFactory> &mainThreadFactory);
     virtual ~CdmService();
 
     bool switchToActive() override;
@@ -124,6 +126,7 @@ private:
     std::shared_ptr<IMediaKeysServerInternalFactory> m_mediaKeysFactory;
     std::shared_ptr<IMediaKeysCapabilitiesFactory> m_mediaKeysCapabilitiesFactory;
     std::shared_ptr<firebolt::rialto::wrappers::IOcdmFactory> m_ocdmFactory;
+    std::shared_ptr<IMainThreadFactory> m_mainThreadFactory;
     std::atomic<bool> m_isActive;
     std::atomic<std::chrono::milliseconds> m_decryptionWaitTime;
     std::atomic<unsigned int> m_decryptionMaxRetries;

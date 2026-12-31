@@ -42,22 +42,11 @@ public:
     MainThreadFactory() = default;
     ~MainThreadFactory() override = default;
 
-    std::shared_ptr<IMainThread> getMainThread() const override;
-
-protected:
-    /**
-     * @brief Weak pointer to the singleton main thread object.
-     */
-    static std::weak_ptr<IMainThread> m_mainThread;
-
-    /**
-     * @brief Mutex protection for creation of the MainThread object.
-     */
-    static std::mutex m_creationMutex;
+    std::shared_ptr<IMainThread> createMainThread() const override;
 };
 
 /**
- * @brief The definition of the MediaKeys.
+ * @brief The definition of the MainThread.
  */
 class MainThread : public IMainThread
 {

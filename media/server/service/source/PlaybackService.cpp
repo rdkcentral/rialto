@@ -26,6 +26,7 @@
 #include <exception>
 #include <future>
 #include <malloc.h>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -37,16 +38,25 @@ PlaybackService::PlaybackService(
     std::shared_ptr<IMediaPipelineCapabilitiesFactory> &&mediaPipelineCapabilitiesFactory,
     std::shared_ptr<IWebAudioPlayerServerInternalFactory> &&webAudioPlayerFactory,
     std::unique_ptr<ISharedMemoryBufferFactory> &&shmBufferFactory, IDecryptionService &decryptionService,
-    std::shared_ptr<firebolt::rialto::server::IMediaCapabilitiesServerInternalFactory> &&mediaCapabilitiesFactory)
-    : m_shmBufferFactory{std::move(shmBufferFactory)}, m_isActive{false}, m_maxPlaybacks{0}, m_maxWebAudioPlayers{0},
+    std::shared_ptr<firebolt::rialto::server::IMediaCapabilitiesServerInternalFactory> &&mediaCapabilitiesFactory,
+    const std::shared_ptr<IMainThreadFactory> &mainThreadFactory)
+    : m_playbackThread{mainThreadFactory->createMainThread()}, m_webAudioThread{mainThreadFactory->createMainThread()},
+      m_shmBufferFactory{std::move(shmBufferFactory)}, m_isActive{false}, m_maxPlaybacks{0}, m_maxWebAudioPlayers{0},
       m_privateMetricsService{std::make_unique<PrivateMetricsService>(IMetricsCollectorFactory::createFactory())},
       m_mediaPipelineService{std::make_unique<MediaPipelineService>(*this, std::move(mediaPipelineFactory),
                                                                     std::move(mediaPipelineCapabilitiesFactory),
                                                                     decryptionService, *m_privateMetricsService,
+                                                                    m_playbackThread,
                                                                     std::move(mediaCapabilitiesFactory))},
-      m_webAudioPlayerService{
-          std::make_unique<WebAudioPlayerService>(*this, std::move(webAudioPlayerFactory), *m_privateMetricsService)}
+      m_webAudioPlayerService{std::make_unique<WebAudioPlayerService>(*this, std::move(webAudioPlayerFactory),
+                                                                      *m_privateMetricsService, m_webAudioThread)}
 {
+    // The threads are created only once, so without them no session could ever be created
+    if (!m_playbackThread || !m_webAudioThread)
+    {
+        throw std::runtime_error("Could not create the main threads of the Playback Service");
+    }
+
     RIALTO_SERVER_LOG_DEBUG("PlaybackService is constructed");
 }
 
