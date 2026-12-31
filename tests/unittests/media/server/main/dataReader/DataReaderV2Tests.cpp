@@ -19,7 +19,10 @@
 
 #include "DataReaderV2.h"
 #include "IMediaFrameWriter.h"
+#include "metadata.pb.h"
 #include <gtest/gtest.h>
+
+#include <cstring>
 
 using firebolt::rialto::AddSegmentStatus;
 using firebolt::rialto::CipherMode;
@@ -313,6 +316,28 @@ protected:
         EXPECT_EQ(mediaFrameWriter->writeFrame(segment), AddSegmentStatus::OK);
     }
 
+    void removeBufferFlagsFromMetadata()
+    {
+        std::uint32_t metadataSize{};
+        std::memcpy(&metadataSize, m_shm + kMetaDataSize, sizeof(metadataSize));
+        auto *metadataData = m_shm + kMetaDataSize + sizeof(metadataSize);
+        firebolt::rialto::MediaSegmentMetadata metadata;
+        ASSERT_TRUE(metadata.ParseFromArray(metadataData, metadataSize));
+        ASSERT_TRUE(metadata.has_buffer_flags());
+        metadata.clear_buffer_flags();
+
+        const auto serializedMetadataSize = metadata.ByteSizeLong();
+        std::vector<std::uint8_t> serializedMetadata(serializedMetadataSize);
+        ASSERT_TRUE(metadata.SerializeToArray(serializedMetadata.data(), static_cast<int>(serializedMetadataSize)));
+
+        const auto oldPayloadOffset = kMetaDataSize + sizeof(metadataSize) + metadataSize;
+        const auto newPayloadOffset = kMetaDataSize + sizeof(metadataSize) + serializedMetadataSize;
+        std::memcpy(metadataData, serializedMetadata.data(), serializedMetadataSize);
+        std::memmove(m_shm + newPayloadOffset, m_shm + oldPayloadOffset, kMediaData.size());
+        const auto newMetadataSize = static_cast<std::uint32_t>(serializedMetadataSize);
+        std::memcpy(m_shm + kMetaDataSize, &newMetadataSize, sizeof(newMetadataSize));
+    }
+
     void doSomeMessInMemory()
     {
         m_shm[12] = 'S';
@@ -336,6 +361,27 @@ TEST_F(DataReaderV2Tests, shouldReadBasicVideoData)
     writeBuffer(inputSegment);
     auto resultSegment = readData(kVideoMediaSourceType);
     Check(resultSegment).mandatoryDataPresent().videoDataPresent().optionalDataNotPresent().encryptionDataNotPresent();
+}
+
+TEST_F(DataReaderV2Tests, shouldRoundTripNonzeroBufferFlags)
+{
+    constexpr std::uint32_t bufferFlags{0x1234};
+    auto inputSegment = Build().basicVideoSegment()();
+    inputSegment->setBufferFlags(bufferFlags);
+    writeBuffer(inputSegment);
+    auto resultSegment = readData(kVideoMediaSourceType);
+    ASSERT_TRUE(resultSegment);
+    EXPECT_EQ(resultSegment->getBufferFlags(), bufferFlags);
+}
+
+TEST_F(DataReaderV2Tests, shouldReadMetadataWithoutBufferFlags)
+{
+    auto inputSegment = Build().basicVideoSegment()();
+    writeBuffer(inputSegment);
+    removeBufferFlagsFromMetadata();
+    auto resultSegment = readData(kVideoMediaSourceType);
+    ASSERT_TRUE(resultSegment);
+    EXPECT_EQ(resultSegment->getBufferFlags(), 0);
 }
 
 TEST_F(DataReaderV2Tests, shouldReadBasicAudioData)
