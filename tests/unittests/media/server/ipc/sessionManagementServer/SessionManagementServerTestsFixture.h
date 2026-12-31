@@ -36,6 +36,7 @@
 #include "PlaybackServiceMock.h"
 #include "PrivateMetricsModuleServiceMock.h"
 #include "PrivateMetricsServiceMock.h"
+#include "VideoFrameCaptureModuleServiceMock.h"
 #include "WebAudioPlayerModuleServiceMock.h"
 #include "WebAudioPlayerServiceMock.h"
 #include <gtest/gtest.h>
@@ -80,6 +81,7 @@ private:
     std::shared_ptr<StrictMock<firebolt::rialto::wrappers::LinuxWrapperMock>> m_linuxWrapperMock;
     std::shared_ptr<StrictMock<firebolt::rialto::ipc::ServerMock>> m_serverMock;
     std::shared_ptr<StrictMock<firebolt::rialto::server::ipc::MediaPipelineModuleServiceMock>> m_mediaPipelineModuleMock;
+    std::shared_ptr<StrictMock<firebolt::rialto::server::ipc::VideoFrameCaptureModuleServiceMock>> m_videoFrameCaptureModuleMock;
     std::shared_ptr<StrictMock<firebolt::rialto::server::ipc::MediaPipelineCapabilitiesModuleServiceMock>>
         m_mediaPipelineCapabilitiesModuleMock;
     std::shared_ptr<StrictMock<firebolt::rialto::server::ipc::MediaCapabilitiesModuleServiceMock>> m_mediaCapabilitiesModuleMock;

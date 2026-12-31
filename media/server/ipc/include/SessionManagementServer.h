@@ -31,6 +31,7 @@
 #include "IPlaybackService.h"
 #include "IPrivateMetricsModuleService.h"
 #include "ISessionManagementServer.h"
+#include "IVideoFrameCaptureModuleService.h"
 #include "IWebAudioPlayerModuleService.h"
 #include "SetLogLevelsService.h"
 #include <IIpcServer.h>
@@ -49,6 +50,7 @@ public:
         const std::shared_ptr<firebolt::rialto::wrappers::ILinuxWrapper> &linuxWrapper,
         const std::shared_ptr<firebolt::rialto::ipc::IServerFactory> &serverFactory,
         const std::shared_ptr<IMediaPipelineModuleServiceFactory> &mediaPipelineModuleFactory,
+        const std::shared_ptr<IVideoFrameCaptureModuleServiceFactory> &videoFrameCaptureModuleFactory,
         const std::shared_ptr<IMediaPipelineCapabilitiesModuleServiceFactory> &mediaPipelineCapabilitiesModuleFactory,
         const std::shared_ptr<IMediaCapabilitiesModuleServiceFactory> &mediaCapabilitiesModuleFactory,
         const std::shared_ptr<IMediaKeysModuleServiceFactory> &mediaKeysModuleFactory,
@@ -84,6 +86,7 @@ private:
     std::thread m_ipcServerThread;
     std::shared_ptr<::firebolt::rialto::ipc::IServer> m_ipcServer;
     std::shared_ptr<IMediaPipelineModuleService> m_mediaPipelineModule;
+    std::shared_ptr<IVideoFrameCaptureModuleService> m_videoFrameCaptureModule;
     std::shared_ptr<IMediaPipelineCapabilitiesModuleService> m_mediaPipelineCapabilitiesModule;
     std::shared_ptr<IMediaCapabilitiesModuleService> m_mediaCapabilitiesModule;
     std::shared_ptr<IMediaKeysModuleService> m_mediaKeysModule;

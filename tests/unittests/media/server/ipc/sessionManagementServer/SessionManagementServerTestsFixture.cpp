@@ -27,6 +27,7 @@
 #include "MediaPipelineCapabilitiesModuleServiceFactoryMock.h"
 #include "MediaPipelineModuleServiceFactoryMock.h"
 #include "SessionManagementServer.h"
+#include "VideoFrameCaptureModuleServiceFactoryMock.h"
 #include "WebAudioPlayerModuleServiceFactoryMock.h"
 #include <fcntl.h>
 #include <string>
@@ -75,6 +76,8 @@ SessionManagementServerTests::SessionManagementServerTests()
       m_serverMock{std::make_shared<StrictMock<firebolt::rialto::ipc::ServerMock>>()},
       m_mediaPipelineModuleMock{
           std::make_shared<StrictMock<firebolt::rialto::server::ipc::MediaPipelineModuleServiceMock>>()},
+      m_videoFrameCaptureModuleMock{
+          std::make_shared<StrictMock<firebolt::rialto::server::ipc::VideoFrameCaptureModuleServiceMock>>()},
       m_mediaPipelineCapabilitiesModuleMock{
           std::make_shared<StrictMock<firebolt::rialto::server::ipc::MediaPipelineCapabilitiesModuleServiceMock>>()},
       m_mediaCapabilitiesModuleMock{
@@ -95,6 +98,13 @@ SessionManagementServerTests::SessionManagementServerTests()
         mediaPipelineModuleFactoryMock =
             std::make_shared<StrictMock<firebolt::rialto::server::ipc::MediaPipelineModuleServiceFactoryMock>>();
     EXPECT_CALL(*mediaPipelineModuleFactoryMock, create(_)).WillOnce(Return(m_mediaPipelineModuleMock));
+    EXPECT_CALL(m_playbackServiceMock, getMediaPipelineService())
+        .WillOnce(ReturnRef(m_mediaPipelineServiceMock))
+        .RetiresOnSaturation();
+    std::shared_ptr<StrictMock<firebolt::rialto::server::ipc::VideoFrameCaptureModuleServiceFactoryMock>>
+        videoFrameCaptureModuleFactoryMock =
+            std::make_shared<StrictMock<firebolt::rialto::server::ipc::VideoFrameCaptureModuleServiceFactoryMock>>();
+    EXPECT_CALL(*videoFrameCaptureModuleFactoryMock, create(_, _)).WillOnce(Return(m_videoFrameCaptureModuleMock));
     EXPECT_CALL(m_playbackServiceMock, getMediaPipelineService())
         .WillOnce(ReturnRef(m_mediaPipelineServiceMock))
         .RetiresOnSaturation();
@@ -139,6 +149,7 @@ SessionManagementServerTests::SessionManagementServerTests()
     m_sut =
         std::make_unique<firebolt::rialto::server::ipc::SessionManagementServer>(m_linuxWrapperMock, serverFactoryMock,
                                                                                  mediaPipelineModuleFactoryMock,
+                                                                                 videoFrameCaptureModuleFactoryMock,
                                                                                  mediaPipelineCapabilitiesModuleFactoryMock,
                                                                                  mediaCapabilitiesModuleFactoryMock,
                                                                                  mediaKeysModuleFactoryMock,
@@ -197,6 +208,8 @@ void SessionManagementServerTests::clientWillConnect()
 {
     EXPECT_CALL(*m_mediaPipelineModuleMock,
                 clientConnected(std::dynamic_pointer_cast<::firebolt::rialto::ipc::IClient>(m_clientMock)));
+    EXPECT_CALL(*m_videoFrameCaptureModuleMock,
+                clientConnected(std::dynamic_pointer_cast<::firebolt::rialto::ipc::IClient>(m_clientMock)));
     EXPECT_CALL(*m_mediaPipelineCapabilitiesModuleMock,
                 clientConnected(std::dynamic_pointer_cast<::firebolt::rialto::ipc::IClient>(m_clientMock)));
     EXPECT_CALL(*m_mediaCapabilitiesModuleMock,
@@ -224,6 +237,8 @@ void SessionManagementServerTests::clientWillDisconnect()
     EXPECT_CALL(*m_mediaPipelineCapabilitiesModuleMock,
                 clientDisconnected(std::dynamic_pointer_cast<::firebolt::rialto::ipc::IClient>(m_clientMock)));
     EXPECT_CALL(*m_mediaPipelineModuleMock,
+                clientDisconnected(std::dynamic_pointer_cast<::firebolt::rialto::ipc::IClient>(m_clientMock)));
+    EXPECT_CALL(*m_videoFrameCaptureModuleMock,
                 clientDisconnected(std::dynamic_pointer_cast<::firebolt::rialto::ipc::IClient>(m_clientMock)));
     EXPECT_CALL(*m_webAudioPlayerModuleMock,
                 clientDisconnected(std::dynamic_pointer_cast<::firebolt::rialto::ipc::IClient>(m_clientMock)));

@@ -20,9 +20,9 @@
 
 ## 4. IPC module
 
-- [ ] 4.1 Add `IVideoFrameCaptureModuleService` and `VideoFrameCaptureModuleService` as a transport adapter over `MediaPipelineService`, with no capture state.
-- [ ] 4.2 Register the module through `SessionManagementServer` and the IPC factory; test registration and that the three RPCs delegate with the right IDs.
-- [ ] 4.3 Check client ownership of the session and map failures: controller failure for IPC and ownership errors, status results for capture outcomes. Test a wrong client and a missing required field.
+- [x] 4.1 Add `IVideoFrameCaptureModuleService` and `VideoFrameCaptureModuleService` as a transport adapter over `MediaPipelineService`, with no capture state.
+- [x] 4.2 Register the module through `SessionManagementServer` and the IPC factory; test registration and that the three RPCs delegate with the right IDs.
+- [x] 4.3 Check client ownership of the session and map failures: controller failure for IPC and ownership errors, status results for capture outcomes. Test a wrong client and a missing required field.
 
 ## 5. Verification
 

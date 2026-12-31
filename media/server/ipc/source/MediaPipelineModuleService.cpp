@@ -332,6 +332,13 @@ void MediaPipelineModuleService::clientDisconnected(const std::shared_ptr<::fire
     }
 }
 
+bool MediaPipelineModuleService::isClientSession(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &ipcClient,
+                                                 int sessionId) const
+{
+    const auto client = m_clientSessions.find(ipcClient);
+    return client != m_clientSessions.end() && client->second.find(sessionId) != client->second.end();
+}
+
 void MediaPipelineModuleService::createSession(::google::protobuf::RpcController *controller,
                                                const ::firebolt::rialto::CreateSessionRequest *request,
                                                ::firebolt::rialto::CreateSessionResponse *response,

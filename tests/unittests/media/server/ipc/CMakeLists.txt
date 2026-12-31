@@ -45,6 +45,7 @@ add_gtests (
         mediaPipelineModuleService/MediaPipelineModuleServiceTestsFixture.cpp
         mediaPipelineModuleService/MediaPipelineModuleServiceTests.cpp
         mediaPipelineClient/MediaPipelineClientTests.cpp
+        videoFrameCaptureModuleService/VideoFrameCaptureModuleServiceTests.cpp
 
         # ControlModuleService unittests
         controlModuleService/ControlModuleServiceTestsFixture.cpp

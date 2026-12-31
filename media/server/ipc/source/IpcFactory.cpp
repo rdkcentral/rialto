@@ -29,6 +29,7 @@
 #include "IMediaPipelineModuleService.h"
 #include "IPrivateMetricsModuleService.h"
 #include "IServerManagerModuleServiceFactory.h"
+#include "IVideoFrameCaptureModuleService.h"
 #include "IWebAudioPlayerModuleService.h"
 #include "SessionManagementServer.h"
 
@@ -51,6 +52,7 @@ IpcFactory::createSessionManagementServer(service::IPlaybackService &playbackSer
         SessionManagementServer>(firebolt::rialto::wrappers::ILinuxWrapperFactory::createFactory()->createLinuxWrapper(),
                                  firebolt::rialto::ipc::IServerFactory::createFactory(),
                                  firebolt::rialto::server::ipc::IMediaPipelineModuleServiceFactory::createFactory(),
+                                 firebolt::rialto::server::ipc::IVideoFrameCaptureModuleServiceFactory::createFactory(),
                                  firebolt::rialto::server::ipc::IMediaPipelineCapabilitiesModuleServiceFactory::createFactory(),
                                  firebolt::rialto::server::ipc::IMediaCapabilitiesModuleServiceFactory::createFactory(),
                                  firebolt::rialto::server::ipc::IMediaKeysModuleServiceFactory::createFactory(),
