@@ -67,6 +67,7 @@ if( NOT CMAKE_BUILD_FLAG STREQUAL "UnitTests" AND NOT CMAKE_BUILD_FLAG STREQUAL 
         ${CMAKE_DL_LIBS})
 
     set(WRAPPER_SOURCES
+        source/CaptureHalLibrary.cpp
         source/GlibWrapper.cpp
         source/GstWrapper.cpp
         source/LinuxWrapper.cpp
@@ -85,6 +86,7 @@ add_library(
         RialtoWrappers
 
         STATIC
+        source/CaptureHalLibraryFactoryAccessor.cpp
         source/FactoryAccessor.cpp
         source/GlibWrapperFactoryAccessor.cpp
         source/GstWrapperFactoryAccessor.cpp
@@ -115,6 +117,7 @@ target_include_directories(
         include
         ${GStreamerApp_INCLUDE_DIRS}
         $<TARGET_PROPERTY:RialtoPlayerPublic,INTERFACE_INCLUDE_DIRECTORIES>
+        $<TARGET_PROPERTY:RialtoLogging,INTERFACE_INCLUDE_DIRECTORIES>
         ${WRAPPER_INCLUDES}
     )
 
