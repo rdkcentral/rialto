@@ -4,8 +4,8 @@ Unit tests run with `./build_ut.py -s servercapture` after the suite is register
 
 ## 1. Validation Test Foundation
 
-- [ ] 1.1 Add a `servercapture` unit-test suite under `tests/unittests/media/server/capture/` and register it in `build_ut.py`; verify `./build_ut.py -s servercapture -l` lists the suite.
-- [ ] 1.2 Add HAL-record fixtures for SoC specification examples A-D and the NV12 example, including valid DMA-BUF descriptors; verify the fixtures compile and close their owned descriptors during teardown.
+- [x] 1.1 Add a `servercapture` unit-test suite under `tests/unittests/media/server/capture/` and register it in `build_ut.py`; verify `./build_ut.py -s servercapture -l` lists the suite.
+- [x] 1.2 Add HAL-record fixtures for SoC specification examples A-D and the NV12 example, including valid DMA-BUF descriptors; verify the fixtures compile and close their owned descriptors during teardown.
 
 ## 2. Capabilities and Pool Records
 

@@ -29,6 +29,7 @@ from scripts.gtest.generate_coverage import generateCoverageReport
 # Rialto Component Tests & Paths
 # {Component Name : {Test Suite, Test Path}}
 suiteInfo = {
+    "servercapture" : {"suite" : "RialtoServerCaptureUnitTests", "path" : "/tests/unittests/media/server/capture/"},
     "servermain" : {"suite" : "RialtoServerMainUnitTests", "path" : "/tests/unittests/media/server/main/"},
     "servermetrics" : {"suite" : "RialtoServerMetricsUnitTests", "path" : "/tests/unittests/media/server/metrics/"},
     "servergstplayer" : {"suite" : "RialtoServerGstPlayerUnitTests", "path" : "/tests/unittests/media/server/gstplayer/"},
