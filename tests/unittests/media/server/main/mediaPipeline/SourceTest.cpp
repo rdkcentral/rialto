@@ -65,6 +65,115 @@ TEST_F(RialtoServerMediaPipelineSourceTest, DoesNotCreateCaptureForVideoSourceWi
     EXPECT_EQ(m_mediaPipeline->getCapture(mediaSource->getId()), nullptr);
 }
 
+TEST_F(RialtoServerMediaPipelineSourceTest, PublishesCaptureOnlyAfterSynchronousVideoAttach)
+{
+    loadGstPlayer();
+    mainThreadWillEnqueueTaskAndWait();
+    std::unique_ptr<IMediaPipeline::MediaSource> source =
+        std::make_unique<IMediaPipeline::MediaSourceVideo>(m_kMimeType);
+    auto capture = std::make_shared<VideoFrameCaptureServerInternalMock>();
+    EXPECT_CALL(*m_gstPlayerMock, attachSource(Ref(source), testing::Eq(capture)))
+        .WillOnce(Invoke(
+            [&](const std::unique_ptr<IMediaPipeline::MediaSource> &attached,
+                const std::shared_ptr<IVideoFrameCaptureServerInternal> &sidecar)
+            {
+                EXPECT_EQ(sidecar, capture);
+                EXPECT_NE(attached->getId(), -1);
+                EXPECT_EQ(m_mediaPipeline->getCapture(attached->getId()), nullptr);
+            }));
+
+    ASSERT_TRUE(m_mediaPipeline->attachSource(source, capture));
+    EXPECT_EQ(m_mediaPipeline->getCapture(source->getId()), capture);
+    EXPECT_EQ(m_mediaPipeline->getCapture(source->getId() + 1), nullptr);
+}
+
+TEST_F(RialtoServerMediaPipelineSourceTest, RejectsEnabledDuplicateWithoutChangingPlayerOrCapture)
+{
+    loadGstPlayer();
+    mainThreadWillEnqueueTaskAndWait();
+    std::unique_ptr<IMediaPipeline::MediaSource> original =
+        std::make_unique<IMediaPipeline::MediaSourceVideo>(m_kMimeType);
+    auto originalCapture = std::make_shared<VideoFrameCaptureServerInternalMock>();
+    EXPECT_CALL(*m_gstPlayerMock, attachSource(Ref(original), testing::Eq(originalCapture)));
+    ASSERT_TRUE(m_mediaPipeline->attachSource(original, originalCapture));
+    const auto originalId = original->getId();
+
+    mainThreadWillEnqueueTaskAndWait();
+    std::unique_ptr<IMediaPipeline::MediaSource> duplicate =
+        std::make_unique<IMediaPipeline::MediaSourceVideo>("video/h265");
+    duplicate->setId(originalId);
+    auto rejectedCapture = std::make_shared<StrictMock<VideoFrameCaptureServerInternalMock>>();
+    EXPECT_CALL(*m_gstPlayerMock, attachSource(Ref(duplicate))).Times(0);
+    EXPECT_CALL(*m_gstPlayerMock, attachSource(Ref(duplicate), _)).Times(0);
+    EXPECT_FALSE(m_mediaPipeline->attachSource(duplicate, rejectedCapture));
+    EXPECT_EQ(duplicate->getId(), -1);
+    EXPECT_EQ(original->getId(), originalId);
+    EXPECT_EQ(m_mediaPipeline->getCapture(originalId), originalCapture);
+}
+
+TEST_F(RialtoServerMediaPipelineSourceTest, NewAttachmentDoesNotReuseRetiredCaptureAssociation)
+{
+    loadGstPlayer();
+    mainThreadWillEnqueueTaskAndWait();
+    std::unique_ptr<IMediaPipeline::MediaSource> source =
+        std::make_unique<IMediaPipeline::MediaSourceVideo>(m_kMimeType);
+    auto retiredCapture = std::make_shared<StrictMock<VideoFrameCaptureServerInternalMock>>();
+    EXPECT_CALL(*m_gstPlayerMock, attachSource(Ref(source), testing::Eq(retiredCapture)));
+    ASSERT_TRUE(m_mediaPipeline->attachSource(source, retiredCapture));
+    const auto retiredId = source->getId();
+
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, removeSource(MediaSourceType::VIDEO));
+    EXPECT_CALL(*retiredCapture, retire()).Times(1);
+    ASSERT_TRUE(m_mediaPipeline->removeSource(retiredId));
+
+    mainThreadWillEnqueueTaskAndWait();
+    auto newCapture = std::make_shared<VideoFrameCaptureServerInternalMock>();
+    EXPECT_CALL(*m_gstPlayerMock, attachSource(Ref(source), testing::Eq(newCapture)));
+    ASSERT_TRUE(m_mediaPipeline->attachSource(source, newCapture));
+    EXPECT_NE(source->getId(), retiredId);
+    EXPECT_EQ(m_mediaPipeline->getCapture(retiredId), nullptr);
+    EXPECT_EQ(m_mediaPipeline->getCapture(source->getId()), newCapture);
+}
+
+TEST_F(RialtoServerMediaPipelineSourceTest, FailedCaptureAttachDoesNotPublishAssociation)
+{
+    std::unique_ptr<IMediaPipeline::MediaSource> source =
+        std::make_unique<IMediaPipeline::MediaSourceVideo>(m_kMimeType);
+    auto capture = std::make_shared<StrictMock<VideoFrameCaptureServerInternalMock>>();
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_FALSE(m_mediaPipeline->attachSource(source, capture));
+    EXPECT_EQ(source->getId(), -1);
+    EXPECT_EQ(m_mediaPipeline->getCapture(source->getId()), nullptr);
+
+    loadGstPlayer();
+    mainThreadWillEnqueueTaskAndWait();
+    source = std::make_unique<IMediaPipeline::MediaSourceAudio>("audio/mp4");
+    EXPECT_CALL(*m_gstPlayerMock, attachSource(Ref(source))).Times(0);
+    EXPECT_FALSE(m_mediaPipeline->attachSource(source, capture));
+    EXPECT_EQ(source->getId(), -1);
+    EXPECT_EQ(m_mediaPipeline->getCapture(source->getId()), nullptr);
+}
+
+TEST_F(RialtoServerMediaPipelineSourceTest, FailedCaptureAttachCanRetryWithoutProvisionalAssociation)
+{
+    std::unique_ptr<IMediaPipeline::MediaSource> source =
+        std::make_unique<IMediaPipeline::MediaSourceVideo>(m_kMimeType);
+    auto capture = std::make_shared<VideoFrameCaptureServerInternalMock>();
+    source->setId(42);
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_FALSE(m_mediaPipeline->attachSource(source, capture));
+    EXPECT_EQ(source->getId(), -1);
+    EXPECT_EQ(m_mediaPipeline->getCapture(42), nullptr);
+
+    loadGstPlayer();
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, attachSource(Ref(source), testing::Eq(capture)));
+    ASSERT_TRUE(m_mediaPipeline->attachSource(source, capture));
+    EXPECT_NE(source->getId(), -1);
+    EXPECT_EQ(m_mediaPipeline->getCapture(source->getId()), capture);
+}
+
 /**
  * Test attach audio source with a specific configuration.
  */

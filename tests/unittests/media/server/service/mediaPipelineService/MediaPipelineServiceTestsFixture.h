@@ -242,6 +242,7 @@ public:
     void triggerPing();
     void videoCaptureRoutingShouldSucceed();
     void captureSidecarShouldReachPipeline();
+    void failedCaptureAttachShouldNotRetainSidecar();
     void videoCaptureRoutingShouldRejectUnknownSession();
     void videoCaptureRoutingShouldRejectMissingSource();
     void videoCaptureLateReleaseShouldSurviveRetirementAndDestroy();

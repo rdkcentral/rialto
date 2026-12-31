@@ -29,6 +29,7 @@
 #include "MediaSourceUtil.h"
 #include "PlayerTaskMock.h"
 #include "TimerMock.h"
+#include "VideoFrameCaptureServerInternalMock.h"
 #include <gst/gst.h>
 
 using firebolt::rialto::MetricEvent;
@@ -155,6 +156,19 @@ TEST_F(GstGenericPlayerTest, shouldAttachSource)
     EXPECT_CALL(m_taskFactoryMock, createAttachSource(_, _, Ref(source))).WillOnce(Return(ByMove(std::move(task))));
 
     m_sut->attachSource(source);
+}
+
+TEST_F(GstGenericPlayerTest, ForwardsSameCaptureToQueuedAttachFactory)
+{
+    std::unique_ptr<firebolt::rialto::IMediaPipeline::MediaSource> source =
+        std::make_unique<firebolt::rialto::IMediaPipeline::MediaSourceVideo>("video/mpeg");
+    auto capture = std::make_shared<StrictMock<VideoFrameCaptureServerInternalMock>>();
+    std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};
+    EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*task), execute()).Times(1);
+    EXPECT_CALL(m_taskFactoryMock, createAttachSource(_, _, Ref(source))).Times(0);
+    EXPECT_CALL(m_taskFactoryMock, createAttachSource(_, _, Ref(source), testing::Eq(capture)))
+        .WillOnce(Return(ByMove(std::move(task))));
+    m_sut->attachSource(source, capture);
 }
 
 TEST_F(GstGenericPlayerTest, shouldRemoveSource)

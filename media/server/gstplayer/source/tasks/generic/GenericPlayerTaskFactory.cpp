@@ -87,8 +87,16 @@ std::unique_ptr<IPlayerTask>
 GenericPlayerTaskFactory::createAttachSource(GenericPlayerContext &context, IGstGenericPlayerPrivate &player,
                                              const std::unique_ptr<IMediaPipeline::MediaSource> &source) const
 {
+    return createAttachSource(context, player, source, nullptr);
+}
+
+std::unique_ptr<IPlayerTask>
+GenericPlayerTaskFactory::createAttachSource(GenericPlayerContext &context, IGstGenericPlayerPrivate &player,
+                                             const std::unique_ptr<IMediaPipeline::MediaSource> &source,
+                                             const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture) const
+{
     return std::make_unique<tasks::generic::AttachSource>(context, m_gstWrapper, m_glibWrapper,
-                                                          m_gstTextTrackSinkFactory, player, source);
+                                                          m_gstTextTrackSinkFactory, player, source, capture);
 }
 
 std::unique_ptr<IPlayerTask> GenericPlayerTaskFactory::createDeepElementAdded(GenericPlayerContext &context,

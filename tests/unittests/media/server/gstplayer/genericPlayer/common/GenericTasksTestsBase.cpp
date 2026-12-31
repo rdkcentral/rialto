@@ -25,6 +25,8 @@
 #include "IMediaPipeline.h"
 #include "Matchers.h"
 #include "MatchersGenericPlayer.h"
+#include "VideoFrameCaptureServerInternalMock.h"
+#include "tasks/generic/GenericPlayerTaskFactory.h"
 #include "tasks/generic/AttachSamples.h"
 #include "tasks/generic/AttachSource.h"
 #include "tasks/generic/CheckAudioUnderflow.h"
@@ -1835,6 +1837,7 @@ void GenericTasksTestsBase::checkAudioSourceAttached()
     EXPECT_EQ(&testContext->m_appSrcAudio,
               testContext->m_context.streamInfo.at(firebolt::rialto::MediaSourceType::AUDIO).appSrc);
     EXPECT_FALSE(testContext->m_context.streamInfo.at(firebolt::rialto::MediaSourceType::AUDIO).hasDrm);
+    EXPECT_EQ(testContext->m_context.streamInfo.at(firebolt::rialto::MediaSourceType::AUDIO).capture, nullptr);
 }
 
 void GenericTasksTestsBase::shouldAttachAudioSourceWithChannelsAndRate()
@@ -2134,6 +2137,56 @@ void GenericTasksTestsBase::checkVideoSourceAttached()
     EXPECT_EQ(&testContext->m_appSrcVideo,
               testContext->m_context.streamInfo.at(firebolt::rialto::MediaSourceType::VIDEO).appSrc);
     EXPECT_FALSE(testContext->m_context.streamInfo.at(firebolt::rialto::MediaSourceType::VIDEO).hasDrm);
+    EXPECT_EQ(testContext->m_context.streamInfo.at(firebolt::rialto::MediaSourceType::VIDEO).capture, nullptr);
+}
+
+void GenericTasksTestsBase::captureShouldSurviveQueuedAttachAndStreamOwnership(bool dolbyVision)
+{
+    std::unique_ptr<IMediaPipeline::MediaSource> source;
+    if (dolbyVision)
+    {
+        shouldAttachVideoSourceWithDolbyVisionSource();
+        source = std::make_unique<IMediaPipeline::MediaSourceVideoDolbyVision>(
+            "video/h265", kDolbyVisionProfile, true, kWidth, kHeight, SegmentAlignment::AU, StreamFormat::AVC,
+            kCodecDataBuffer);
+    }
+    else
+    {
+        shouldAttachVideoSource("video/x-h264", "au", "avc");
+        source = std::make_unique<IMediaPipeline::MediaSourceVideo>(
+            "video/h264", false, kWidth, kHeight, SegmentAlignment::AU, StreamFormat::AVC, kCodecDataBuffer);
+    }
+    auto capture = std::make_shared<StrictMock<VideoFrameCaptureServerInternalMock>>();
+    std::weak_ptr<IVideoFrameCaptureServerInternal> lifetime = capture;
+    auto *identity = capture.get();
+    GenericPlayerTaskFactory factory(&testContext->m_gstPlayerClient, testContext->m_gstWrapper,
+                                     testContext->m_glibWrapper, testContext->m_rdkGstreamerUtilsWrapper,
+                                     testContext->m_gstTextTrackSinkFactoryMock);
+    auto task = factory.createAttachSource(testContext->m_context, testContext->m_gstPlayer, source, capture);
+    source.reset();
+    capture.reset();
+    ASSERT_FALSE(lifetime.expired());
+    EXPECT_TRUE(testContext->m_context.streamInfo.empty());
+
+    task->execute();
+    ASSERT_EQ(testContext->m_context.streamInfo.size(), 1);
+    EXPECT_EQ(testContext->m_context.streamInfo.at(MediaSourceType::VIDEO).capture.get(), identity);
+    task.reset();
+    EXPECT_FALSE(lifetime.expired());
+    testContext->m_context.streamInfo.clear();
+    EXPECT_TRUE(lifetime.expired());
+}
+
+void GenericTasksTestsBase::captureShouldNotAttachToAudioStream()
+{
+    std::unique_ptr<IMediaPipeline::MediaSource> source =
+        std::make_unique<IMediaPipeline::MediaSourceAudio>("audio/mp4");
+    auto capture = std::make_shared<StrictMock<VideoFrameCaptureServerInternalMock>>();
+    tasks::generic::AttachSource task(testContext->m_context, testContext->m_gstWrapper, testContext->m_glibWrapper,
+                                      testContext->m_gstTextTrackSinkFactoryMock, testContext->m_gstPlayer, source,
+                                      capture);
+    task.execute();
+    EXPECT_TRUE(testContext->m_context.streamInfo.empty());
 }
 
 void GenericTasksTestsBase::checkSubtitleSourceAttached()

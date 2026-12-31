@@ -29,10 +29,12 @@
 #include <memory>
 #include <stdint.h>
 #include <unordered_map>
+#include <utility>
 
 namespace firebolt::rialto::server
 {
 class IGstSrc;
+class IVideoFrameCaptureServerInternal;
 
 /**
  * @brief IGstSrc factory class, for the IGstSrc singleton object.
@@ -63,11 +65,16 @@ public:
  */
 struct StreamInfo
 {
-    explicit StreamInfo(GstElement *appSrc_ = nullptr, bool hasDrm_ = true) : appSrc(appSrc_), hasDrm(hasDrm_) {}
+    explicit StreamInfo(GstElement *appSrc_ = nullptr, bool hasDrm_ = true,
+                        std::shared_ptr<IVideoFrameCaptureServerInternal> capture_ = nullptr)
+        : appSrc(appSrc_), hasDrm(hasDrm_), capture(std::move(capture_))
+    {
+    }
     bool operator==(const StreamInfo &other) const
     {
         return appSrc == other.appSrc && hasDrm == other.hasDrm && isDataNeeded == other.isDataNeeded &&
-               isNeedDataPending == other.isNeedDataPending && isDataPushed == other.isDataPushed;
+               isNeedDataPending == other.isNeedDataPending && isDataPushed == other.isDataPushed &&
+               capture == other.capture;
     }
     GstElement *appSrc;
     bool hasDrm;
@@ -76,6 +83,8 @@ struct StreamInfo
     bool isDataPushed{false};
     std::list<GstBuffer *> buffers{};
     bool underflowOccured{false};
+    // Owns the video sidecar for sink setup; lease retention and final cleanup remain with R5/R10.
+    std::shared_ptr<IVideoFrameCaptureServerInternal> capture;
 };
 /**
  * @brief Definition of a stream info map.

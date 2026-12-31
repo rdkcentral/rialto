@@ -554,6 +554,7 @@ void MediaPipelineModuleService::attachSource(::google::protobuf::RpcController 
             if (!capture)
             {
                 RIALTO_SERVER_LOG_ERROR("Failed to create requested video frame capture");
+                response->clear_source_id();
                 controller->SetFailed("Operation failed");
                 done->Run();
                 return;
@@ -621,7 +622,14 @@ void MediaPipelineModuleService::attachSource(::google::protobuf::RpcController 
             }
         }
     }
-    response->set_source_id(mediaSource->getId());
+    if (request->video_frame_capture() && !sourceAttached)
+    {
+        response->clear_source_id();
+    }
+    else
+    {
+        response->set_source_id(mediaSource->getId());
+    }
     done->Run();
 }
 

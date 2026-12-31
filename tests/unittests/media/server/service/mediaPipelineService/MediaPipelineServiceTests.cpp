@@ -25,6 +25,11 @@ TEST_F(MediaPipelineServiceTests, CaptureSidecarReachesPipeline)
     captureSidecarShouldReachPipeline();
 }
 
+TEST_F(MediaPipelineServiceTests, FailedCaptureAttachDoesNotRetainSidecar)
+{
+    failedCaptureAttachShouldNotRetainSidecar();
+}
+
 TEST_F(MediaPipelineServiceTests, VideoCaptureRouting)
 {
     videoCaptureRoutingShouldSucceed();

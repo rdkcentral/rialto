@@ -19,6 +19,7 @@
  */
 
 #include "MediaPipelineModuleServiceTestsFixture.h"
+#include "MediaPipelineModuleService.h"
 #include <linux/memfd.h>
 #include <string>
 #include <sys/mman.h>
@@ -312,12 +313,80 @@ TEST_F(MediaPipelineModuleServiceTests, shouldFailRequestedCaptureWhenFactoryRet
     request.set_session_id(2);
     request.set_config_type(firebolt::rialto::AttachSourceRequest::CONFIG_TYPE_VIDEO);
     request.set_video_frame_capture(true);
+    response.set_source_id(42);
     EXPECT_CALL(*m_captureFactoryMock, createVideoFrameCapture()).Times(1).WillOnce(testing::Return(nullptr));
     EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(testing::_, testing::_)).Times(0);
     EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(testing::_, testing::_, testing::_)).Times(0);
     expectRequestFailure();
     m_service->attachSource(m_controllerMock.get(), &request, &response, m_closureMock.get());
     EXPECT_FALSE(response.has_source_id());
+    EXPECT_EQ(response.source_id(), -1);
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldReleaseCaptureAndReturnNoSourceIdOnSynchronousAttachFailure)
+{
+    using firebolt::rialto::AttachSourceRequest;
+    for (const auto configType : {AttachSourceRequest::CONFIG_TYPE_VIDEO,
+                                  AttachSourceRequest::CONFIG_TYPE_VIDEO_DOLBY_VISION})
+    {
+        SCOPED_TRACE(configType);
+        AttachSourceRequest request;
+        firebolt::rialto::AttachSourceResponse response;
+        StrictMock<firebolt::rialto::ipc::ControllerMock> controller;
+        StrictMock<firebolt::rialto::ipc::ClosureMock> done;
+        request.set_session_id(2);
+        request.set_config_type(configType);
+        request.set_video_frame_capture(true);
+        response.set_source_id(99);
+        std::weak_ptr<firebolt::rialto::server::IVideoFrameCaptureServerInternal> lifetime;
+
+        EXPECT_CALL(*m_captureFactoryMock, createVideoFrameCapture())
+            .Times(1)
+            .WillOnce(testing::Invoke(
+                [&]()
+                {
+                    auto capture =
+                        std::make_shared<StrictMock<firebolt::rialto::server::VideoFrameCaptureServerInternalMock>>();
+                    lifetime = capture;
+                    return capture;
+                }));
+        EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(2, testing::_, testing::_))
+            .WillOnce(testing::Invoke(
+                [&](int, const std::unique_ptr<firebolt::rialto::IMediaPipeline::MediaSource> &source,
+                    const std::shared_ptr<firebolt::rialto::server::IVideoFrameCaptureServerInternal> &capture)
+                {
+                    EXPECT_EQ(capture, lifetime.lock());
+                    source->setId(42);
+                    return false;
+                }));
+        testing::InSequence sequence;
+        EXPECT_CALL(controller, SetFailed("Operation failed")).Times(1);
+        EXPECT_CALL(done, Run()).Times(1);
+
+        m_service->attachSource(&controller, &request, &response, &done);
+        EXPECT_FALSE(response.has_source_id());
+        EXPECT_EQ(response.source_id(), -1);
+        EXPECT_TRUE(lifetime.expired());
+    }
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailRequestedCaptureWhenFactoryIsMissing)
+{
+    m_service = std::make_shared<firebolt::rialto::server::ipc::MediaPipelineModuleService>(
+        m_mediaPipelineServiceMock, nullptr);
+    firebolt::rialto::AttachSourceRequest request;
+    firebolt::rialto::AttachSourceResponse response;
+    request.set_session_id(2);
+    request.set_config_type(firebolt::rialto::AttachSourceRequest::CONFIG_TYPE_VIDEO);
+    request.set_video_frame_capture(true);
+    response.set_source_id(42);
+    EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(testing::_, testing::_)).Times(0);
+    EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(testing::_, testing::_, testing::_)).Times(0);
+    expectRequestFailure();
+
+    m_service->attachSource(m_controllerMock.get(), &request, &response, m_closureMock.get());
+    EXPECT_FALSE(response.has_source_id());
+    EXPECT_EQ(response.source_id(), -1);
 }
 
 TEST_F(MediaPipelineModuleServiceTests, shouldFailAttachUnknownSource)

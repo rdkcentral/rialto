@@ -116,6 +116,8 @@ public:
     void setMetricSessionId(int32_t sessionId) override;
 
     void attachSource(const std::unique_ptr<IMediaPipeline::MediaSource> &mediaSource) override;
+    void attachSource(const std::unique_ptr<IMediaPipeline::MediaSource> &mediaSource,
+                      const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture) override;
     void removeSource(const MediaSourceType &mediaSourceType) override;
     void allSourcesAttached() override;
     void play(bool &async) override;

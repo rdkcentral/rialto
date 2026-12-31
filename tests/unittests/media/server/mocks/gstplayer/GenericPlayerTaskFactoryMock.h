@@ -38,6 +38,11 @@ public:
                 (GenericPlayerContext & context, IGstGenericPlayerPrivate &player,
                  const std::unique_ptr<IMediaPipeline::MediaSource> &source),
                 (const, override));
+    MOCK_METHOD(std::unique_ptr<IPlayerTask>, createAttachSource,
+                (GenericPlayerContext & context, IGstGenericPlayerPrivate &player,
+                 const std::unique_ptr<IMediaPipeline::MediaSource> &source,
+                 const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture),
+                (const, override));
     MOCK_METHOD(std::unique_ptr<IPlayerTask>, createDeepElementAdded,
                 (GenericPlayerContext & context, IGstGenericPlayerPrivate &player, GstBin *pipeline, GstBin *bin,
                  GstElement *element),

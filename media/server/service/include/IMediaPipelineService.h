@@ -52,7 +52,11 @@ public:
     virtual bool destroySession(int sessionId) = 0;
     virtual bool load(int sessionId, MediaType type, const std::string &mimeType, const std::string &url, bool isLive) = 0;
     virtual bool attachSource(int sessionId, const std::unique_ptr<IMediaPipeline::MediaSource> &source) = 0;
-    /** Carries the same owning capture sidecar created for a video attach; null preserves ordinary attachment. */
+    /**
+     * Carries the same owning capture sidecar created for a video attach; null preserves ordinary attachment.
+     * False means synchronous attachment failed without publishing a capture association.
+     * Success does not imply sink binding or pool admission; later setup failures use playback notifications.
+     */
     virtual bool attachSource(int sessionId, const std::unique_ptr<IMediaPipeline::MediaSource> &source,
                               const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture) = 0;
     virtual bool removeSource(int sessionId, std::int32_t sourceId) = 0;

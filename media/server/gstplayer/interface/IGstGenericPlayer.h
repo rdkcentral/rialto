@@ -38,6 +38,7 @@ namespace firebolt::rialto::server
 {
 class IRialtoMetrics;
 class IGstGenericPlayer;
+class IVideoFrameCaptureServerInternal;
 
 /**
  * @brief IGstGenericPlayer factory class, returns a concrete implementation of IGstGenericPlayer
@@ -98,6 +99,8 @@ public:
      *
      */
     virtual void attachSource(const std::unique_ptr<IMediaPipeline::MediaSource> &mediaSource) = 0;
+    virtual void attachSource(const std::unique_ptr<IMediaPipeline::MediaSource> &mediaSource,
+                              const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture) = 0;
 
     /**
      * @brief Removes a source from gstreamer.

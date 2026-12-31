@@ -9,9 +9,9 @@
 ## 2. Capture association and attach rollback
 
 - [x] 2.1 Use the injected R5 factory for enabled attach and carry the same optional capture through service/pipeline interfaces and mocks; add server IPC/service tests proving one factory result is used and disabled attach creates none.
-- [ ] 2.2 Commit the R5 source-ID association only on synchronous attach success and protect enabled duplicate video attach from replacing existing player/capture state; add server main tests for source-ID lookup, duplicate rollback, and a fresh attachment distinct from a retired capture.
-- [ ] 2.3 Preserve the owning sidecar through `GstGenericPlayer`, the attach task, and video `StreamInfo`, updating dependent factories/mocks; extend `AttachSourceTest.cpp` to verify pointer identity, queued lifetime, and unchanged disabled/audio behavior without implementing R7 sink binding.
-- [ ] 2.4 Handle factory and synchronous attach failures with existing logging/controller failure, no valid response source ID, and no provisional association; add IPC/service/main tests for each failure and document the synchronous-versus-asynchronous boundary in directly related attach API comments.
+- [x] 2.2 Commit the R5 source-ID association only on synchronous attach success and protect enabled duplicate video attach from replacing existing player/capture state; add server main tests for source-ID lookup, duplicate rollback, and a fresh attachment distinct from a retired capture.
+- [x] 2.3 Preserve the owning sidecar through `GstGenericPlayer`, the attach task, and video `StreamInfo`, updating dependent factories/mocks; extend `AttachSourceTest.cpp` to verify pointer identity, queued lifetime, and unchanged disabled/audio behavior without implementing R7 sink binding.
+- [x] 2.4 Handle factory and synchronous attach failures with existing logging/controller failure, no valid response source ID, and no provisional association; add IPC/service/main tests for each failure and document the synchronous-versus-asynchronous boundary in directly related attach API comments.
 
 ## 3. Removal, stopping, and retirement handoff
 

@@ -737,6 +737,12 @@ void GstGenericPlayer::deepElementRemoved(GstBin *pipeline, GstBin *bin, GstElem
 
 void GstGenericPlayer::attachSource(const std::unique_ptr<IMediaPipeline::MediaSource> &attachedSource)
 {
+    attachSource(attachedSource, nullptr);
+}
+
+void GstGenericPlayer::attachSource(const std::unique_ptr<IMediaPipeline::MediaSource> &attachedSource,
+                                    const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture)
+{
     if (m_workerThread)
     {
         MediaSourceType type = attachedSource->getType();
@@ -744,7 +750,8 @@ void GstGenericPlayer::attachSource(const std::unique_ptr<IMediaPipeline::MediaS
         {
             setMetricSourceId(type, attachedSource->getId());
         }
-        m_workerThread->enqueueTask(m_taskFactory->createAttachSource(m_context, *this, attachedSource));
+        m_workerThread->enqueueTask(capture ? m_taskFactory->createAttachSource(m_context, *this, attachedSource, capture)
+                                           : m_taskFactory->createAttachSource(m_context, *this, attachedSource));
     }
 }
 

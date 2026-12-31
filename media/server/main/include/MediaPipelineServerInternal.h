@@ -375,7 +375,8 @@ protected:
      *
      * @retval true on success.
      */
-    bool attachSourceInternal(const std::unique_ptr<MediaSource> &source);
+    bool attachSourceInternal(const std::unique_ptr<MediaSource> &source,
+                              const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture);
 
     /**
      * @brief Remove source internally, only to be called on the main thread.

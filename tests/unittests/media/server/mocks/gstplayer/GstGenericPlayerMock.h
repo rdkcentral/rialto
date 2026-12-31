@@ -37,6 +37,9 @@ public:
     MOCK_METHOD(std::shared_ptr<IRialtoMetrics>, getRialtoMetrics, (), (const, override));
     MOCK_METHOD(void, setMetricSessionId, (int32_t), (override));
     MOCK_METHOD(void, attachSource, (const std::unique_ptr<IMediaPipeline::MediaSource> &mediaSource), (override));
+    MOCK_METHOD(void, attachSource,
+                (const std::unique_ptr<IMediaPipeline::MediaSource> &mediaSource,
+                 const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture), (override));
     MOCK_METHOD(void, removeSource, (const MediaSourceType &mediaSourceType), (override));
     MOCK_METHOD(void, allSourcesAttached, (), (override));
     MOCK_METHOD(void, play, (bool &async), (override));

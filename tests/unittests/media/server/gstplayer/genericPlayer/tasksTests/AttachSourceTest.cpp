@@ -23,6 +23,21 @@ class AttachSourceTest : public GenericTasksTestsBase
 {
 };
 
+TEST_F(AttachSourceTest, RetainsSameCaptureThroughQueuedVideoAttachAndStreamInfo)
+{
+    captureShouldSurviveQueuedAttachAndStreamOwnership(false);
+}
+
+TEST_F(AttachSourceTest, RetainsSameCaptureThroughQueuedDolbyVisionAttachAndStreamInfo)
+{
+    captureShouldSurviveQueuedAttachAndStreamOwnership(true);
+}
+
+TEST_F(AttachSourceTest, RejectsCaptureSidecarForAudioWithoutChangingStreamState)
+{
+    captureShouldNotAttachToAudioStream();
+}
+
 TEST_F(AttachSourceTest, shouldAttachAudioSource)
 {
     shouldAttachAudioSource();

@@ -26,6 +26,7 @@
 #include "TypeConverters.h"
 #include "Utils.h"
 #include <unordered_map>
+#include <utility>
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -33,9 +34,11 @@ AttachSource::AttachSource(GenericPlayerContext &context,
                            const std::shared_ptr<firebolt::rialto::wrappers::IGstWrapper> &gstWrapper,
                            const std::shared_ptr<firebolt::rialto::wrappers::IGlibWrapper> &glibWrapper,
                            const std::shared_ptr<IGstTextTrackSinkFactory> &gstTextTrackSinkFactory,
-                           IGstGenericPlayerPrivate &player, const std::unique_ptr<IMediaPipeline::MediaSource> &source)
+                           IGstGenericPlayerPrivate &player, const std::unique_ptr<IMediaPipeline::MediaSource> &source,
+                           std::shared_ptr<IVideoFrameCaptureServerInternal> capture)
     : m_context{context}, m_gstWrapper{gstWrapper}, m_glibWrapper{glibWrapper},
-      m_gstTextTrackSinkFactory{gstTextTrackSinkFactory}, m_player{player}, m_attachedSource{source->copy()}
+      m_gstTextTrackSinkFactory{gstTextTrackSinkFactory}, m_player{player}, m_attachedSource{source->copy()},
+      m_capture{std::move(capture)}
 {
     RIALTO_SERVER_LOG_DEBUG("Constructing AttachSource");
 }
@@ -48,6 +51,12 @@ AttachSource::~AttachSource()
 void AttachSource::execute() const
 {
     RIALTO_SERVER_LOG_DEBUG("Executing AttachSource %u", static_cast<uint32_t>(m_attachedSource->getType()));
+
+    if (m_capture && m_attachedSource->getType() != MediaSourceType::VIDEO)
+    {
+        RIALTO_SERVER_LOG_ERROR("Capture sidecar requires a video stream");
+        return;
+    }
 
     if (m_attachedSource->getType() == MediaSourceType::UNKNOWN)
     {
@@ -116,7 +125,8 @@ void AttachSource::addSource() const
     m_glibWrapper->gFree(capsStr);
 
     m_gstWrapper->gstAppSrcSetCaps(GST_APP_SRC(appSrc), caps);
-    m_context.streamInfo.emplace(m_attachedSource->getType(), StreamInfo{appSrc, m_attachedSource->getHasDrm()});
+    m_context.streamInfo.emplace(m_attachedSource->getType(),
+                                StreamInfo{appSrc, m_attachedSource->getHasDrm(), m_capture});
 
     if (caps)
         m_gstWrapper->gstCapsUnref(caps);

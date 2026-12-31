@@ -47,6 +47,10 @@ public:
     std::unique_ptr<IPlayerTask>
     createAttachSource(GenericPlayerContext &context, IGstGenericPlayerPrivate &player,
                        const std::unique_ptr<IMediaPipeline::MediaSource> &source) const override;
+    std::unique_ptr<IPlayerTask>
+    createAttachSource(GenericPlayerContext &context, IGstGenericPlayerPrivate &player,
+                       const std::unique_ptr<IMediaPipeline::MediaSource> &source,
+                       const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture) const override;
     std::unique_ptr<IPlayerTask> createDeepElementAdded(GenericPlayerContext &context, IGstGenericPlayerPrivate &player,
                                                         GstBin *pipeline, GstBin *bin,
                                                         GstElement *element) const override;

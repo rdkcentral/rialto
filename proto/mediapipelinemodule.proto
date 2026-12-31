@@ -107,6 +107,8 @@ message LoadResponse {
  * Omitting video_frame_capture or setting it to false preserves ordinary attachment and playback without creating
  * a capture session. Capture opt-in is not valid for non-video sources or together with switch_source.
  * Successful attachment does not imply capture readiness; capture remains SESSION_NOT_READY until pool admission.
+ * If requested capture creation or synchronous attachment fails, the RPC fails and returns no valid source ID.
+ * Sink binding or admission failures after a successful attach response instead notify PlaybackState::FAILURE.
  *
  * Media sources are unique to an A/V session, it is not possible to use a media source id created on one session with
  * another session.  When a session is destroyed the media source ids are invalidated and the resource allocated to the

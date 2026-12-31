@@ -254,33 +254,25 @@ bool MediaPipelineServerInternal::loadInternal(MediaType type, const std::string
 
 bool MediaPipelineServerInternal::attachSource(const std::unique_ptr<MediaSource> &source)
 {
-    RIALTO_SERVER_LOG_DEBUG("entry:");
-
-    bool result;
-    auto task = [&]() { result = attachSourceInternal(source); };
-
-    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
-    return result;
+    return attachSource(source, nullptr);
 }
 
 bool MediaPipelineServerInternal::attachSource(
     const std::unique_ptr<MediaSource> &source,
     const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture)
 {
-    if (capture)
-    {
-        auto *videoSource = dynamic_cast<MediaSourceVideo *>(source.get());
-        if (!videoSource)
-        {
-            RIALTO_SERVER_LOG_ERROR("Capture sidecar requires a video source");
-            return false;
-        }
-        videoSource->attachVideoFrameCapture(capture);
-    }
-    return attachSource(source);
+    RIALTO_SERVER_LOG_DEBUG("entry:");
+
+    bool result{false};
+    auto task = [&, capture]() { result = attachSourceInternal(source, capture); };
+
+    m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
+    return result;
 }
 
-bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<MediaSource> &source)
+bool MediaPipelineServerInternal::attachSourceInternal(
+    const std::unique_ptr<MediaSource> &source,
+    const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture)
 {
     source->setId(-1);
 
@@ -298,13 +290,30 @@ bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<Med
 
     const auto kSourceIter = m_attachedSources.find(source->getType());
     const bool kIsNewSource = m_attachedSources.cend() == kSourceIter;
+    if (capture)
+    {
+        auto *videoSource = dynamic_cast<MediaSourceVideo *>(source.get());
+        if (!videoSource || !kIsNewSource)
+        {
+            RIALTO_SERVER_LOG_ERROR("Capture attach requires a new video source");
+            return false;
+        }
+        videoSource->attachVideoFrameCapture(capture);
+    }
     if (kIsNewSource)
     {
         source->setId(generateSourceId());
     }
 
     // Repeat attaches still reach the player so that an audio source can be re-attached with new caps
-    m_gstPlayer->attachSource(source);
+    if (capture)
+    {
+        m_gstPlayer->attachSource(source, capture);
+    }
+    else
+    {
+        m_gstPlayer->attachSource(source);
+    }
 
     if (!kIsNewSource)
     {
@@ -315,6 +324,10 @@ bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<Med
     RIALTO_SERVER_LOG_DEBUG("New ID generated for MediaSourceType: %s: %d",
                             common::convertMediaSourceType(source->getType()), source->getId());
     m_attachedSources.emplace(source->getType(), source->getId());
+    if (capture)
+    {
+        m_captures.emplace(source->getId(), capture);
+    }
 
     return true;
 }

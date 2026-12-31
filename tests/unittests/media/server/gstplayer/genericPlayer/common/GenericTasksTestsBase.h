@@ -211,6 +211,8 @@ protected:
                                   firebolt::rialto::StreamFormat streamFormat);
     void triggerAttachUnknownSource();
     void checkVideoSourceAttached();
+    void captureShouldSurviveQueuedAttachAndStreamOwnership(bool dolbyVision);
+    void captureShouldNotAttachToAudioStream();
     void shouldAttachSubtitleSource();
     void checkSubtitleSourceAttached();
     void triggerAttachSubtitleSource();

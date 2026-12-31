@@ -41,7 +41,8 @@ public:
                  const std::shared_ptr<firebolt::rialto::wrappers::IGstWrapper> &gstWrapper,
                  const std::shared_ptr<firebolt::rialto::wrappers::IGlibWrapper> &glibWrapper,
                  const std::shared_ptr<IGstTextTrackSinkFactory> &gstTextTrackSinkFactory,
-                 IGstGenericPlayerPrivate &player, const std::unique_ptr<IMediaPipeline::MediaSource> &source);
+                 IGstGenericPlayerPrivate &player, const std::unique_ptr<IMediaPipeline::MediaSource> &source,
+                 std::shared_ptr<IVideoFrameCaptureServerInternal> capture = nullptr);
     ~AttachSource() override;
     void execute() const override;
 
@@ -55,6 +56,7 @@ private:
     std::shared_ptr<IGstTextTrackSinkFactory> m_gstTextTrackSinkFactory;
     IGstGenericPlayerPrivate &m_player;
     std::unique_ptr<IMediaPipeline::MediaSource> m_attachedSource;
+    std::shared_ptr<IVideoFrameCaptureServerInternal> m_capture;
 };
 } // namespace firebolt::rialto::server::tasks::generic
 
