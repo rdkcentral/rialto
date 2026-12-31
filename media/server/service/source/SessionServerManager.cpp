@@ -132,7 +132,8 @@ bool SessionServerManager::configureServices(const common::SessionServerState &s
                                              const common::MaxResourceCapabilitites &maxResource,
                                              const std::string &clientDisplayName, const std::string &appName,
                                              std::chrono::milliseconds decryptionWaitTime,
-                                             unsigned int decryptionMaxRetries)
+                                             unsigned int decryptionMaxRetries,
+                                             std::chrono::milliseconds playbackInfoTimer)
 {
     firebolt::rialto::logging::setApplicationName(appName.c_str());
     m_sessionManagementServer->start();
@@ -142,6 +143,7 @@ bool SessionServerManager::configureServices(const common::SessionServerState &s
     m_playbackService.setResourceManagerAppName(appName);
     m_cdmService.setDecryptionWaitTime(decryptionWaitTime);
     m_cdmService.setDecryptionMaxRetries(decryptionMaxRetries);
+    m_playbackService.setPlaybackInfoTimer(playbackInfoTimer);
     return setState(state);
 }
 

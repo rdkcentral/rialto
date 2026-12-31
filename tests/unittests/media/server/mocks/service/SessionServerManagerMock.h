@@ -43,7 +43,8 @@ public:
     MOCK_METHOD(bool, configureServices,
                 (const common::SessionServerState &state, const common::MaxResourceCapabilitites &maxResource,
                  const std::string &clientDisplayName, const std::string &appName,
-                 std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries),
+                 std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries,
+                 std::chrono::milliseconds playbackInfoTimer),
                 (override));
     MOCK_METHOD(bool, setState, (const common::SessionServerState &state), (override));
     MOCK_METHOD(void, setLogLevels,

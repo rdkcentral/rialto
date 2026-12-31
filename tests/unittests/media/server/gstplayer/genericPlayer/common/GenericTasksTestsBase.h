@@ -301,6 +301,7 @@ protected:
     void shouldNotifyVideoUnderflow();
 
     // Shutdown test methods
+    void shouldStopPlaybackInfoTimer();
     void shouldStopWorkerThread();
     void triggerShutdown();
 
@@ -381,7 +382,7 @@ protected:
 
     // ReportPosition test methods
     void shouldReportPosition();
-    void triggerReportPosition();
+    void triggerReportPosition(bool positionAvailable = true);
     void shouldFailToReportPosition();
 
     // FinishSetupSource test methods
