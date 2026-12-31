@@ -24,6 +24,7 @@
 #include "IMediaPipelineClient.h"
 #include "IMediaPipelineModuleService.h"
 #include "IMediaPipelineService.h"
+#include "IVideoFrameCaptureServerInternal.h"
 #include <map>
 #include <memory>
 #include <set>
@@ -43,7 +44,10 @@ public:
 class MediaPipelineModuleService : public IMediaPipelineModuleService
 {
 public:
-    explicit MediaPipelineModuleService(service::IMediaPipelineService &mediaPipelineService);
+    explicit MediaPipelineModuleService(
+        service::IMediaPipelineService &mediaPipelineService,
+        std::shared_ptr<IVideoFrameCaptureServerInternalFactory> captureFactory =
+            IVideoFrameCaptureServerInternalFactory::createFactory());
     ~MediaPipelineModuleService() override;
 
     void clientConnected(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &ipcClient) override;
@@ -187,6 +191,7 @@ public:
 
 private:
     service::IMediaPipelineService &m_mediaPipelineService;
+    std::shared_ptr<IVideoFrameCaptureServerInternalFactory> m_captureFactory;
     std::map<std::shared_ptr<::firebolt::rialto::ipc::IClient>, std::set<int>> m_clientSessions;
     std::map<int, std::map<int32_t, MediaSourceType>> m_sessionSources;
     std::map<int, bool> m_sessionImmediateOutput;

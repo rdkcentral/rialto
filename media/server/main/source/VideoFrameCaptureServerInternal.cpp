@@ -18,6 +18,7 @@
  */
 
 #include "VideoFrameCaptureServerInternal.h"
+#include "RialtoServerLogging.h"
 
 #include <limits>
 #include <stdexcept>
@@ -25,6 +26,19 @@
 
 namespace firebolt::rialto::server
 {
+std::shared_ptr<IVideoFrameCaptureServerInternalFactory> IVideoFrameCaptureServerInternalFactory::createFactory()
+{
+    try
+    {
+        return std::make_shared<VideoFrameCaptureServerInternalFactory>();
+    }
+    catch (const std::exception &e)
+    {
+        RIALTO_SERVER_LOG_ERROR("Failed to create video frame capture server internal factory, reason: %s", e.what());
+        return nullptr;
+    }
+}
+
 VideoFrameCaptureStatus VideoFrameCaptureServerInternal::mapCaptureStatus(capture::CaptureStatus status)
 {
     switch (status)

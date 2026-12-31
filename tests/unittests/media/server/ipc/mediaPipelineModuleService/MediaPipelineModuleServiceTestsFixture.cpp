@@ -259,7 +259,10 @@ MediaPipelineModuleServiceTests::MediaPipelineModuleServiceTests()
       m_closureMock{std::make_shared<StrictMock<firebolt::rialto::ipc::ClosureMock>>()},
       m_controllerMock{std::make_shared<StrictMock<firebolt::rialto::ipc::ControllerMock>>()}
 {
-    m_service = std::make_shared<firebolt::rialto::server::ipc::MediaPipelineModuleService>(m_mediaPipelineServiceMock);
+    m_captureFactoryMock =
+        std::make_shared<StrictMock<firebolt::rialto::server::VideoFrameCaptureServerInternalFactoryMock>>();
+    m_service = std::make_shared<firebolt::rialto::server::ipc::MediaPipelineModuleService>(m_mediaPipelineServiceMock,
+                                                                                         m_captureFactoryMock);
 }
 
 MediaPipelineModuleServiceTests::~MediaPipelineModuleServiceTests() {}

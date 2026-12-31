@@ -6,9 +6,11 @@ See [proposal.md](./proposal.md) for motivation and [the lifecycle spec](./specs
 
 The reference is [VideoFrameCaptureServerDesign.md](../../../../../RDKEMW--30008/origin/docs/VideoFrameCaptureServerDesign.md), especially sections 2, 4.1, 4.5, 5, 6, and 7.
 
-The current checkout has no VFC implementation. `AttachSourceRequest` is proto2 and currently ends with `switch_source = 13`. `MediaPipelineModuleService` constructs video and Dolby Vision sources, delegates attach/switch, and currently writes a response source ID even on attach failure. `MediaPipelineServerInternal` assigns source IDs on the main-thread path and tracks attached sources by media type. Duplicate attaches still reach the player to preserve existing audio reattachment behavior. `StreamInfoMap` is also keyed by media type; neither map is a suitable capture identity registry.
+The R6 integration baseline now includes R2 (`ed19ce47`), R4 (`1887ddca`), and R5 (`cec8e08c`). `AttachSourceRequest` is proto2 and now includes `optional bool video_frame_capture = 14 [default = false]` after `switch_source = 13`. Opt-in validation runs before codec/source construction or service calls: only video/Dolby Vision without source switching passes. Task 2.1 injects the server factory, creates one capture for enabled attachment, and carries it through the service/pipeline attach overloads. Source-ID registration and GStreamer sidecar plumbing remain tasks 2.2-2.3; this stage does not establish capture readiness. `MediaPipelineModuleService` constructs video and Dolby Vision sources, delegates attach/switch, and currently writes a response source ID even on attach failure. `MediaPipelineServerInternal` assigns source IDs on the main-thread path and tracks attached sources by media type. Duplicate attaches still reach the player to preserve existing audio reattachment behavior. `StreamInfoMap` is also keyed by media type; neither map is a suitable capture identity registry.
 
 The current service erases a pipeline directly in `destroySession()`. That cannot become the sole lifetime owner of outstanding capture leases. R5 establishes capture objects and routing; R10 extends retention across pipeline destruction.
+
+Task 1.1 verification on `integration/rdkemw-30014-r2-r4-r5-r6`: `./build_ut.py -s serveripc serverservice servermain servergstplayer -o .build-r6-integration -j4` passed (IPC 320, service 345, main 586 with one environment-dependent subtitle ownership skip, GStreamer 818). This includes the factory-entry-point and no-opt-in regression tests. Only one public `IVideoFrameCapture` definition exists.
 
 ## Goals / Non-Goals
 
@@ -37,6 +39,10 @@ Reject enabled non-video configurations and enabled `switch_source` requests bef
 Alternative: infer opt-in from MIME type or enable capture by default. Rejected because opt-in is explicit and legacy playback must not load the capture HAL.
 
 ### D2: Reuse the R5 factory and pass a server-internal sidecar
+
+The server factory contract is `IVideoFrameCaptureServerInternalFactory::createFactory()` / `createVideoFrameCapture() const`, not the R4 client factory. The public source setter is `MediaSourceVideo::attachVideoFrameCapture()`, inherited by Dolby Vision sources. The internal owning sidecar type is `std::shared_ptr<IVideoFrameCaptureServerInternal>`; it extends the single R4 public capture interface. Its `retire()` operation is serialized on the main thread.
+
+`MediaPipelineModuleService` accepts an injected factory, defaulting to the R5 factory entry point. It calls `createVideoFrameCapture()` only for validated enabled attachment, sets the source's public capture view, and passes the identical shared pointer through the service and pipeline overloads. A missing factory or null factory result logs and fails the RPC without attachment. Disabled requests use the existing overloads; explicit null at the service sidecar overload also uses the ordinary pipeline path. The pipeline preserves the public view on the source. Registration and queued internal sidecar lifetime are completed in tasks 2.2-2.3.
 
 Use the injected server factory backed by the R2 wrapper to create one capture for an enabled attach. Attach its public view to the server-side video source using the R4 contract and pass the same owning `shared_ptr` separately through `MediaPipelineService`, `IMediaPipelineServerInternal`, `GstGenericPlayer`, its attach task, and video `StreamInfo`.
 
@@ -80,11 +86,13 @@ Before `MediaPipelineService::destroySession()` erases an active pipeline, its r
 
 R10 owns registry implementation, sink-teardown/final-lease completion, and protocol disconnect cleanup. R9 owns slot/token matching and HAL release execution. R6 tests the retirement and handoff contract with mocks; the cross-task component test verifies real late releases once those dependencies land.
 
+R5 already supplies `MediaPipelineService::m_retiredCaptures`, keyed by `(session_id, source_id)`, and retains captures encountered during capability/acquire routing. R6 must reuse that ownership location, not create another registry. Explicit transfer before pipeline erasure and retention of client identity remain task 3.3; no concrete handoff API is supplied by the current R5 contracts. R10 must extend ownership validation beyond the active-session lookup and own final cleanup. Integration of R5 alone does not establish end-to-end teardown safety.
+
 Alternative: retain the entire playback pipeline indefinitely or create an IPC-local registry. Rejected because the SDD retains only capture obligations in the existing service.
 
 ## Risks / Trade-offs
 
-- **R2/R4/R5 are not present in this checkout:** integrate the approved contracts first; do not invent substitute public interfaces or a temporary capture service.
+- **Prerequisite changes:** keep the integrated R2/R4/R5 contracts aligned; do not invent substitute public interfaces or a temporary capture service.
 - **Media-type maps can overwrite a sidecar:** keep source-ID routing authoritative and reject enabled duplicate video attaches before modifying player state.
 - **Removal/stop races acquisition:** serialize state transitions and verify an already accepted acquisition remains accounted for.
 - **R10 is delivered separately:** mark the retirement handoff as a dependency; do not claim end-to-end teardown safety from mock-only tests.

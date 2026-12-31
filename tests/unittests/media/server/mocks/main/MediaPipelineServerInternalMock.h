@@ -36,6 +36,9 @@ public:
     MOCK_METHOD(bool, load, (MediaType type, const std::string &mimeType, const std::string &url, bool isLive),
                 (override));
     MOCK_METHOD(bool, attachSource, (const std::unique_ptr<MediaSource> &source), (override));
+    MOCK_METHOD(bool, attachSource,
+                (const std::unique_ptr<MediaSource> &source,
+                 const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture), (override));
     MOCK_METHOD(bool, removeSource, (int32_t id), (override));
     MOCK_METHOD(bool, allSourcesAttached, (), (override));
     MOCK_METHOD(bool, play, (bool &async), (override));

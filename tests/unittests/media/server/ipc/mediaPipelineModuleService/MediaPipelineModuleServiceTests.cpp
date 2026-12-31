@@ -20,6 +20,7 @@
 
 #include "MediaPipelineModuleServiceTestsFixture.h"
 #include <linux/memfd.h>
+#include <string>
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -28,6 +29,45 @@ namespace
 {
 constexpr int32_t kImmediateOutputSourceId{12};
 } // namespace
+
+TEST(AttachSourceRequestTests, PreservesAbsentDisabledAndEnabledCaptureOnWire)
+{
+    const std::string legacyVideoRequest{"\x08\x07\x10\x02", 4};
+    const struct
+    {
+        const char *name;
+        std::string wire;
+        bool present;
+        bool enabled;
+    } cases[] = {{"absent", legacyVideoRequest, false, false},
+                 {"disabled", legacyVideoRequest + std::string{"\x70\x00", 2}, true, false},
+                 {"enabled", legacyVideoRequest + std::string{"\x70\x01", 2}, true, true}};
+
+    for (const auto &testCase : cases)
+    {
+        SCOPED_TRACE(testCase.name);
+        firebolt::rialto::AttachSourceRequest request;
+        ASSERT_TRUE(request.ParseFromString(testCase.wire));
+        EXPECT_EQ(request.session_id(), 7);
+        EXPECT_EQ(request.config_type(), firebolt::rialto::AttachSourceRequest::CONFIG_TYPE_VIDEO);
+        EXPECT_EQ(request.has_video_frame_capture(), testCase.present);
+        EXPECT_EQ(request.video_frame_capture(), testCase.enabled);
+
+        std::string serialized;
+        ASSERT_TRUE(request.SerializeToString(&serialized));
+        EXPECT_EQ(serialized, testCase.wire);
+
+        firebolt::rialto::AttachSourceRequest outgoing;
+        outgoing.set_session_id(7);
+        outgoing.set_config_type(firebolt::rialto::AttachSourceRequest::CONFIG_TYPE_VIDEO);
+        if (testCase.present)
+        {
+            outgoing.set_video_frame_capture(testCase.enabled);
+        }
+        ASSERT_TRUE(outgoing.SerializeToString(&serialized));
+        EXPECT_EQ(serialized, testCase.wire);
+    }
+}
 
 TEST_F(MediaPipelineModuleServiceTests, shouldConnectClient)
 {
@@ -107,10 +147,177 @@ TEST_F(MediaPipelineModuleServiceTests, shouldAttachDolbySource)
     sendAttachDolbySourceRequestAndReceiveResponse();
 }
 
+TEST_F(MediaPipelineModuleServiceTests, shouldAcceptCaptureOptInForVideoAndDolbyVision)
+{
+    using firebolt::rialto::AttachSourceRequest;
+    for (const auto configType : {AttachSourceRequest::CONFIG_TYPE_VIDEO,
+                                  AttachSourceRequest::CONFIG_TYPE_VIDEO_DOLBY_VISION})
+    {
+        SCOPED_TRACE(configType);
+        AttachSourceRequest request;
+        firebolt::rialto::AttachSourceResponse response;
+        StrictMock<firebolt::rialto::ipc::ControllerMock> controller;
+        StrictMock<firebolt::rialto::ipc::ClosureMock> done;
+        request.set_session_id(2);
+        request.set_config_type(configType);
+        request.set_mime_type("video/h265");
+        request.set_video_frame_capture(true);
+        request.set_switch_source(false);
+        request.set_dolby_vision_profile(5);
+
+        auto capture = std::make_shared<StrictMock<firebolt::rialto::server::VideoFrameCaptureServerInternalMock>>();
+        EXPECT_CALL(*m_captureFactoryMock, createVideoFrameCapture()).Times(1).WillOnce(testing::Return(capture));
+        EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(testing::_, testing::_)).Times(0);
+        EXPECT_CALL(m_mediaPipelineServiceMock, switchSource(testing::_, testing::_)).Times(0);
+        EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(2, testing::_, testing::Eq(capture)))
+            .WillOnce(testing::Invoke(
+                [configType](int, const std::unique_ptr<firebolt::rialto::IMediaPipeline::MediaSource> &source,
+                             const std::shared_ptr<firebolt::rialto::server::IVideoFrameCaptureServerInternal> &)
+                {
+                    EXPECT_EQ(source->getType(), firebolt::rialto::MediaSourceType::VIDEO);
+                    EXPECT_EQ(source->getConfigType(),
+                              configType == AttachSourceRequest::CONFIG_TYPE_VIDEO
+                                  ? firebolt::rialto::SourceConfigType::VIDEO
+                                  : firebolt::rialto::SourceConfigType::VIDEO_DOLBY_VISION);
+                    source->setId(12);
+                    return true;
+                }));
+        EXPECT_CALL(done, Run()).Times(1);
+
+        m_service->attachSource(&controller, &request, &response, &done);
+        EXPECT_EQ(response.source_id(), 12);
+    }
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldRejectCaptureOptInForNonVideoBeforeAttachment)
+{
+    using firebolt::rialto::AttachSourceRequest;
+    EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(testing::_, testing::_)).Times(0);
+    EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(testing::_, testing::_, testing::_)).Times(0);
+    EXPECT_CALL(*m_captureFactoryMock, createVideoFrameCapture()).Times(0);
+    EXPECT_CALL(m_mediaPipelineServiceMock, switchSource(testing::_, testing::_)).Times(0);
+    for (const auto configType : {AttachSourceRequest::CONFIG_TYPE_AUDIO, AttachSourceRequest::CONFIG_TYPE_SUBTITLE,
+                                  AttachSourceRequest::CONFIG_TYPE_UNKNOWN})
+    {
+        SCOPED_TRACE(configType);
+        AttachSourceRequest request;
+        firebolt::rialto::AttachSourceResponse response;
+        StrictMock<firebolt::rialto::ipc::ControllerMock> controller;
+        StrictMock<firebolt::rialto::ipc::ClosureMock> done;
+        request.set_session_id(2);
+        request.set_config_type(configType);
+        request.set_video_frame_capture(true);
+
+        testing::InSequence sequence;
+        EXPECT_CALL(controller, SetFailed("Operation failed")).Times(1);
+        EXPECT_CALL(done, Run()).Times(1);
+
+        m_service->attachSource(&controller, &request, &response, &done);
+        EXPECT_FALSE(response.has_source_id());
+        EXPECT_EQ(response.source_id(), -1);
+    }
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldRejectCaptureOptInWithSwitchBeforeAttachment)
+{
+    using firebolt::rialto::AttachSourceRequest;
+    EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(testing::_, testing::_)).Times(0);
+    EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(testing::_, testing::_, testing::_)).Times(0);
+    EXPECT_CALL(*m_captureFactoryMock, createVideoFrameCapture()).Times(0);
+    EXPECT_CALL(m_mediaPipelineServiceMock, switchSource(testing::_, testing::_)).Times(0);
+    for (const auto configType : {AttachSourceRequest::CONFIG_TYPE_VIDEO,
+                                  AttachSourceRequest::CONFIG_TYPE_VIDEO_DOLBY_VISION,
+                                  AttachSourceRequest::CONFIG_TYPE_AUDIO})
+    {
+        SCOPED_TRACE(configType);
+        AttachSourceRequest request;
+        firebolt::rialto::AttachSourceResponse response;
+        StrictMock<firebolt::rialto::ipc::ControllerMock> controller;
+        StrictMock<firebolt::rialto::ipc::ClosureMock> done;
+        request.set_session_id(2);
+        request.set_config_type(configType);
+        request.set_video_frame_capture(true);
+        request.set_switch_source(true);
+
+        testing::InSequence sequence;
+        EXPECT_CALL(controller, SetFailed("Operation failed")).Times(1);
+        EXPECT_CALL(done, Run()).Times(1);
+
+        m_service->attachSource(&controller, &request, &response, &done);
+        EXPECT_FALSE(response.has_source_id());
+        EXPECT_EQ(response.source_id(), -1);
+    }
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldPreserveAudioSwitchWithCaptureAbsentOrDisabled)
+{
+    using firebolt::rialto::AttachSourceRequest;
+    EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(testing::_, testing::_)).Times(0);
+    EXPECT_CALL(*m_captureFactoryMock, createVideoFrameCapture()).Times(0);
+    for (const bool explicitFalse : {false, true})
+    {
+        SCOPED_TRACE(explicitFalse);
+        AttachSourceRequest request;
+        firebolt::rialto::AttachSourceResponse response;
+        StrictMock<firebolt::rialto::ipc::ControllerMock> controller;
+        StrictMock<firebolt::rialto::ipc::ClosureMock> done;
+        request.set_session_id(2);
+        request.set_config_type(AttachSourceRequest::CONFIG_TYPE_AUDIO);
+        request.set_mime_type("audio/mp4");
+        request.set_switch_source(true);
+        if (explicitFalse)
+        {
+            request.set_video_frame_capture(false);
+        }
+
+        EXPECT_CALL(m_mediaPipelineServiceMock, switchSource(2, testing::_))
+            .WillOnce(testing::Invoke(
+                [](int, const std::unique_ptr<firebolt::rialto::IMediaPipeline::MediaSource> &source)
+                {
+                    EXPECT_EQ(source->getType(), firebolt::rialto::MediaSourceType::AUDIO);
+                    source->setId(12);
+                    return true;
+                }));
+        EXPECT_CALL(done, Run()).Times(1);
+
+        m_service->attachSource(&controller, &request, &response, &done);
+        EXPECT_EQ(response.source_id(), 12);
+    }
+}
+
 TEST_F(MediaPipelineModuleServiceTests, shouldAttachSubtitleSource)
 {
     mediaPipelineServiceWillAttachSubtitleSource();
     sendAttachSubtitleSourceRequestAndReceiveResponse();
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldNotCreateCaptureForDisabledVideoAttach)
+{
+    firebolt::rialto::AttachSourceRequest request;
+    firebolt::rialto::AttachSourceResponse response;
+    request.set_session_id(2);
+    request.set_config_type(firebolt::rialto::AttachSourceRequest::CONFIG_TYPE_VIDEO);
+    request.set_video_frame_capture(false);
+    EXPECT_CALL(*m_captureFactoryMock, createVideoFrameCapture()).Times(0);
+    EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(testing::_, testing::_, testing::_)).Times(0);
+    EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(2, testing::_)).WillOnce(testing::Return(true));
+    EXPECT_CALL(*m_closureMock, Run()).Times(1);
+    m_service->attachSource(m_controllerMock.get(), &request, &response, m_closureMock.get());
+}
+
+TEST_F(MediaPipelineModuleServiceTests, shouldFailRequestedCaptureWhenFactoryReturnsNull)
+{
+    firebolt::rialto::AttachSourceRequest request;
+    firebolt::rialto::AttachSourceResponse response;
+    request.set_session_id(2);
+    request.set_config_type(firebolt::rialto::AttachSourceRequest::CONFIG_TYPE_VIDEO);
+    request.set_video_frame_capture(true);
+    EXPECT_CALL(*m_captureFactoryMock, createVideoFrameCapture()).Times(1).WillOnce(testing::Return(nullptr));
+    EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(testing::_, testing::_)).Times(0);
+    EXPECT_CALL(m_mediaPipelineServiceMock, attachSource(testing::_, testing::_, testing::_)).Times(0);
+    expectRequestFailure();
+    m_service->attachSource(m_controllerMock.get(), &request, &response, m_closureMock.get());
+    EXPECT_FALSE(response.has_source_id());
 }
 
 TEST_F(MediaPipelineModuleServiceTests, shouldFailAttachUnknownSource)

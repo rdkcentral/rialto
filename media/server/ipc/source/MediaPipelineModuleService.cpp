@@ -294,8 +294,10 @@ MediaPipelineModuleServiceFactory::create(service::IMediaPipelineService &mediaP
     return mediaPipelineModule;
 }
 
-MediaPipelineModuleService::MediaPipelineModuleService(service::IMediaPipelineService &mediaPipelineService)
-    : m_mediaPipelineService{mediaPipelineService}
+MediaPipelineModuleService::MediaPipelineModuleService(
+    service::IMediaPipelineService &mediaPipelineService,
+    std::shared_ptr<IVideoFrameCaptureServerInternalFactory> captureFactory)
+    : m_mediaPipelineService{mediaPipelineService}, m_captureFactory{std::move(captureFactory)}
 {
 }
 
@@ -442,6 +444,17 @@ void MediaPipelineModuleService::attachSource(::google::protobuf::RpcController 
 {
     RIALTO_SERVER_LOG_DEBUG("mime_type: %s", request->mime_type().c_str());
 
+    const auto configType = convertConfigType(request->config_type());
+    if (request->video_frame_capture() &&
+        (request->switch_source() || (configType != firebolt::rialto::SourceConfigType::VIDEO &&
+                                      configType != firebolt::rialto::SourceConfigType::VIDEO_DOLBY_VISION)))
+    {
+        RIALTO_SERVER_LOG_ERROR("Capture opt-in requires a video source without source switching");
+        controller->SetFailed("Operation failed");
+        done->Run();
+        return;
+    }
+
     std::shared_ptr<CodecData> codecData{};
     if (request->has_codec_data())
     {
@@ -451,7 +464,6 @@ void MediaPipelineModuleService::attachSource(::google::protobuf::RpcController 
         codecData->type = convertCodecDataType(kCodecDataProto.type());
     }
     std::unique_ptr<IMediaPipeline::MediaSource> mediaSource;
-    firebolt::rialto::SourceConfigType configType = convertConfigType(request->config_type());
     bool hasDrm = request->has_drm();
 
     if (configType == firebolt::rialto::SourceConfigType::AUDIO)
@@ -536,7 +548,24 @@ void MediaPipelineModuleService::attachSource(::google::protobuf::RpcController 
     if (!request->has_switch_source() || !request->switch_source())
     {
         RIALTO_SERVER_LOG_DEBUG("Attaching source");
-        sourceAttached = m_mediaPipelineService.attachSource(request->session_id(), mediaSource);
+        if (request->video_frame_capture())
+        {
+            const auto capture = m_captureFactory ? m_captureFactory->createVideoFrameCapture() : nullptr;
+            if (!capture)
+            {
+                RIALTO_SERVER_LOG_ERROR("Failed to create requested video frame capture");
+                controller->SetFailed("Operation failed");
+                done->Run();
+                return;
+            }
+            auto &videoSource = static_cast<IMediaPipeline::MediaSourceVideo &>(*mediaSource);
+            videoSource.attachVideoFrameCapture(capture);
+            sourceAttached = m_mediaPipelineService.attachSource(request->session_id(), mediaSource, capture);
+        }
+        else
+        {
+            sourceAttached = m_mediaPipelineService.attachSource(request->session_id(), mediaSource);
+        }
         if (!sourceAttached)
         {
             RIALTO_SERVER_LOG_ERROR("Attach source failed");

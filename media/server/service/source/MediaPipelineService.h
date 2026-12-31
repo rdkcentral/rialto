@@ -64,6 +64,8 @@ public:
     bool destroySession(int sessionId) override;
     bool load(int sessionId, MediaType type, const std::string &mimeType, const std::string &url, bool isLive) override;
     bool attachSource(int sessionId, const std::unique_ptr<IMediaPipeline::MediaSource> &source) override;
+    bool attachSource(int sessionId, const std::unique_ptr<IMediaPipeline::MediaSource> &source,
+                      const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture) override;
     bool removeSource(int sessionId, std::int32_t sourceId) override;
     bool allSourcesAttached(int sessionId) override;
     VideoFrameCaptureStatus getVideoFrameCaptureCapabilities(int sessionId, int32_t sourceId,

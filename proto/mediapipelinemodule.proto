@@ -101,8 +101,12 @@ message LoadResponse {
  * @param[in]  media_type    The media source type.
  * @param[in]  caps          The capabilities of the source.
  * @param[in]  switch_source The flag indicating if source is switched (reattached)
+ * @param[in]  video_frame_capture Opts in to capture for video, including Dolby Vision; defaults to false.
  *
  * A client will typically create a single audio and video media source on a given session.
+ * Omitting video_frame_capture or setting it to false preserves ordinary attachment and playback without creating
+ * a capture session. Capture opt-in is not valid for non-video sources or together with switch_source.
+ * Successful attachment does not imply capture readiness; capture remains SESSION_NOT_READY until pool admission.
  *
  * Media sources are unique to an A/V session, it is not possible to use a media source id created on one session with
  * another session.  When a session is destroyed the media source ids are invalidated and the resource allocated to the
@@ -205,6 +209,7 @@ message AttachSourceRequest {
     optional uint32 dolby_vision_profile = 11;
     optional string text_track_identifier = 12;
     optional bool switch_source = 13;
+    optional bool video_frame_capture = 14 [default = false];
 
 }
 message AttachSourceResponse {

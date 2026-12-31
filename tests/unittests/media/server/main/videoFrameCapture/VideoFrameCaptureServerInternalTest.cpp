@@ -20,6 +20,7 @@
 #include "VideoFrameCaptureServerInternal.h"
 #include "MainThreadFactoryMock.h"
 #include "MainThreadMock.h"
+#include "VideoFrameCaptureServerInternalMock.h"
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
@@ -37,6 +38,20 @@ using firebolt::rialto::wrappers::CaptureSessionPtr;
 using ::testing::_;
 using ::testing::Invoke;
 using ::testing::Return;
+
+TEST(VideoFrameCaptureServerInternalFactoryTest, CreatesFactoryWithoutLoadingCaptureHal)
+{
+    const auto factory = firebolt::rialto::server::IVideoFrameCaptureServerInternalFactory::createFactory();
+    ASSERT_NE(factory, nullptr);
+    EXPECT_NE(std::dynamic_pointer_cast<firebolt::rialto::server::VideoFrameCaptureServerInternalFactory>(factory),
+              nullptr);
+
+    testing::StrictMock<firebolt::rialto::server::VideoFrameCaptureServerInternalFactoryMock> mockFactory;
+    const firebolt::rialto::server::IVideoFrameCaptureServerInternalFactory &injectedFactory = mockFactory;
+    auto capture = std::make_shared<firebolt::rialto::server::VideoFrameCaptureServerInternalMock>();
+    EXPECT_CALL(mockFactory, createVideoFrameCapture()).WillOnce(Return(capture));
+    EXPECT_EQ(injectedFactory.createVideoFrameCapture(), capture);
+}
 
 namespace
 {

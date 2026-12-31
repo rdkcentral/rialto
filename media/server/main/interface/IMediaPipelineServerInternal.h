@@ -39,6 +39,7 @@
 #include "IMediaPipeline.h"
 #include "ISharedMemoryBuffer.h"
 #include "IVideoFrameCapture.h"
+#include "IVideoFrameCaptureServerInternal.h"
 #include <MediaCommon.h>
 
 namespace firebolt::rialto::server
@@ -85,6 +86,11 @@ public:
 class IMediaPipelineServerInternal : public IMediaPipeline
 {
 public:
+    using IMediaPipeline::attachSource;
+    /** Retains the capture's public view in the video source without adding a public capture getter. */
+    virtual bool attachSource(const std::unique_ptr<MediaSource> &source,
+                              const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture) = 0;
+
     /**
      * @brief Returns data requested using notifyNeedMediaData().
      *

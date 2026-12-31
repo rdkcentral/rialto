@@ -24,6 +24,7 @@
 #include "IHeartbeatProcedure.h"
 #include "IMediaPipeline.h"
 #include "IVideoFrameCapture.h"
+#include "IVideoFrameCaptureServerInternal.h"
 #include "MediaCommon.h"
 #include <AudioDecoderCapabilities.h>
 #include <VideoDecoderCapabilities.h>
@@ -51,6 +52,9 @@ public:
     virtual bool destroySession(int sessionId) = 0;
     virtual bool load(int sessionId, MediaType type, const std::string &mimeType, const std::string &url, bool isLive) = 0;
     virtual bool attachSource(int sessionId, const std::unique_ptr<IMediaPipeline::MediaSource> &source) = 0;
+    /** Carries the same owning capture sidecar created for a video attach; null preserves ordinary attachment. */
+    virtual bool attachSource(int sessionId, const std::unique_ptr<IMediaPipeline::MediaSource> &source,
+                              const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture) = 0;
     virtual bool removeSource(int sessionId, std::int32_t sourceId) = 0;
     virtual bool allSourcesAttached(int sessionId) = 0;
     virtual VideoFrameCaptureStatus getVideoFrameCaptureCapabilities(int sessionId, int32_t sourceId,

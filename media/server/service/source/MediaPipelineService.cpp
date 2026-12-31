@@ -141,6 +141,12 @@ bool MediaPipelineService::load(int sessionId, MediaType type, const std::string
 
 bool MediaPipelineService::attachSource(int sessionId, const std::unique_ptr<IMediaPipeline::MediaSource> &source)
 {
+    return attachSource(sessionId, source, nullptr);
+}
+
+bool MediaPipelineService::attachSource(int sessionId, const std::unique_ptr<IMediaPipeline::MediaSource> &source,
+                                        const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture)
+{
     RIALTO_SERVER_LOG_INFO("MediaPipelineService requested to attach source, session id: %d", sessionId);
 
     std::lock_guard<std::mutex> lock{m_mediaPipelineMutex};
@@ -150,7 +156,8 @@ bool MediaPipelineService::attachSource(int sessionId, const std::unique_ptr<IMe
         RIALTO_SERVER_LOG_ERROR("Session with id: %d does not exists", sessionId);
         return false;
     }
-    return mediaPipelineIter->second->attachSource(source);
+    return capture ? mediaPipelineIter->second->attachSource(source, capture)
+                   : mediaPipelineIter->second->attachSource(source);
 }
 
 bool MediaPipelineService::removeSource(int sessionId, std::int32_t sourceId)

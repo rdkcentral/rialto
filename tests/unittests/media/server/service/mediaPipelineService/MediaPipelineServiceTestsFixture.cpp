@@ -1216,6 +1216,21 @@ void MediaPipelineServiceTests::videoCaptureRoutingShouldSucceed()
     EXPECT_EQ(m_sut->releaseFrame(kSessionId, kSourceId, 1, 2, 3), VideoFrameCaptureStatus::OK);
 }
 
+void MediaPipelineServiceTests::captureSidecarShouldReachPipeline()
+{
+    initSession();
+    auto capture = std::make_shared<StrictMock<firebolt::rialto::server::VideoFrameCaptureServerInternalMock>>();
+    std::unique_ptr<firebolt::rialto::IMediaPipeline::MediaSource> source =
+        std::make_unique<firebolt::rialto::IMediaPipeline::MediaSourceVideo>("video/h265");
+    EXPECT_CALL(m_mediaPipelineMock, attachSource(testing::Ref(source), testing::Eq(capture))).WillOnce(Return(true));
+    EXPECT_TRUE(m_sut->attachSource(kSessionId, source, capture));
+
+    EXPECT_CALL(m_mediaPipelineMock, attachSource(testing::Ref(source))).WillOnce(Return(true));
+    EXPECT_TRUE(m_sut->attachSource(kSessionId, source, nullptr));
+
+    EXPECT_FALSE(m_sut->attachSource(kSessionId + 1, source, capture));
+}
+
 void MediaPipelineServiceTests::videoCaptureRoutingShouldRejectUnknownSession()
 {
     using firebolt::rialto::VideoFrameCaptureStatus;

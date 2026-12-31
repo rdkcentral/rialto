@@ -27,6 +27,12 @@
 
 namespace firebolt::rialto::server
 {
+class VideoFrameCaptureServerInternalFactoryMock : public IVideoFrameCaptureServerInternalFactory
+{
+public:
+    MOCK_METHOD(std::shared_ptr<IVideoFrameCaptureServerInternal>, createVideoFrameCapture, (), (const, override));
+};
+
 class VideoFrameCaptureServerInternalMock : public IVideoFrameCaptureServerInternal
 {
 public:

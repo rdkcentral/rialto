@@ -263,6 +263,23 @@ bool MediaPipelineServerInternal::attachSource(const std::unique_ptr<MediaSource
     return result;
 }
 
+bool MediaPipelineServerInternal::attachSource(
+    const std::unique_ptr<MediaSource> &source,
+    const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture)
+{
+    if (capture)
+    {
+        auto *videoSource = dynamic_cast<MediaSourceVideo *>(source.get());
+        if (!videoSource)
+        {
+            RIALTO_SERVER_LOG_ERROR("Capture sidecar requires a video source");
+            return false;
+        }
+        videoSource->attachVideoFrameCapture(capture);
+    }
+    return attachSource(source);
+}
+
 bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<MediaSource> &source)
 {
     source->setId(-1);

@@ -27,6 +27,7 @@
 #include "IpcControllerMock.h"
 #include "IpcServerMock.h"
 #include "MediaPipelineServiceMock.h"
+#include "VideoFrameCaptureServerInternalMock.h"
 #include <gtest/gtest.h>
 #include <memory>
 
@@ -239,6 +240,7 @@ public:
     void sendRenderFrameRequestAndReceiveResponse();
 
 protected:
+    std::shared_ptr<StrictMock<firebolt::rialto::server::VideoFrameCaptureServerInternalFactoryMock>> m_captureFactoryMock;
     std::shared_ptr<StrictMock<firebolt::rialto::ipc::ClientMock>> m_clientMock;
     std::shared_ptr<StrictMock<firebolt::rialto::ipc::ServerMock>> m_serverMock;
     std::shared_ptr<StrictMock<firebolt::rialto::ipc::ClosureMock>> m_closureMock;

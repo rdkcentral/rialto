@@ -101,6 +101,8 @@ public:
     bool load(MediaType type, const std::string &mimeType, const std::string &url, bool isLive) override;
 
     bool attachSource(const std::unique_ptr<MediaSource> &source) override;
+    bool attachSource(const std::unique_ptr<MediaSource> &source,
+                      const std::shared_ptr<IVideoFrameCaptureServerInternal> &capture) override;
 
     bool removeSource(int32_t id) override;
 

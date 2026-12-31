@@ -2,13 +2,13 @@
 
 ## 1. Prerequisite contracts and opt-in protocol
 
-- [ ] 1.1 Integrate approved R2/R4/R5 contracts and confirm the capture factory, public source setter, internal sidecar type, retirement operation, and R10 handoff ownership; verify dependent server interfaces and mocks compile without duplicate public capture APIs.
-- [ ] 1.2 Add `optional bool video_frame_capture = 14 [default = false]` and attach documentation in `proto/mediapipelinemodule.proto`; verify the existing protobuf build succeeds and server IPC tests distinguish absent, false, and true requests.
-- [ ] 1.3 Validate opt-in in `MediaPipelineModuleService` before side effects; add server IPC tests for video/Dolby Vision acceptance, audio/subtitle/unknown rejection, enabled-switch rejection, and unchanged disabled audio switching, asserting factory/player calls and exactly one RPC closure completion.
+- [x] 1.1 Integrate approved R2/R4/R5 contracts and confirm the capture factory, public source setter, internal sidecar type, retirement operation, and R10 handoff ownership; verify dependent server interfaces and mocks compile without duplicate public capture APIs.
+- [x] 1.2 Add `optional bool video_frame_capture = 14 [default = false]` and attach documentation in `proto/mediapipelinemodule.proto`; verify the existing protobuf build succeeds and server IPC tests distinguish absent, false, and true requests.
+- [x] 1.3 Validate opt-in in `MediaPipelineModuleService` before side effects; add server IPC tests for video/Dolby Vision acceptance, audio/subtitle/unknown rejection, enabled-switch rejection, and unchanged disabled audio switching, asserting factory/player calls and exactly one RPC closure completion.
 
 ## 2. Capture association and attach rollback
 
-- [ ] 2.1 Use the injected R5 factory for enabled attach and carry the same optional capture through service/pipeline interfaces and mocks; add server IPC/service tests proving one factory result is used and disabled attach creates none.
+- [x] 2.1 Use the injected R5 factory for enabled attach and carry the same optional capture through service/pipeline interfaces and mocks; add server IPC/service tests proving one factory result is used and disabled attach creates none.
 - [ ] 2.2 Commit the R5 source-ID association only on synchronous attach success and protect enabled duplicate video attach from replacing existing player/capture state; add server main tests for source-ID lookup, duplicate rollback, and a fresh attachment distinct from a retired capture.
 - [ ] 2.3 Preserve the owning sidecar through `GstGenericPlayer`, the attach task, and video `StreamInfo`, updating dependent factories/mocks; extend `AttachSourceTest.cpp` to verify pointer identity, queued lifetime, and unchanged disabled/audio behavior without implementing R7 sink binding.
 - [ ] 2.4 Handle factory and synchronous attach failures with existing logging/controller failure, no valid response source ID, and no provisional association; add IPC/service/main tests for each failure and document the synchronous-versus-asynchronous boundary in directly related attach API comments.
