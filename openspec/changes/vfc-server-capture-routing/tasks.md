@@ -10,8 +10,8 @@
 
 ## 2. Pipeline registration
 
-- [ ] 2.1 Add `getCapture(sourceId)` to `IMediaPipelineServerInternal` and its mock; return null for unknown or non-capture sources.
-- [ ] 2.2 Implement per-source registration and retirement in `MediaPipelineServerInternal`; test registration, lookup, retirement, and that separate sources and pipelines do not share captures.
+- [x] 2.1 Add `getCapture(sourceId)` to `IMediaPipelineServerInternal` and its mock; return null for unknown or non-capture sources.
+- [x] 2.2 Implement per-source registration and retirement in `MediaPipelineServerInternal`; test registration, lookup, retirement, and that separate sources and pipelines do not share captures.
 
 ## 3. Service routing
 

@@ -28,6 +28,7 @@
 #include "IMediaPipelineServerInternal.h"
 #include "IRialtoMetrics.h"
 #include "ITimer.h"
+#include "IVideoFrameCaptureServerInternal.h"
 #include "NeedDataDelayCalculator.h"
 #include <map>
 #include <memory>
@@ -132,6 +133,9 @@ public:
     bool getFrameCounters(int32_t sourceId, VideoFrameCounters &out) const override;
     bool getFrameCounters(int32_t sessionId, int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
                           uint64_t &corruptedFrames, uint64_t &timestamp) override;
+    std::shared_ptr<IVideoFrameCapture> getCapture(int32_t sourceId) const override;
+    bool registerCapture(int32_t sourceId, std::shared_ptr<IVideoFrameCaptureServerInternal> capture);
+    bool retireCapture(int32_t sourceId);
 
     bool setVideoWindow(uint32_t x, uint32_t y, uint32_t width, uint32_t height) override;
 
@@ -299,6 +303,11 @@ protected:
      * @brief Currently attached sources
      */
     std::map<MediaSourceType, std::int32_t> m_attachedSources;
+
+    /**
+     * @brief Captures registered for attached sources.
+     */
+    std::map<std::int32_t, std::shared_ptr<IVideoFrameCaptureServerInternal>> m_captures;
 
     /**
      * @brief Map to keep track of the count of MediaSourceStatus with the value NO_AVAILABLE_SAMPLES for each MediaSource

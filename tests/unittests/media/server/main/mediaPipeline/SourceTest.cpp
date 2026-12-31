@@ -18,6 +18,7 @@
  */
 
 #include "MediaPipelineTestBase.h"
+#include "VideoFrameCaptureServerInternalMock.h"
 
 using ::testing::Ref;
 
@@ -119,6 +120,97 @@ TEST_F(RialtoServerMediaPipelineSourceTest, RemoveSourceNoSourcePresent)
     mainThreadWillEnqueueTaskAndWait();
 
     EXPECT_FALSE(m_mediaPipeline->removeSource(m_id));
+}
+
+TEST_F(RialtoServerMediaPipelineSourceTest, RegistersAndLooksUpCaptureOnlyForAttachedVideoSource)
+{
+    loadGstPlayer();
+    mainThreadWillEnqueueTaskAndWait();
+    std::unique_ptr<IMediaPipeline::MediaSource> mediaSource =
+        std::make_unique<IMediaPipeline::MediaSourceVideo>(m_kMimeType);
+    EXPECT_CALL(*m_gstPlayerMock, attachSource(Ref(mediaSource)));
+    ASSERT_TRUE(m_mediaPipeline->attachSource(mediaSource));
+
+    auto capture = std::make_shared<VideoFrameCaptureServerInternalMock>();
+    EXPECT_TRUE(m_mediaPipeline->registerCapture(mediaSource->getId(), capture));
+    EXPECT_EQ(m_mediaPipeline->getCapture(mediaSource->getId()), capture);
+    EXPECT_EQ(m_mediaPipeline->getCapture(mediaSource->getId() + 1), nullptr);
+    EXPECT_FALSE(m_mediaPipeline->registerCapture(-1, capture));
+}
+
+TEST_F(RialtoServerMediaPipelineSourceTest, DoesNotRegisterCaptureForAudioSource)
+{
+    loadGstPlayer();
+    mainThreadWillEnqueueTaskAndWait();
+    std::unique_ptr<IMediaPipeline::MediaSource> mediaSource =
+        std::make_unique<IMediaPipeline::MediaSourceAudio>(m_kMimeType);
+    EXPECT_CALL(*m_gstPlayerMock, attachSource(Ref(mediaSource)));
+    ASSERT_TRUE(m_mediaPipeline->attachSource(mediaSource));
+
+    auto capture = std::make_shared<VideoFrameCaptureServerInternalMock>();
+    EXPECT_FALSE(m_mediaPipeline->registerCapture(mediaSource->getId(), capture));
+    EXPECT_EQ(m_mediaPipeline->getCapture(mediaSource->getId()), nullptr);
+}
+
+TEST_F(RialtoServerMediaPipelineSourceTest, RemovesAndRetiresCaptureWithSource)
+{
+    loadGstPlayer();
+    mainThreadWillEnqueueTaskAndWait();
+    std::unique_ptr<IMediaPipeline::MediaSource> mediaSource =
+        std::make_unique<IMediaPipeline::MediaSourceVideo>(m_kMimeType);
+    EXPECT_CALL(*m_gstPlayerMock, attachSource(Ref(mediaSource)));
+    ASSERT_TRUE(m_mediaPipeline->attachSource(mediaSource));
+
+    auto capture = std::make_shared<::testing::StrictMock<VideoFrameCaptureServerInternalMock>>();
+    ASSERT_TRUE(m_mediaPipeline->registerCapture(mediaSource->getId(), capture));
+
+    mainThreadWillEnqueueTaskAndWait();
+    EXPECT_CALL(*m_gstPlayerMock, removeSource(MediaSourceType::VIDEO));
+    EXPECT_CALL(*capture, retire());
+    EXPECT_TRUE(m_mediaPipeline->removeSource(mediaSource->getId()));
+    EXPECT_EQ(m_mediaPipeline->getCapture(mediaSource->getId()), nullptr);
+}
+
+TEST_F(RialtoServerMediaPipelineSourceTest, CapturesAreIsolatedBetweenPipelines)
+{
+    loadGstPlayer();
+    mainThreadWillEnqueueTaskAndWait();
+    std::unique_ptr<IMediaPipeline::MediaSource> mediaSource =
+        std::make_unique<IMediaPipeline::MediaSourceVideo>(m_kMimeType);
+    EXPECT_CALL(*m_gstPlayerMock, attachSource(Ref(mediaSource)));
+    ASSERT_TRUE(m_mediaPipeline->attachSource(mediaSource));
+
+    auto firstCapture = std::make_shared<VideoFrameCaptureServerInternalMock>();
+    ASSERT_TRUE(m_mediaPipeline->registerCapture(mediaSource->getId(), firstCapture));
+
+    auto secondClient = std::make_shared<StrictMock<MediaPipelineClientMock>>();
+    auto secondGstFactory = std::make_shared<StrictMock<GstGenericPlayerFactoryMock>>();
+    auto secondShm = std::make_shared<StrictMock<SharedMemoryBufferMock>>();
+    auto secondMainThreadFactory = std::make_shared<StrictMock<MainThreadFactoryMock>>();
+    auto secondMainThread = std::make_shared<StrictMock<MainThreadMock>>();
+    auto secondTimerFactory = std::make_shared<StrictMock<TimerFactoryMock>>();
+    auto secondDataReaderFactory = std::make_unique<StrictMock<DataReaderFactoryMock>>();
+    auto secondActiveRequests = std::make_unique<StrictMock<ActiveRequestsMock>>();
+    StrictMock<DecryptionServiceMock> secondDecryptionService;
+    constexpr int kSecondClientId{6};
+
+    EXPECT_CALL(*secondMainThreadFactory, getMainThread()).WillOnce(Return(secondMainThread));
+    EXPECT_CALL(*secondMainThread, registerClient()).WillOnce(Return(kSecondClientId));
+    EXPECT_CALL(*secondMainThread, enqueueTaskAndWait(kSecondClientId, _))
+        .Times(2)
+        .WillRepeatedly(Invoke([](uint32_t, IMainThread::Task task) { task(); }));
+    EXPECT_CALL(*secondShm, mapPartition(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, 2)).WillOnce(Return(true));
+    EXPECT_CALL(*secondShm, unmapPartition(ISharedMemoryBuffer::MediaPlaybackType::GENERIC, 2)).WillOnce(Return(true));
+    EXPECT_CALL(*secondMainThread, unregisterClient(kSecondClientId));
+
+    {
+        MediaPipelineServerInternal secondPipeline(secondClient, m_videoReq, secondGstFactory, 2, secondShm,
+                                                   secondMainThreadFactory, secondTimerFactory,
+                                                   std::move(secondDataReaderFactory), std::move(secondActiveRequests),
+                                                   secondDecryptionService);
+        EXPECT_EQ(secondPipeline.getCapture(mediaSource->getId()), nullptr);
+        EXPECT_EQ(m_mediaPipeline->getCapture(mediaSource->getId()), firstCapture);
+    }
 }
 
 /**
