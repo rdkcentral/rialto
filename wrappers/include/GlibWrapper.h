@@ -140,6 +140,14 @@ public:
 
     GValue *gValueInit(GValue *value, GType type) const override { return g_value_init(value, type); }
 
+    gboolean gValueHolds(const GValue *value, GType type) const override { return G_VALUE_HOLDS(value, type); }
+
+    guint gValueGetUint(const GValue *value) const override { return g_value_get_uint(value); }
+
+    gint64 gValueGetInt64(const GValue *value) const override { return g_value_get_int64(value); }
+
+    guint64 gValueGetUint64(const GValue *value) const override { return g_value_get_uint64(value); }
+
     void gThreadPoolStopUnusedThreads() const override { g_thread_pool_stop_unused_threads(); }
 
     void gThreadPoolSetMaxUnusedThreads(gint maxThreads) const override

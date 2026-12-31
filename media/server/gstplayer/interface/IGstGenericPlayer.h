@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -35,6 +36,7 @@
 
 namespace firebolt::rialto::server
 {
+class IRialtoMetrics;
 class IGstGenericPlayer;
 
 /**
@@ -85,6 +87,9 @@ public:
     IGstGenericPlayer &operator=(const IGstGenericPlayer &) = delete;
     IGstGenericPlayer(IGstGenericPlayer &&) = delete;
     IGstGenericPlayer &operator=(IGstGenericPlayer &&) = delete;
+
+    virtual std::shared_ptr<IRialtoMetrics> getRialtoMetrics() const = 0;
+    virtual void setMetricSessionId(int32_t sessionId) = 0;
 
     /**
      * @brief Attaches a source to gstreamer.
@@ -480,6 +485,16 @@ public:
      * @retval true on success.
      */
     virtual bool getUseBuffering(bool &useBuffering) = 0;
+
+    /**
+     * @brief Enables/disables batch decryption
+     *
+     * Selects the decryptor element created for encrypted sources. Ignored once
+     * the source setup has finished.
+     *
+     * @param[in] batchDecryption      : true if batch decryption enabled.
+     */
+    virtual void setBatchDecryption(bool batchDecryption) = 0;
 
     /**
      * @brief Switches a source.

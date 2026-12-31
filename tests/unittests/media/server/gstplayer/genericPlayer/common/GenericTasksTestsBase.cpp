@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2023 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -41,6 +42,7 @@
 #include "tasks/generic/RemoveSource.h"
 #include "tasks/generic/RenderFrame.h"
 #include "tasks/generic/ReportPosition.h"
+#include "tasks/generic/SetBatchDecryption.h"
 #include "tasks/generic/SetBufferingLimit.h"
 #include "tasks/generic/SetImmediateOutput.h"
 #include "tasks/generic/SetLowLatency.h"
@@ -65,7 +67,9 @@
 #include "tasks/generic/Underflow.h"
 #include "tasks/generic/UpdatePlaybackGroup.h"
 
+#include <algorithm>
 #include <gst/gst.h>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -292,6 +296,11 @@ void GenericTasksTestsBase::setContextStreamInfo(firebolt::rialto::MediaSourceTy
     testContext->m_context.streamInfo.emplace(sourceType, streamInfo);
 }
 
+void GenericTasksTestsBase::setContextBatchDecryption()
+{
+    testContext->m_context.batchDecryption = true;
+}
+
 void GenericTasksTestsBase::setContextPlaying()
 {
     testContext->m_context.isPlaying = true;
@@ -376,6 +385,13 @@ void GenericTasksTestsBase::setContextVideoBuffer()
     auto videoStreamIt{testContext->m_context.streamInfo.find(firebolt::rialto::MediaSourceType::VIDEO)};
     ASSERT_NE(testContext->m_context.streamInfo.end(), videoStreamIt);
     videoStreamIt->second.buffers.emplace_back(&testContext->m_videoBuffer);
+}
+
+void GenericTasksTestsBase::setContextSubtitleBuffer()
+{
+    auto subtitleStreamIt{testContext->m_context.streamInfo.find(firebolt::rialto::MediaSourceType::SUBTITLE)};
+    ASSERT_NE(testContext->m_context.streamInfo.end(), subtitleStreamIt);
+    subtitleStreamIt->second.buffers.emplace_back(&testContext->m_subtitleBuffer);
 }
 
 void GenericTasksTestsBase::setContextPlaybackRate()
@@ -614,7 +630,6 @@ void GenericTasksTestsBase::expectSetupAudioDecoderElement()
 {
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstElementGetFactory(_)).WillRepeatedly(Return(testContext->m_elementFactory));
 
@@ -643,7 +658,6 @@ void GenericTasksTestsBase::expectSetupVideoParserElement()
 {
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstElementGetFactory(_)).WillRepeatedly(Return(testContext->m_elementFactory));
 
@@ -681,7 +695,6 @@ void GenericTasksTestsBase::expectSetupBaseParseElement()
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(TRUE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstElementGetFactory(_)).WillRepeatedly(Return(testContext->m_elementFactory));
 
@@ -719,7 +732,6 @@ void GenericTasksTestsBase::shouldSetupVideoSinkElementOnly()
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     expectSetupVideoSinkElement();
 }
@@ -730,7 +742,6 @@ void GenericTasksTestsBase::shouldSetupVideoDecoderElementOnly()
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     expectSetupVideoDecoderElement();
 }
@@ -741,7 +752,6 @@ void GenericTasksTestsBase::shouldSetupVideoDecoderElementWithFirstVideoFrameCal
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     expectSetupVideoDecoderElementWithFirstVideoFrameCallback();
 }
@@ -753,7 +763,6 @@ void GenericTasksTestsBase::shouldSetupVideoElementWithPendingGeometry()
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     // This is the extra EXPECT caused by setting pendingGeometry...
     EXPECT_CALL(testContext->m_gstPlayer, setVideoSinkRectangle());
@@ -767,7 +776,6 @@ void GenericTasksTestsBase::shouldSetupVideoElementWithFallbackGeometry()
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     EXPECT_CALL(testContext->m_gstPlayer, setVideoSinkRectangle());
     expectSetupVideoSinkElement();
@@ -783,7 +791,6 @@ void GenericTasksTestsBase::shouldSetupVideoElementWithApiGeometryAndFallback()
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     EXPECT_CALL(testContext->m_gstPlayer, setVideoSinkRectangle());
     expectSetupVideoSinkElement();
@@ -797,7 +804,6 @@ void GenericTasksTestsBase::shouldSetupVideoElementWithoutFallbackAfterApiCall()
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     expectSetupVideoSinkElement();
 }
@@ -814,11 +820,48 @@ void GenericTasksTestsBase::shouldSetupVideoElementWithPendingImmediateOutput()
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     // This is the extra EXPECT caused by setting pendingImmediateOutputForVideo...
     EXPECT_CALL(testContext->m_gstPlayer, setImmediateOutput());
     expectSetupVideoSinkElement();
+}
+
+void GenericTasksTestsBase::shouldSkipImmediateOutputAlreadyAppliedInElementSetup()
+{
+    testContext->m_context.pendingImmediateOutputForVideo = true;
+    testContext->m_context.immediateOutputAppliedInElementSetup = testContext->m_element;
+    testContext->m_context.immediateOutputValueAppliedInElementSetup = true;
+    EXPECT_CALL(*testContext->m_glibWrapper, gTypeName(G_OBJECT_TYPE(testContext->m_element)))
+        .WillOnce(Return(kElementTypeName.c_str()));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
+    expectSetupVideoSinkElement();
+}
+
+void GenericTasksTestsBase::shouldSetImmediateOutputWhenElementSetupAppliedDifferentValue()
+{
+    testContext->m_context.pendingImmediateOutputForVideo = true;
+    testContext->m_context.immediateOutputAppliedInElementSetup = testContext->m_element;
+    testContext->m_context.immediateOutputValueAppliedInElementSetup = false;
+    EXPECT_CALL(*testContext->m_glibWrapper, gTypeName(G_OBJECT_TYPE(testContext->m_element)))
+        .WillOnce(Return(kElementTypeName.c_str()));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
+    EXPECT_CALL(testContext->m_gstPlayer, setImmediateOutput());
+    expectSetupVideoSinkElement();
+}
+
+void GenericTasksTestsBase::checkImmediateOutputNotPending()
+{
+    EXPECT_FALSE(testContext->m_context.pendingImmediateOutputForVideo.has_value());
+    EXPECT_EQ(testContext->m_context.immediateOutputAppliedInElementSetup.load(), nullptr);
+}
+
+void GenericTasksTestsBase::checkElementSetupMarkCleared()
+{
+    EXPECT_EQ(testContext->m_context.immediateOutputAppliedInElementSetup.load(), nullptr);
 }
 
 void GenericTasksTestsBase::shouldSetupAudioSinkElementWithPendingLowLatency()
@@ -831,7 +874,6 @@ void GenericTasksTestsBase::shouldSetupAudioSinkElementWithPendingLowLatency()
     EXPECT_CALL(testContext->m_gstPlayer, setLowLatency());
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     expectSetupAudioSinkElement();
 }
@@ -845,7 +887,6 @@ void GenericTasksTestsBase::shouldSetupAudioSinkElementWithPendingLowLatencyAudi
     EXPECT_CALL(testContext->m_gstPlayer, setLowLatencyAudioSink());
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     expectSetupAudioSinkElement();
 }
@@ -870,7 +911,6 @@ void GenericTasksTestsBase::shouldSetupAudioSinkElementWithPendingSync()
     EXPECT_CALL(testContext->m_gstPlayer, setSync());
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     expectSetupAudioSinkElement();
 }
@@ -953,7 +993,6 @@ void GenericTasksTestsBase::shouldSetupVideoSinkElementWithPendingRenderFrame()
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
 
     // This is the extra EXPECT caused by setting pendingRenderFrame...
@@ -968,7 +1007,6 @@ void GenericTasksTestsBase::shouldSetupVideoSinkElementWithPendingShowVideoWindo
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
 
     // This is the extra EXPECT caused by setting pendingShowVideoWindow...
@@ -1048,7 +1086,6 @@ void GenericTasksTestsBase::shouldSetupVideoElementAutoVideoSink()
         .WillOnce(Return(kAutoVideoSinkTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper,
                 gSignalConnect(G_OBJECT(testContext->m_element), StrEq("child-added"), _, &testContext->m_gstPlayer))
@@ -1101,7 +1138,6 @@ void GenericTasksTestsBase::shouldSetupAudioElementAutoAudioSink()
     EXPECT_CALL(*testContext->m_gstWrapper, gstIteratorFree(&testContext->m_iterator));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     expectSetupAudioSinkElement();
 }
@@ -1112,7 +1148,6 @@ void GenericTasksTestsBase::shouldSetupAudioSinkElementOnly()
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     expectSetupAudioSinkElement();
 }
@@ -1132,7 +1167,6 @@ void GenericTasksTestsBase::shouldSetupAudioDecoderElementWithFirstAudioFrameCal
 
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstElementGetFactory(_)).WillRepeatedly(Return(testContext->m_elementFactory));
 
@@ -1190,7 +1224,6 @@ void GenericTasksTestsBase::shouldSetupAudioSinkElementWithFirstAudioFrameProbe(
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstElementGetFactory(_)).WillRepeatedly(Return(testContext->m_elementFactory));
 
@@ -1623,6 +1656,7 @@ void GenericTasksTestsBase::shouldAttachAllAudioSamples()
     EXPECT_CALL(testContext->m_gstPlayer,
                 addAudioClippingToBuffer(&testContext->m_audioBuffer, kClippingStart, kClippingEnd))
         .Times(2);
+    EXPECT_CALL(testContext->m_gstPlayer, markBatchEnd(MediaSourceType::AUDIO, &testContext->m_audioBuffer));
     EXPECT_CALL(testContext->m_gstPlayer, attachData(MediaSourceType::AUDIO)).Times(2);
     EXPECT_CALL(testContext->m_gstPlayer, notifyNeedMediaData(MediaSourceType::AUDIO));
 }
@@ -1637,6 +1671,7 @@ void GenericTasksTestsBase::shouldAttachAllAudioSamplesWithDelay()
     EXPECT_CALL(testContext->m_gstPlayer,
                 addAudioClippingToBuffer(&testContext->m_audioBuffer, kClippingStart, kClippingEnd))
         .Times(2);
+    EXPECT_CALL(testContext->m_gstPlayer, markBatchEnd(MediaSourceType::AUDIO, &testContext->m_audioBuffer));
     EXPECT_CALL(testContext->m_gstPlayer, attachData(MediaSourceType::AUDIO)).Times(2);
     EXPECT_CALL(testContext->m_gstPlayer, notifyNeedMediaDataWithDelay(MediaSourceType::AUDIO));
 }
@@ -1663,6 +1698,7 @@ void GenericTasksTestsBase::shouldAttachAllVideoSamples()
     EXPECT_CALL(testContext->m_gstPlayer, createBuffer(_)).Times(2).WillRepeatedly(Return(&testContext->m_videoBuffer));
     EXPECT_CALL(testContext->m_gstPlayer, updateVideoCaps(kWidth, kHeight, kFrameRate, kNullCodecData));
     EXPECT_CALL(testContext->m_gstPlayer, updateVideoCaps(kWidth, kHeight, kFrameRate, kCodecDataBuffer));
+    EXPECT_CALL(testContext->m_gstPlayer, markBatchEnd(MediaSourceType::VIDEO, &testContext->m_videoBuffer));
     EXPECT_CALL(testContext->m_gstPlayer, attachData(MediaSourceType::VIDEO)).Times(2);
     EXPECT_CALL(testContext->m_gstPlayer, notifyNeedMediaData(MediaSourceType::VIDEO));
 }
@@ -1677,6 +1713,42 @@ void GenericTasksTestsBase::triggerAttachSamplesVideo()
     auto videoStreamIt{testContext->m_context.streamInfo.find(firebolt::rialto::MediaSourceType::VIDEO)};
     ASSERT_NE(testContext->m_context.streamInfo.end(), videoStreamIt);
     EXPECT_EQ(videoStreamIt->second.buffers.size(), 2);
+}
+
+void GenericTasksTestsBase::shouldAttachAllAudioAndVideoSamples()
+{
+    std::shared_ptr<firebolt::rialto::CodecData> kNullCodecData{};
+    EXPECT_CALL(testContext->m_gstPlayer, createBuffer(_))
+        .Times(4)
+        .WillRepeatedly(Invoke(
+            [&](const IMediaPipeline::MediaSegment &mediaSegment)
+            {
+                return mediaSegment.getType() == MediaSourceType::AUDIO ? &testContext->m_audioBuffer
+                                                                        : &testContext->m_videoBuffer;
+            }));
+    EXPECT_CALL(testContext->m_gstPlayer, updateAudioCaps(kSampleRate, kNumberOfChannels, kNullCodecData));
+    EXPECT_CALL(testContext->m_gstPlayer, updateAudioCaps(kSampleRate, kNumberOfChannels, kCodecDataBuffer));
+    EXPECT_CALL(testContext->m_gstPlayer,
+                addAudioClippingToBuffer(&testContext->m_audioBuffer, kClippingStart, kClippingEnd))
+        .Times(2);
+    EXPECT_CALL(testContext->m_gstPlayer, updateVideoCaps(kWidth, kHeight, kFrameRate, kNullCodecData));
+    EXPECT_CALL(testContext->m_gstPlayer, updateVideoCaps(kWidth, kHeight, kFrameRate, kCodecDataBuffer));
+    // The end of the batch is marked for each media type
+    EXPECT_CALL(testContext->m_gstPlayer, markBatchEnd(MediaSourceType::AUDIO, &testContext->m_audioBuffer));
+    EXPECT_CALL(testContext->m_gstPlayer, markBatchEnd(MediaSourceType::VIDEO, &testContext->m_videoBuffer));
+    EXPECT_CALL(testContext->m_gstPlayer, attachData(MediaSourceType::AUDIO)).Times(2);
+    EXPECT_CALL(testContext->m_gstPlayer, attachData(MediaSourceType::VIDEO)).Times(2);
+    EXPECT_CALL(testContext->m_gstPlayer, notifyNeedMediaData(MediaSourceType::AUDIO));
+}
+
+void GenericTasksTestsBase::triggerAttachSamplesAudioAndVideo()
+{
+    auto samples = buildAudioSamples();
+    auto videoSamples = buildVideoSamples();
+    std::move(videoSamples.begin(), videoSamples.end(), std::back_inserter(samples));
+    firebolt::rialto::server::tasks::generic::AttachSamples task{testContext->m_context, testContext->m_gstWrapper,
+                                                                 testContext->m_gstPlayer, samples};
+    task.execute();
 }
 
 void GenericTasksTestsBase::shouldAttachAllSubtitleSamples()
@@ -2753,6 +2825,14 @@ void GenericTasksTestsBase::triggerEosVideo()
     task.execute();
 }
 
+void GenericTasksTestsBase::triggerEosSubtitle()
+{
+    firebolt::rialto::server::tasks::generic::Eos task{testContext->m_context, testContext->m_gstPlayer,
+                                                       testContext->m_gstWrapper,
+                                                       firebolt::rialto::MediaSourceType::SUBTITLE};
+    task.execute();
+}
+
 void GenericTasksTestsBase::shouldGstAppSrcEndOfStreamSuccess()
 {
     EXPECT_CALL(*testContext->m_gstWrapper, gstAppSrcEndOfStream(_)).WillOnce(Return(GST_FLOW_OK));
@@ -3034,18 +3114,18 @@ void GenericTasksTestsBase::shouldFailToReportPosition()
     EXPECT_CALL(testContext->m_gstPlayer, getPosition(NotNullMatcher())).WillOnce(Return(-1));
 }
 
-void GenericTasksTestsBase::shouldFinishSetupSource()
+void GenericTasksTestsBase::shouldFinishSetupSource(bool batchDecryption)
 {
     EXPECT_CALL(*testContext->m_gstSrc,
                 setupAndAddAppSrc(std::dynamic_pointer_cast<firebolt::rialto::server::IDecryptionService>(
                                       testContext->m_decryptionServiceMock)
                                       .get(),
                                   testContext->m_element, testContext->m_streamInfoAudio, _, &testContext->m_gstPlayer,
-                                  firebolt::rialto::MediaSourceType::AUDIO))
+                                  firebolt::rialto::MediaSourceType::AUDIO, batchDecryption))
         .WillOnce(Invoke(
             [this](firebolt::rialto::server::IDecryptionService *decryptionService, GstElement *element,
                    firebolt::rialto::server::StreamInfo &streamInfo, const GstAppSrcCallbacks *callbacks,
-                   gpointer userData, firebolt::rialto::MediaSourceType type)
+                   gpointer userData, firebolt::rialto::MediaSourceType type, bool batchDecryption)
             {
                 testContext->m_audioCallbacks = *callbacks;
                 testContext->m_audioUserData = userData;
@@ -3056,11 +3136,11 @@ void GenericTasksTestsBase::shouldFinishSetupSource()
                                       testContext->m_decryptionServiceMock)
                                       .get(),
                                   testContext->m_element, testContext->m_streamInfoVideo, _, &testContext->m_gstPlayer,
-                                  firebolt::rialto::MediaSourceType::VIDEO))
+                                  firebolt::rialto::MediaSourceType::VIDEO, batchDecryption))
         .WillOnce(Invoke(
             [this](firebolt::rialto::server::IDecryptionService *decryptionService, GstElement *element,
                    firebolt::rialto::server::StreamInfo &streamInfo, const GstAppSrcCallbacks *callbacks,
-                   gpointer userData, firebolt::rialto::MediaSourceType type)
+                   gpointer userData, firebolt::rialto::MediaSourceType type, bool batchDecryption)
             {
                 testContext->m_videoCallbacks = *callbacks;
                 testContext->m_videoUserData = userData;
@@ -3536,6 +3616,14 @@ void GenericTasksTestsBase::shouldFlushVideo()
     EXPECT_CALL(testContext->m_gstPlayer, setSourceFlushed(firebolt::rialto::MediaSourceType::VIDEO));
 }
 
+void GenericTasksTestsBase::shouldFlushSubtitle()
+{
+    EXPECT_CALL(*testContext->m_gstWrapper, gstBufferUnref(&testContext->m_subtitleBuffer));
+    EXPECT_CALL(testContext->m_gstPlayerClient, invalidateActiveRequests(firebolt::rialto::MediaSourceType::SUBTITLE));
+    EXPECT_CALL(testContext->m_gstPlayerClient, notifySourceFlushed(firebolt::rialto::MediaSourceType::SUBTITLE));
+    EXPECT_CALL(testContext->m_gstPlayer, setSourceFlushed(firebolt::rialto::MediaSourceType::SUBTITLE));
+}
+
 void GenericTasksTestsBase::triggerFlush(firebolt::rialto::MediaSourceType sourceType)
 {
     firebolt::rialto::server::tasks::generic::Flush task{testContext->m_context,
@@ -3587,6 +3675,31 @@ void GenericTasksTestsBase::shouldFlushVideoSrcSuccess()
     EXPECT_CALL(*testContext->m_gstWrapper, gstEventNewFlushStop(kResetTime)).WillOnce(Return(&testContext->m_event2));
     EXPECT_CALL(*testContext->m_gstWrapper, gstElementSendEvent(&testContext->m_appSrcVideo, &testContext->m_event2))
         .WillOnce(Return(TRUE));
+}
+
+void GenericTasksTestsBase::shouldFlushSubtitleSrcSuccess()
+{
+    EXPECT_CALL(*testContext->m_gstWrapper, gstEventNewFlushStart()).WillOnce(Return(&testContext->m_event));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstElementSendEvent(&testContext->m_appSrcSubtitle, &testContext->m_event))
+        .WillOnce(Return(TRUE));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstEventNewFlushStop(kResetTime)).WillOnce(Return(&testContext->m_event2));
+    EXPECT_CALL(*testContext->m_gstWrapper, gstElementSendEvent(&testContext->m_appSrcSubtitle, &testContext->m_event2))
+        .WillOnce(Return(TRUE));
+}
+
+void GenericTasksTestsBase::checkSubtitleFlushed()
+{
+    auto audioStreamIt{testContext->m_context.streamInfo.find(firebolt::rialto::MediaSourceType::AUDIO)};
+    ASSERT_NE(testContext->m_context.streamInfo.end(), audioStreamIt);
+    EXPECT_EQ(audioStreamIt->second.buffers.size(), 1);
+    auto subtitleStreamIt{testContext->m_context.streamInfo.find(firebolt::rialto::MediaSourceType::SUBTITLE)};
+    ASSERT_NE(testContext->m_context.streamInfo.end(), subtitleStreamIt);
+    EXPECT_EQ(subtitleStreamIt->second.buffers.size(), 0);
+    EXPECT_FALSE(testContext->m_context.eosNotified);
+    EXPECT_NE(testContext->m_context.endOfStreamInfo.find(firebolt::rialto::MediaSourceType::AUDIO),
+              testContext->m_context.endOfStreamInfo.end());
+    EXPECT_EQ(testContext->m_context.endOfStreamInfo.find(firebolt::rialto::MediaSourceType::SUBTITLE),
+              testContext->m_context.endOfStreamInfo.end());
 }
 
 void GenericTasksTestsBase::shouldSetSubtitleSourcePosition()
@@ -3767,6 +3880,7 @@ void GenericTasksTestsBase::triggerSetImmediateOutput()
     task.execute();
 
     EXPECT_EQ(testContext->m_context.pendingImmediateOutputForVideo, true);
+    EXPECT_EQ(testContext->m_context.requestedImmediateOutputForVideo.load(), 1);
 }
 
 void GenericTasksTestsBase::triggerAudioSetImmediateOutput()
@@ -3791,6 +3905,22 @@ void GenericTasksTestsBase::triggerSetReportDecodeErrors()
     task.execute();
 
     EXPECT_EQ(testContext->m_context.pendingReportDecodeErrorsForVideo, true);
+}
+
+void GenericTasksTestsBase::triggerSetBatchDecryption()
+{
+    firebolt::rialto::server::tasks::generic::SetBatchDecryption task{testContext->m_context, true};
+    task.execute();
+
+    EXPECT_TRUE(testContext->m_context.batchDecryption);
+}
+
+void GenericTasksTestsBase::triggerSetBatchDecryptionAfterSetupSourceFinished()
+{
+    firebolt::rialto::server::tasks::generic::SetBatchDecryption task{testContext->m_context, true};
+    task.execute();
+
+    EXPECT_FALSE(testContext->m_context.batchDecryption);
 }
 
 void GenericTasksTestsBase::shouldSetLowLatency()
@@ -3876,21 +4006,6 @@ void GenericTasksTestsBase::triggerSetUseBuffering()
     EXPECT_EQ(testContext->m_context.pendingUseBuffering, kUseBuffering);
 }
 
-void GenericTasksTestsBase::shouldSetupTextTrackSink()
-{
-    EXPECT_CALL(*testContext->m_glibWrapper, gTypeName(G_OBJECT_TYPE(testContext->m_element)))
-        .WillOnce(Return(kElementTypeName.c_str()));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(TRUE));
-    EXPECT_CALL(*testContext->m_gstWrapper, gstIsBaseParse(_)).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gObjectSetBoolStub(G_OBJECT(testContext->m_element), StrEq("sync"), FALSE));
-    EXPECT_CALL(*testContext->m_gstWrapper, gstElementGetFactory(_)).WillRepeatedly(Return(testContext->m_elementFactory));
-    EXPECT_CALL(*testContext->m_gstWrapper, gstElementFactoryListIsType(testContext->m_elementFactory, _))
-        .WillRepeatedly(Return(FALSE));
-    EXPECT_CALL(*testContext->m_gstWrapper, gstObjectUnref(_));
-}
-
 void GenericTasksTestsBase::shouldSetupVideoDecoderForTextTrack()
 {
     testContext->m_context.subtitleSink = testContext->m_element;
@@ -3898,7 +4013,6 @@ void GenericTasksTestsBase::shouldSetupVideoDecoderForTextTrack()
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstElementGetFactory(_)).WillRepeatedly(Return(testContext->m_elementFactory));
     EXPECT_CALL(*testContext->m_gstWrapper,
                 gstElementFactoryListIsType(testContext->m_elementFactory,
@@ -3923,7 +4037,6 @@ void GenericTasksTestsBase::shouldSetupVideoDecoderForTextTrackWesterosSinkWithD
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstElementGetFactory(_)).WillRepeatedly(Return(testContext->m_elementFactory));
     EXPECT_CALL(*testContext->m_gstWrapper,
                 gstElementFactoryListIsType(testContext->m_elementFactory,
@@ -3954,7 +4067,6 @@ void GenericTasksTestsBase::shouldSetupVideoDecoderForTextTrackWesterosSinkWitho
         .WillOnce(Return(kElementTypeName.c_str()));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("amlhalasink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("brcmaudiosink"))).WillOnce(Return(FALSE));
-    EXPECT_CALL(*testContext->m_glibWrapper, gStrHasPrefix(_, StrEq("rialtotexttracksink"))).WillOnce(Return(FALSE));
     EXPECT_CALL(*testContext->m_gstWrapper, gstElementGetFactory(_)).WillRepeatedly(Return(testContext->m_elementFactory));
     EXPECT_CALL(*testContext->m_gstWrapper,
                 gstElementFactoryListIsType(testContext->m_elementFactory,

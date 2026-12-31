@@ -126,6 +126,18 @@ void MediaPipelineModuleStub::notifyPlaybackErrorEvent(int sessionId, int32_t so
     getClient()->sendEvent(event);
 }
 
+void MediaPipelineModuleStub::notifyMediaDataEvent(int sessionId, MediaSourceType mediaSourceType, bool dataAvailable)
+{
+    waitForClientConnect();
+
+    auto event = std::make_shared<firebolt::rialto::MediaDataEvent>();
+    event->set_session_id(sessionId);
+    event->set_media_type(MediaSourceType::VIDEO == mediaSourceType ? firebolt::rialto::MediaDataEvent_MediaType_VIDEO
+                                                                    : firebolt::rialto::MediaDataEvent_MediaType_AUDIO);
+    event->set_data_available(dataAvailable);
+    getClient()->sendEvent(event);
+}
+
 void MediaPipelineModuleStub::notifySourceFlushed(int sessionId, int32_t sourceId)
 {
     waitForClientConnect();
@@ -144,6 +156,16 @@ void MediaPipelineModuleStub::notifyPlaybackInfo(int sessionId, const firebolt::
     event->set_session_id(sessionId);
     event->set_current_position(playbackInfo.currentPosition);
     event->set_volume(playbackInfo.volume);
+    getClient()->sendEvent(event);
+}
+
+void MediaPipelineModuleStub::notifyMetricEvent(int sessionId,
+                                                const firebolt::rialto::MediaPipelineMetricEvent &metricEvent)
+{
+    waitForClientConnect();
+
+    auto event = std::make_shared<firebolt::rialto::MediaPipelineMetricEvent>(metricEvent);
+    event->set_session_id(sessionId);
     getClient()->sendEvent(event);
 }
 } // namespace firebolt::rialto::client::ct

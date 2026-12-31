@@ -17,6 +17,7 @@
  * limitations under the License.
  */
 
+#include "DecryptionServiceMock.h"
 #include "MediaKeySessionTestBase.h"
 
 MATCHER_P2(keyIdMatcher, keyId, keyIdLength, "")
@@ -33,6 +34,7 @@ protected:
     const std::string m_kUrl{"http://"};
     const std::vector<unsigned char> m_kLicenseRequestMessage{'d', 'e', 'f'};
     const std::vector<unsigned char> m_kLicenseRenewalMessage{'a', 'b', 'c'};
+    const std::vector<unsigned char> m_kLicenseReleaseMessage{'a', 'b', 'c'};
     KeyStatusVector m_keyStatusVec;
 
     RialtoServerMediaKeySessionCallbacksTest() { createKeySession(kWidevineKeySystem); }
@@ -52,7 +54,7 @@ protected:
 TEST_F(RialtoServerMediaKeySessionCallbacksTest, ProcessChallengeNoGenerateRequest)
 {
     mainThreadWillEnqueueTask();
-    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(m_kKeySessionId, m_kLicenseRenewalMessage));
+    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(m_kKeySessionId, m_kLicenseRenewalMessage, m_kUrl));
 
     m_mediaKeySession->onProcessChallenge(m_kUrl.c_str(), &m_kLicenseRenewalMessage[0], m_kLicenseRenewalMessage.size());
 }
@@ -73,6 +75,18 @@ TEST_F(RialtoServerMediaKeySessionCallbacksTest, ProcessChallengeGenerateRequest
 }
 
 /**
+ * Test that onProcessChallenge after a removeKeySession notifies licenseRelease.
+ */
+TEST_F(RialtoServerMediaKeySessionCallbacksTest, ProcessChallengeRemoveKeySession)
+{
+    removeKeySession();
+    mainThreadWillEnqueueTask();
+    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRelease(m_kKeySessionId, m_kLicenseReleaseMessage, m_kUrl));
+
+    m_mediaKeySession->onProcessChallenge(m_kUrl.c_str(), &m_kLicenseReleaseMessage[0], m_kLicenseReleaseMessage.size());
+}
+
+/**
  * Test that onKeyUpdate stores the key status and onAllKeysUpdated notifies the statuses stored.
  */
 TEST_F(RialtoServerMediaKeySessionCallbacksTest, KeyStatusUpdate)
@@ -90,4 +104,33 @@ TEST_F(RialtoServerMediaKeySessionCallbacksTest, KeyStatusUpdate)
     mainThreadWillEnqueueTask();
     EXPECT_CALL(*m_mediaKeysClientMock, onKeyStatusesChanged(m_kKeySessionId, m_keyStatusVec));
     m_mediaKeySession->onAllKeysUpdated();
+}
+
+/**
+ * Test that onKeyUpdate stores the key status and onAllKeysUpdated notifies the statuses stored.
+ */
+TEST_F(RialtoServerMediaKeySessionCallbacksTest, KeyStatusUpdateWithSubscription)
+{
+    createKeyStatusVec();
+
+    constexpr firebolt::rialto::KeyStatus kInitialKeyStatus{firebolt::rialto::KeyStatus::USABLE};
+    firebolt::rialto::KeyStatus keyStatus{firebolt::rialto::KeyStatus::PENDING};
+    DecryptionServiceClientMock decryptionServiceClientMock;
+    EXPECT_CALL(*m_ocdmSessionMock, getStatus(keyIdMatcher(&m_keyStatusVec[0].first[0], m_keyStatusVec[0].first.size()),
+                                              m_keyStatusVec[0].first.size()))
+        .WillOnce(Return(kInitialKeyStatus));
+
+    m_mediaKeySession->subscribeForKeyStatusChange(m_keyStatusVec[0].first, &decryptionServiceClientMock, keyStatus);
+    EXPECT_EQ(kInitialKeyStatus, keyStatus);
+
+    EXPECT_CALL(decryptionServiceClientMock, onKeyStatusChanged(m_keyStatusVec[0].first, m_keyStatusVec[0].second));
+
+    for (auto it = m_keyStatusVec.begin(); it != m_keyStatusVec.end(); it++)
+    {
+        mainThreadWillEnqueueTask();
+        EXPECT_CALL(*m_ocdmSessionMock, getStatus(keyIdMatcher(&it->first[0], it->first.size()), it->first.size()))
+            .WillOnce(Return(it->second));
+        m_mediaKeySession->onKeyUpdated(&it->first[0], it->first.size());
+    }
+    m_mediaKeySession->unsubscribeFromKeyStatusChange(m_keyStatusVec[0].first, &decryptionServiceClientMock);
 }

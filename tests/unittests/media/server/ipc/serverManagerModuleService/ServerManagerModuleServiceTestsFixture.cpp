@@ -42,6 +42,9 @@ constexpr int kPingId{29};
 const std::string kSocketOwner{};
 const std::string kSocketGroup{};
 const std::string kAppId{"app"};
+// Request in tests does not set decryption params, so proto defaults are expected
+constexpr std::chrono::milliseconds kDecryptionWaitTime{150};
+constexpr unsigned int kDecryptionMaxRetries{6};
 const firebolt::rialto::common::AudioDecoderCapabilities kAudioCapabilities{"1.0", "1.1", {}};
 const firebolt::rialto::common::VideoDecoderCapabilities kVideoCapabilities{"2.0", "2.1", {}};
 
@@ -91,7 +94,7 @@ void ServerManagerModuleServiceTests::sessionServerManagerWillSetConfiguration(
         .WillOnce(Return(true));
     EXPECT_CALL(m_sessionServerManagerMock,
                 configureServices(state, MaxResourceMatcher(kMaxSessions, kMaxWebAudioPlayers), kClientDisplayName,
-                                  kAppId))
+                                  kAppId, kDecryptionWaitTime, kDecryptionMaxRetries))
         .WillOnce(Return(true));
     EXPECT_CALL(m_sessionServerManagerMock,
                 setPreloadedCapabilities(testing::Eq(std::nullopt), testing::Eq(std::nullopt)))
@@ -104,7 +107,7 @@ void ServerManagerModuleServiceTests::sessionServerManagerWillSetConfigurationWi
     EXPECT_CALL(m_sessionServerManagerMock, configureIpc(kSocketFd)).WillOnce(Return(true));
     EXPECT_CALL(m_sessionServerManagerMock,
                 configureServices(state, MaxResourceMatcher(kMaxSessions, kMaxWebAudioPlayers), kClientDisplayName,
-                                  kAppId))
+                                  kAppId, kDecryptionWaitTime, kDecryptionMaxRetries))
         .WillOnce(Return(true));
     EXPECT_CALL(m_sessionServerManagerMock,
                 setPreloadedCapabilities(testing::Eq(std::nullopt), testing::Eq(std::nullopt)))
@@ -131,7 +134,7 @@ void ServerManagerModuleServiceTests::sessionServerManagerWillFailToSetConfigura
         .WillOnce(Return(true));
     EXPECT_CALL(m_sessionServerManagerMock,
                 configureServices(state, MaxResourceMatcher(kMaxSessions, kMaxWebAudioPlayers), kClientDisplayName,
-                                  kAppId))
+                                  kAppId, kDecryptionWaitTime, kDecryptionMaxRetries))
         .WillOnce(Return(false));
     EXPECT_CALL(m_sessionServerManagerMock,
                 setPreloadedCapabilities(testing::Eq(std::nullopt), testing::Eq(std::nullopt)))
@@ -144,7 +147,7 @@ void ServerManagerModuleServiceTests::sessionServerManagerWillFailToSetConfigura
     EXPECT_CALL(m_sessionServerManagerMock, configureIpc(kSocketFd)).WillOnce(Return(true));
     EXPECT_CALL(m_sessionServerManagerMock,
                 configureServices(state, MaxResourceMatcher(kMaxSessions, kMaxWebAudioPlayers), kClientDisplayName,
-                                  kAppId))
+                                  kAppId, kDecryptionWaitTime, kDecryptionMaxRetries))
         .WillOnce(Return(false));
     EXPECT_CALL(m_sessionServerManagerMock,
                 setPreloadedCapabilities(testing::Eq(std::nullopt), testing::Eq(std::nullopt)))
@@ -168,7 +171,7 @@ void ServerManagerModuleServiceTests::sessionServerManagerWillSetConfigurationWi
         .WillOnce(Return(true));
     EXPECT_CALL(m_sessionServerManagerMock,
                 configureServices(state, MaxResourceMatcher(kMaxSessions, kMaxWebAudioPlayers), kClientDisplayName,
-                                  kAppId))
+                                  kAppId, kDecryptionWaitTime, kDecryptionMaxRetries))
         .WillOnce(Return(true));
 }
 
@@ -182,7 +185,7 @@ void ServerManagerModuleServiceTests::sessionServerManagerWillSetConfigurationWi
     EXPECT_CALL(m_sessionServerManagerMock, configureIpc(kSocketFd)).WillOnce(Return(true));
     EXPECT_CALL(m_sessionServerManagerMock,
                 configureServices(state, MaxResourceMatcher(kMaxSessions, kMaxWebAudioPlayers), kClientDisplayName,
-                                  kAppId))
+                                  kAppId, kDecryptionWaitTime, kDecryptionMaxRetries))
         .WillOnce(Return(true));
 }
 
@@ -193,7 +196,7 @@ void ServerManagerModuleServiceTests::sessionServerManagerWillSetConfigurationWi
         .WillOnce(Return(true));
     EXPECT_CALL(m_sessionServerManagerMock,
                 configureServices(state, MaxResourceMatcher(kMaxSessions, kMaxWebAudioPlayers), kClientDisplayName,
-                                  kAppId))
+                                  kAppId, kDecryptionWaitTime, kDecryptionMaxRetries))
         .WillOnce(Return(true));
     EXPECT_CALL(m_sessionServerManagerMock,
                 setPreloadedCapabilities(testing::Eq(std::nullopt), testing::Eq(std::nullopt)))
@@ -206,7 +209,7 @@ void ServerManagerModuleServiceTests::sessionServerManagerWillSetConfigurationWi
     EXPECT_CALL(m_sessionServerManagerMock, configureIpc(kSocketFd)).WillOnce(Return(true));
     EXPECT_CALL(m_sessionServerManagerMock,
                 configureServices(state, MaxResourceMatcher(kMaxSessions, kMaxWebAudioPlayers), kClientDisplayName,
-                                  kAppId))
+                                  kAppId, kDecryptionWaitTime, kDecryptionMaxRetries))
         .WillOnce(Return(true));
     EXPECT_CALL(m_sessionServerManagerMock,
                 setPreloadedCapabilities(testing::Eq(std::nullopt), testing::Eq(std::nullopt)))

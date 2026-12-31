@@ -594,7 +594,8 @@ bool SessionServerAppManager::configureSessionServerWithSocketName(const std::sh
     if (!m_ipcController->performSetConfiguration(kSessionServer->getServerId(), kInitialState, kSocketName,
                                                   kClientDisplayName, kMaxResource, kSocketPermissions, kSocketOwner,
                                                   kSocketGroup, kAppName, m_cachedAudioCapabilities,
-                                                  m_cachedVideoCapabilities))
+                                                  m_cachedVideoCapabilities, kSessionServer->getDecryptionWaitTime(),
+                                                  kSessionServer->getDecryptionMaxRetries()))
     {
         RIALTO_SERVER_MANAGER_LOG_ERROR("Configuration of server with id %d failed - ipc error.",
                                         kSessionServer->getServerId());
@@ -617,7 +618,8 @@ bool SessionServerAppManager::configureSessionServerWithSocketFd(const std::shar
 
     if (!m_ipcController->performSetConfiguration(kSessionServer->getServerId(), kInitialState, kSocketFd,
                                                   kClientDisplayName, kMaxResource, kAppName, m_cachedAudioCapabilities,
-                                                  m_cachedVideoCapabilities))
+                                                  m_cachedVideoCapabilities, kSessionServer->getDecryptionWaitTime(),
+                                                  kSessionServer->getDecryptionMaxRetries()))
     {
         RIALTO_SERVER_MANAGER_LOG_ERROR("Configuration of server with id %d failed - ipc error.",
                                         kSessionServer->getServerId());

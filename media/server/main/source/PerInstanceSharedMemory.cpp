@@ -19,6 +19,8 @@
 
 #include "PerInstanceSharedMemory.h"
 #include "RialtoServerLogging.h"
+#include "ShmUtils.h"
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <fcntl.h>
@@ -170,7 +172,8 @@ bool MediaPipelineSharedMemory::clearData(MediaSourceType mediaSourceType) const
     {
         return false;
     }
-    std::memset(data, 0, size);
+    // Only the metadata header needs a reset, as frame payloads are length-addressed or re-zeroed by writers.
+    std::memset(data, 0, std::min(size, getMaxMetadataBytes()));
     return true;
 }
 

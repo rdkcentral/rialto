@@ -288,11 +288,6 @@ void SetupElement::execute() const
     {
         m_glibWrapper->gObjectSet(m_element, "async", TRUE, nullptr);
     }
-    else if (m_glibWrapper->gStrHasPrefix(GST_ELEMENT_NAME(m_element), "rialtotexttracksink"))
-    {
-        // in cannot be set during construction, because playsink overwrites "sync" value of text-sink during setup
-        m_glibWrapper->gObjectSet(m_element, "sync", FALSE, nullptr);
-    }
 
     if (m_context.subtitleSink)
     {
@@ -406,8 +401,20 @@ void SetupElement::execute() const
         }
         if (m_context.pendingImmediateOutputForVideo.has_value())
         {
-            m_player.setImmediateOutput();
+            if (m_context.immediateOutputAppliedInElementSetup.load() == m_element &&
+                m_context.immediateOutputValueAppliedInElementSetup.load() ==
+                    m_context.pendingImmediateOutputForVideo.value())
+            {
+                RIALTO_SERVER_LOG_DEBUG("immediate-output already applied in element-setup");
+                m_context.pendingImmediateOutputForVideo.reset();
+            }
+            else
+            {
+                m_player.setImmediateOutput();
+            }
         }
+        GstElement *appliedElement{m_element};
+        m_context.immediateOutputAppliedInElementSetup.compare_exchange_strong(appliedElement, nullptr);
         if (m_context.pendingRenderFrame)
         {
             m_player.setRenderFrame();

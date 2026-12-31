@@ -87,6 +87,8 @@ message Resources {
  * @param[in]  socketGroup                  Socket file created with this group
  * @param[in]  sessionManagementSocketFd    File descriptor of socket used for SessionServer <-> Application communication
  *                                          (optional, sessionManagementSocketName will be used if fd not present)
+ * @param[in]  decryptionWaitTimeMs         Time to wait for a usable key before retrying decryption (output restricted)
+ * @param[in]  decryptionMaxRetries         Max decryption attempts (output restricted) before the frame is dropped
  *
  */
 message SetConfigurationRequest {
@@ -103,6 +105,8 @@ message SetConfigurationRequest {
     optional uint32 subtitleClockResyncInterval = 11;
     optional firebolt.rialto.AudioCapabilities audiocapabilities = 12;
     optional firebolt.rialto.VideoCapabilities videocapabilities = 13;
+    optional uint32 decryptionWaitTimeMs = 14 [default = 150];
+    optional uint32 decryptionMaxRetries = 15 [default = 6];
 }
 message SetConfigurationResponse {
 }

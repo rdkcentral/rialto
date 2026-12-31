@@ -65,6 +65,20 @@ TEST_F(SetupElementTest, shouldSetupVideoElementWithPendingImmediateOutput)
     triggerSetupElement();
 }
 
+TEST_F(SetupElementTest, shouldNotSetImmediateOutputAgainWhenAppliedInElementSetup)
+{
+    shouldSkipImmediateOutputAlreadyAppliedInElementSetup();
+    triggerSetupElement();
+    checkImmediateOutputNotPending();
+}
+
+TEST_F(SetupElementTest, shouldSetImmediateOutputWhenElementSetupAppliedDifferentValue)
+{
+    shouldSetImmediateOutputWhenElementSetupAppliedDifferentValue();
+    triggerSetupElement();
+    checkElementSetupMarkCleared();
+}
+
 TEST_F(SetupElementTest, shouldSetupAudioElementWithPendingLowLatency)
 {
     shouldSetupAudioSinkElementWithPendingLowLatency();
@@ -280,12 +294,6 @@ TEST_F(SetupElementTest, shouldReportAutoAudioSinkChildRemoved)
 
     shouldRemoveAutoAudioSinkChildCallback();
     triggerAutoAudioSinkChildRemovedCallback();
-}
-
-TEST_F(SetupElementTest, shouldSetupTextTrackSink)
-{
-    shouldSetupTextTrackSink();
-    triggerSetupElement();
 }
 
 TEST_F(SetupElementTest, shouldSetupBaseParse)

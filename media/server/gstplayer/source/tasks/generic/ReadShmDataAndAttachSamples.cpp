@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -24,6 +25,7 @@
 #include "IMediaPipeline.h"
 #include "RialtoServerLogging.h"
 #include "TypeConverters.h"
+#include <map>
 
 namespace
 {
@@ -50,6 +52,11 @@ void ReadShmDataAndAttachSamples::execute() const
     RIALTO_SERVER_LOG_DEBUG("Executing ReadShmDataAndAttachSamples");
     // Read media segments from shared memory
     IMediaPipeline::MediaSegmentVector mediaSegments = m_dataReader->readData();
+    std::map<firebolt::rialto::MediaSourceType, const IMediaPipeline::MediaSegment *> lastSegments;
+    for (const auto &mediaSegment : mediaSegments)
+    {
+        lastSegments[mediaSegment->getType()] = mediaSegment.get();
+    }
 
     for (const auto &mediaSegment : mediaSegments)
     {
@@ -98,8 +105,15 @@ void ReadShmDataAndAttachSamples::execute() const
             }
         }
 
+        const bool isAudioOrVideo{mediaSegment->getType() == firebolt::rialto::MediaSourceType::AUDIO ||
+                                  mediaSegment->getType() == firebolt::rialto::MediaSourceType::VIDEO};
+        if (isAudioOrVideo && lastSegments[mediaSegment->getType()] == mediaSegment.get())
+        {
+            m_player.markBatchEnd(mediaSegment->getType(), gstBuffer);
+        }
         attachData(mediaSegment->getType(), gstBuffer);
     }
+
     // All segments in vector have the same type
     if (!mediaSegments.empty())
     {
@@ -137,4 +151,5 @@ void ReadShmDataAndAttachSamples::attachData(const firebolt::rialto::MediaSource
         m_gstWrapper->gstBufferUnref(buffer);
     }
 }
+
 } // namespace firebolt::rialto::server::tasks::generic

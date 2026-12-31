@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -27,6 +28,7 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <vector>
 
 namespace firebolt::rialto::server::ipc
 {
@@ -95,6 +97,10 @@ public:
                                const ::firebolt::rialto::SetReportDecodeErrorsRequest *request,
                                ::firebolt::rialto::SetReportDecodeErrorsResponse *response,
                                ::google::protobuf::Closure *done) override;
+    void setMetricSubscription(::google::protobuf::RpcController *controller,
+                               const ::firebolt::rialto::SetMediaMetricsRequest *request,
+                               ::firebolt::rialto::SetMediaMetricsResponse *response,
+                               ::google::protobuf::Closure *done) override;
     void getQueuedFrames(::google::protobuf::RpcController *controller,
                          const ::firebolt::rialto::GetQueuedFramesRequest *request,
                          ::firebolt::rialto::GetQueuedFramesResponse *response,
@@ -105,6 +111,10 @@ public:
                             ::google::protobuf::Closure *done) override;
     void getStats(::google::protobuf::RpcController *controller, const ::firebolt::rialto::GetStatsRequest *request,
                   ::firebolt::rialto::GetStatsResponse *response, ::google::protobuf::Closure *done) override;
+    void getFrameCounters(::google::protobuf::RpcController *controller,
+                          const ::firebolt::rialto::GetFrameCountersRequest *request,
+                          ::firebolt::rialto::GetFrameCountersResponse *response,
+                          ::google::protobuf::Closure *done) override;
     void renderFrame(::google::protobuf::RpcController *controller, const ::firebolt::rialto::RenderFrameRequest *request,
                      ::firebolt::rialto::RenderFrameResponse *response, ::google::protobuf::Closure *done) override;
     void setVolume(::google::protobuf::RpcController *controller, const ::firebolt::rialto::SetVolumeRequest *request,
@@ -170,6 +180,10 @@ public:
                          const ::firebolt::rialto::GetUseBufferingRequest *request,
                          ::firebolt::rialto::GetUseBufferingResponse *response,
                          ::google::protobuf::Closure *done) override;
+    void setBatchDecryption(::google::protobuf::RpcController *controller,
+                            const ::firebolt::rialto::SetBatchDecryptionRequest *request,
+                            ::firebolt::rialto::SetBatchDecryptionResponse *response,
+                            ::google::protobuf::Closure *done) override;
 
 private:
     service::IMediaPipelineService &m_mediaPipelineService;

@@ -69,3 +69,32 @@ TEST_F(RialtoClientMediaPipelineGetStatsTest, GetStatsFailure)
     EXPECT_CALL(*m_mediaPipelineIpcMock, getStats(m_kSourceId, _, _)).WillOnce(Return(false));
     EXPECT_FALSE(m_mediaPipeline->getStats(m_kSourceId, renderedFrames, droppedFrames));
 }
+
+TEST_F(RialtoClientMediaPipelineGetStatsTest, GetFrameCountersSuccess)
+{
+    EXPECT_CALL(*m_mediaPipelineIpcMock, getFrameCounters(m_kSourceId, _, _, _, _))
+        .WillOnce(Invoke(
+            [](int32_t, uint64_t &rendered, uint64_t &dropped, uint64_t &corrupted, uint64_t &time)
+            {
+                rendered = 1234;
+                dropped = 5;
+                corrupted = 2;
+                time = 9876543210ULL;
+                return true;
+            }));
+    firebolt::rialto::VideoFrameCounters counters{};
+    EXPECT_TRUE(m_mediaPipeline->getFrameCounters(m_kSourceId, counters));
+    EXPECT_EQ(counters.renderedFrames, 1234u);
+    EXPECT_EQ(counters.droppedFrames, 5u);
+    EXPECT_EQ(counters.corruptedFrames, 2u);
+}
+
+TEST_F(RialtoClientMediaPipelineGetStatsTest, GetFrameCountersFailure)
+{
+    firebolt::rialto::VideoFrameCounters counters{sizeof(firebolt::rialto::VideoFrameCounters), 1234, 5, 2};
+    EXPECT_CALL(*m_mediaPipelineIpcMock, getFrameCounters(m_kSourceId, _, _, _, _)).WillOnce(Return(false));
+    EXPECT_FALSE(m_mediaPipeline->getFrameCounters(m_kSourceId, counters));
+    EXPECT_EQ(counters.renderedFrames, 1234u);
+    EXPECT_EQ(counters.droppedFrames, 5u);
+    EXPECT_EQ(counters.corruptedFrames, 2u);
+}

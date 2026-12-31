@@ -72,6 +72,13 @@ public:
      * @retval the return status.
      */
     virtual MediaKeyErrorStatus isTypeSupported(const std::string &keySystem) = 0;
+
+    /**
+     * @brief Checks if the ocdm adapter supports decrypting multiple buffers in one call.
+     *
+     * @retval true if the multi decrypt symbol is available.
+     */
+    virtual bool isBatchDecryptionSupported() = 0;
 };
 
 }; // namespace firebolt::rialto::wrappers

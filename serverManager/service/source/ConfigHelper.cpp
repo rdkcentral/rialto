@@ -63,7 +63,9 @@ ConfigHelper::ConfigHelper(std::unique_ptr<IConfigReaderFactory> &&configReaderF
       m_sessionServerStartupTimeout{config.sessionServerStartupTimeout},
       m_healthcheckInterval{config.healthcheckInterval}, m_socketPermissions{config.sessionManagementSocketPermissions},
       m_numOfPreloadedServers{config.numOfPreloadedServers},
-      m_numOfFailedPingsBeforeRecovery{config.numOfFailedPingsBeforeRecovery}, m_loggingLevels{}
+      m_numOfFailedPingsBeforeRecovery{config.numOfFailedPingsBeforeRecovery},
+      m_decryptionWaitTime{config.decryptionWaitTime}, m_decryptionMaxRetries{config.decryptionMaxRetries},
+      m_loggingLevels{}
 {
 #ifdef RIALTO_ENABLE_CONFIG_FILE
     // Read from least to most important file
@@ -107,6 +109,16 @@ unsigned int ConfigHelper::getNumOfPreloadedServers() const
 unsigned int ConfigHelper::getNumOfFailedPingsBeforeRecovery() const
 {
     return m_numOfFailedPingsBeforeRecovery;
+}
+
+std::chrono::milliseconds ConfigHelper::getDecryptionWaitTime() const
+{
+    return m_decryptionWaitTime;
+}
+
+unsigned int ConfigHelper::getDecryptionMaxRetries() const
+{
+    return m_decryptionMaxRetries;
 }
 
 const rialto::servermanager::service::LoggingLevels &ConfigHelper::getLoggingLevels() const
@@ -166,6 +178,12 @@ void ConfigHelper::readConfigFile(const std::string &filePath)
 
     if (configReader->getNumOfPingsBeforeRecovery())
         m_numOfFailedPingsBeforeRecovery = configReader->getNumOfPingsBeforeRecovery().value();
+
+    if (configReader->getDecryptionWaitTime())
+        m_decryptionWaitTime = configReader->getDecryptionWaitTime().value();
+
+    if (configReader->getDecryptionMaxRetries())
+        m_decryptionMaxRetries = configReader->getDecryptionMaxRetries().value();
 
     if (configReader->getLoggingLevels())
         m_loggingLevels = configReader->getLoggingLevels().value();

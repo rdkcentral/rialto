@@ -24,6 +24,7 @@
 #include "IMediaKeysCapabilities.h"
 #include "IMediaKeysServerInternal.h"
 #include "MediaCommon.h"
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -44,6 +45,8 @@ public:
 
     virtual bool switchToActive() = 0;
     virtual void switchToInactive() = 0;
+    virtual void setDecryptionWaitTime(std::chrono::milliseconds decryptionWaitTime) = 0;
+    virtual void setDecryptionMaxRetries(unsigned int decryptionMaxRetries) = 0;
 
     virtual bool createMediaKeys(int mediaKeysHandle, std::string keySystem) = 0;
     virtual bool destroyMediaKeys(int mediaKeysHandle) = 0;

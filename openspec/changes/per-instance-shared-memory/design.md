@@ -57,7 +57,7 @@ WebAudio mapping (10 KiB)
   ring:     offset 0,                  length 10 KiB
 ```
 
-All offsets sent to a client are relative to the beginning of that instance's mapping. Existing metadata reservation within a media-type region remains unchanged. Newly extended memfd pages remain kernel-zeroed without an eager constructor `memset`. The server preserves shipping behavior by clearing the complete pipeline-local source region before every immediate or delayed need-data notification; optimizing those repeated clears is outside this ownership change.
+All offsets sent to a client are relative to the beginning of that instance's mapping. Existing metadata reservation within a media-type region remains unchanged. Newly extended memfd pages remain kernel-zeroed without an eager constructor `memset`. The server preserves shipping behavior by clearing only the metadata header of the pipeline-local source region, `min(regionLen, getMaxMetadataBytes())`, before every immediate or delayed need-data notification. This header-only clear is the behavior of upstream #633.
 
 Alternatives considered:
 - Construct the existing global class with counts `(1, 0)` or `(0, 1)`: acceptable as a short implementation step, but rejected as the target design because its partition API preserves obsolete concepts.
@@ -156,4 +156,4 @@ Rollback requires reverting client and server together because deployment is loc
 - Increment the root project/schema major version from 1 to 2 so existing compatibility checks enforce lockstep deployment.
 - Use RAII on the client: assign the IPC instance guard before mapping, consume the received descriptor through a handle factory, and let constructor unwinding destroy the server instance if local mapping fails.
 - Defer new production allocation metrics to a follow-up; this change retains useful logging and adds test-only resource accounting.
-- Defer optimization of full source-region clearing until it can be measured independently from the ownership migration.
+- Keep the header-only source-region clear that upstream #633 introduced. Defer any further change to clearing until it can be measured independently from the ownership migration.

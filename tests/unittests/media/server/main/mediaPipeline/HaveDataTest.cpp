@@ -288,6 +288,7 @@ TEST_F(RialtoServerMediaPipelineHaveDataTest, ServerInternalHaveDataSuccessWithR
     ASSERT_TRUE(resendCallback);
     ASSERT_TRUE(m_sharedMemoryBufferMock);
     ASSERT_TRUE(m_activeRequestsMock);
+    EXPECT_CALL(*m_activeRequestsMock, hasRequest(mediaSourceType)).WillOnce(Return(false));
     EXPECT_CALL(*m_sharedMemoryBufferMock, clearData(mediaSourceType)).WillOnce(Return(true));
     EXPECT_CALL(*m_sharedMemoryBufferMock, getMaxDataLen(mediaSourceType)).WillOnce(Return(7 * 1024 * 1024));
     EXPECT_CALL(*m_sharedMemoryBufferMock, getDataOffset(mediaSourceType)).WillOnce(Return(0));

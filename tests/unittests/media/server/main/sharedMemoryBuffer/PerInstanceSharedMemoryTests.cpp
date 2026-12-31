@@ -18,6 +18,7 @@
  */
 
 #include "PerInstanceSharedMemory.h"
+#include "ShmUtils.h"
 #include <algorithm>
 #include <fcntl.h>
 #include <gmock/gmock.h>
@@ -68,6 +69,8 @@ TEST(PerInstanceSharedMemoryTest, ClearingOneRegionDoesNotChangeOtherRegions)
     ASSERT_TRUE(memory.clearData(MediaSourceType::AUDIO));
     EXPECT_EQ(memory.getDataPtr(MediaSourceType::VIDEO)[0], 0x5A);
     EXPECT_EQ(memory.getDataPtr(MediaSourceType::AUDIO)[0], 0);
+    EXPECT_EQ(memory.getDataPtr(MediaSourceType::AUDIO)[getMaxMetadataBytes() - 1], 0);
+    EXPECT_EQ(memory.getDataPtr(MediaSourceType::AUDIO)[getMaxMetadataBytes()], 0x5A);
     EXPECT_EQ(memory.getDataPtr(MediaSourceType::SUBTITLE)[0], 0x5A);
     EXPECT_FALSE(memory.clearData(MediaSourceType::UNKNOWN));
 }

@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -169,6 +170,21 @@ struct GenericPlayerContext
     std::optional<bool> pendingImmediateOutputForVideo{};
 
     /**
+     * @brief Requested immediate output for MediaSourceType::VIDEO (-1 not requested, 0 false, 1 true)
+     */
+    std::atomic<int> requestedImmediateOutputForVideo{-1};
+
+    /**
+     * @brief Video sink that got immediate output in element-setup callback
+     */
+    std::atomic<GstElement *> immediateOutputAppliedInElementSetup{nullptr};
+
+    /**
+     * @brief Immediate output value set in element-setup callback
+     */
+    std::atomic<bool> immediateOutputValueAppliedInElementSetup{false};
+
+    /**
      * @brief Pending low latency properties for audio decoder
      */
     std::optional<bool> pendingLowLatencyForAudioDecoder{};
@@ -207,6 +223,11 @@ struct GenericPlayerContext
      * @brief Pending use buffering
      */
     std::optional<bool> pendingUseBuffering{};
+
+    /**
+     * @brief Flag used to select the batch decryptor element for encrypted sources
+     */
+    bool batchDecryption{false};
 
     /**
      * @brief Pending stream sync mode

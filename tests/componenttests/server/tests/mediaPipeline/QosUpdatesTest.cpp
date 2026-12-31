@@ -17,6 +17,8 @@
  * limitations under the License.
  */
 
+#include <optional>
+
 #include "ActionTraits.h"
 #include "ConfigureAction.h"
 #include "Constants.h"
@@ -35,6 +37,11 @@ using testing::StrEq;
 namespace
 {
 constexpr unsigned kFramesToPush{1};
+constexpr guint kVideoDecodeErrorMetric{3};
+constexpr guint kMetricPhaseOccurrence{1};
+constexpr gint64 kMetricPtsNs{1234567890};
+constexpr guint64 kEpisodeCount{4};
+constexpr guint64 kEpisodeDurationNs{1000};
 const std::string kAudioSourceName{"Audio"};
 const std::string kVideoSourceName{"Video"};
 const std::string kElementTypeName{"GenericSink"};
@@ -75,6 +82,76 @@ public:
         EXPECT_EQ(receivedQos->source_id(), sourceId);
         EXPECT_EQ(receivedQos->qos_info().processed(), kQosInfo.processed);
         EXPECT_EQ(receivedQos->qos_info().dropped(), kQosInfo.dropped);
+    }
+
+    void subscribeToAllMetrics()
+    {
+        firebolt::rialto::SetMediaMetricsRequest request;
+        request.set_session_id(m_sessionId);
+        for (int type = firebolt::rialto::MediaPipelineMetricEvent::VIDEO_FRAME_DROP;
+             type <= firebolt::rialto::MediaPipelineMetricEvent::BUFFER_UNDERFLOW; ++type)
+        {
+            request.add_types(static_cast<firebolt::rialto::MediaPipelineMetricEvent::MetricType>(type));
+        }
+        ConfigureAction<SetMetricSubscription>(m_clientStub).send(request).expectSuccess();
+    }
+
+    void sendVideoDecodeErrorMetric()
+    {
+        m_gstreamerStub.sendMetric(m_videoSink, kVideoDecodeErrorMetric, kMetricPhaseOccurrence, kMetricPtsNs);
+    }
+
+    void expectVideoSinkMetricsLookups()
+    {
+        EXPECT_CALL(*m_glibWrapperMock, gObjectGetStub(_, StrEq("video-sink"), _))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([&](gpointer, const gchar *, void *element)
+                                   { *reinterpret_cast<GstElement **>(element) = m_videoSink; }));
+        EXPECT_CALL(*m_glibWrapperMock, gTypeName(G_OBJECT_TYPE(m_videoSink)))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Return(kElementTypeName.c_str()));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq("metrics-session-id")))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Return(nullptr));
+        EXPECT_CALL(*m_glibWrapperMock, gObjectClassFindProperty(_, StrEq("metrics-source-id")))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Return(nullptr));
+        EXPECT_CALL(*m_gstWrapperMock, gstObjectUnref(m_videoSink)).Times(testing::AtLeast(0));
+
+        // RialtoMetrics parses metric messages through the wrappers; forward them to the real GStreamer/GLib calls.
+        EXPECT_CALL(*m_gstWrapperMock, gstMessageGetStructure(_))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](GstMessage *message) { return gst_message_get_structure(message); }));
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureHasName(_, _))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GstStructure *structure, const gchar *name)
+                                   { return gst_structure_has_name(structure, name); }));
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureGetName(_))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GstStructure *structure) { return gst_structure_get_name(structure); }));
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureHasField(_, _))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GstStructure *structure, const gchar *field)
+                                   { return gst_structure_has_field(structure, field); }));
+        EXPECT_CALL(*m_gstWrapperMock, gstStructureGetValue(_, _))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GstStructure *structure, const gchar *field)
+                                   { return gst_structure_get_value(structure, field); }));
+        EXPECT_CALL(*m_gstWrapperMock, gstIsElement(_))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](GstObject *object) { return GST_IS_ELEMENT(object); }));
+        EXPECT_CALL(*m_glibWrapperMock, gValueHolds(_, _))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GValue *value, GType type) { return G_VALUE_HOLDS(value, type); }));
+        EXPECT_CALL(*m_glibWrapperMock, gValueGetUint(_))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GValue *value) { return g_value_get_uint(value); }));
+        EXPECT_CALL(*m_glibWrapperMock, gValueGetInt64(_))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GValue *value) { return g_value_get_int64(value); }));
+        EXPECT_CALL(*m_glibWrapperMock, gValueGetUint64(_))
+            .Times(testing::AtLeast(0))
+            .WillRepeatedly(Invoke([](const GValue *value) { return g_value_get_uint64(value); }));
     }
 
     void willGetStats()
@@ -150,7 +227,7 @@ public:
         ConfigureAction<GetStats>(m_clientStub).send(req).expectFailure();
     }
 
-private:
+protected:
     GstElement *m_videoSink{nullptr};
     GstElement m_src{};
     GstStructure m_testStructure;
@@ -277,6 +354,8 @@ private:
  */
 TEST_F(QosUpdatesTest, QosUpdates)
 {
+    expectVideoSinkMetricsLookups();
+
     // Step 1: Create a new media session
     createSession();
 
@@ -332,6 +411,20 @@ TEST_F(QosUpdatesTest, QosUpdates)
     // Step 11: Get Stats
     willGetStats();
     getStats();
+
+    // Playback metric message should be parsed and forwarded to the client.
+    subscribeToAllMetrics();
+    ExpectMessage<firebolt::rialto::MediaPipelineMetricEvent> expectedMetricEvent{m_clientStub};
+    sendVideoDecodeErrorMetric();
+
+    // The source element is not registered with the ElementToSourceMapper in this test, so the source id defaults to 0.
+    const auto receivedMetricEvent{expectedMetricEvent.getMessage()};
+    ASSERT_TRUE(receivedMetricEvent);
+    EXPECT_EQ(receivedMetricEvent->session_id(), m_sessionId);
+    EXPECT_EQ(receivedMetricEvent->source_id(), 0u);
+    EXPECT_EQ(receivedMetricEvent->type(), firebolt::rialto::MediaPipelineMetricEvent::VIDEO_DECODE_ERROR);
+    EXPECT_EQ(receivedMetricEvent->pts_ns(), kMetricPtsNs);
+    EXPECT_EQ(receivedMetricEvent->phase(), firebolt::rialto::MediaPipelineMetricEvent::OCCURRENCE);
 
     // Step 12: End of audio stream
     // Step 13: End of video stream
@@ -535,6 +628,74 @@ TEST_F(QosUpdatesTest, StatsFailure)
     stop();
 
     // Step 15: Destroy media session
+    gstPlayerWillBeDestructed();
+    destroySession();
+}
+
+/**
+ * Feeds every valid 0.7 metric/observation-kind pair through the stub, the parser and the IPC.
+ *
+ * Expected Results:
+ *  Each message is parsed, forwarded to the client with its fields intact, and carries observed-at timestamps.
+ *  Absent count and duration are not serialized.
+ */
+TEST_F(QosUpdatesTest, PlaybackMetricMatrixIsParsedAndForwardedThroughIpc)
+{
+    expectVideoSinkMetricsLookups();
+
+    // Step 1: Create a new media session
+    createSession();
+
+    // Step 2: Load content
+    gstPlayerWillBeCreated();
+    load();
+
+    subscribeToAllMetrics();
+
+    constexpr guint kFirstMetric{1};
+    constexpr guint kLastMetric{7};
+    constexpr guint kOccurrence{1};
+    constexpr guint kEpisodeStarted{2};
+    constexpr guint kEpisodeResolved{3};
+    constexpr guint kBufferUnderflowMetric{7};
+
+    // Step 3: Send each valid metric/observation-kind pair and verify the client receives it
+    for (guint metric = kFirstMetric; metric <= kLastMetric; ++metric)
+    {
+        for (guint observationKind : {kOccurrence, kEpisodeStarted, kEpisodeResolved})
+        {
+            // EPISODE_RESOLVED carries a duration, and a count unless it is BUFFER_UNDERFLOW.
+            std::optional<guint64> count;
+            std::optional<guint64> durationNs;
+            if (observationKind == kEpisodeResolved)
+            {
+                durationNs = kEpisodeDurationNs;
+                if (metric != kBufferUnderflowMetric)
+                {
+                    count = kEpisodeCount;
+                }
+            }
+
+            ExpectMessage<firebolt::rialto::MediaPipelineMetricEvent> expectedMetricEvent{m_clientStub};
+            m_gstreamerStub.sendMetric(m_videoSink, metric, observationKind, kMetricPtsNs, count, durationNs);
+
+            const auto receivedMetricEvent{expectedMetricEvent.getMessage()};
+            ASSERT_TRUE(receivedMetricEvent) << "metric " << metric << " observation-kind " << observationKind;
+            EXPECT_EQ(receivedMetricEvent->type(),
+                      static_cast<firebolt::rialto::MediaPipelineMetricEvent::MetricType>(metric));
+            EXPECT_EQ(receivedMetricEvent->phase(),
+                      static_cast<firebolt::rialto::MediaPipelineMetricEvent::MetricPhase>(observationKind));
+            EXPECT_EQ(receivedMetricEvent->pts_ns(), kMetricPtsNs);
+            EXPECT_EQ(receivedMetricEvent->has_count(), count.has_value());
+            EXPECT_EQ(receivedMetricEvent->count(), count.value_or(0));
+            EXPECT_EQ(receivedMetricEvent->has_duration_ns(), durationNs.has_value());
+            EXPECT_EQ(receivedMetricEvent->duration_ns(), durationNs.value_or(0));
+            EXPECT_GT(receivedMetricEvent->observed_at_monotonic_ns(), 0u);
+            EXPECT_GT(receivedMetricEvent->observed_at_unix_ns(), 0u);
+        }
+    }
+
+    // Step 4: Destroy media session
     gstPlayerWillBeDestructed();
     destroySession();
 }

@@ -61,7 +61,7 @@ TEST_F(RialtoClientMediaKeysIpcCreateKeySessionTest, Success)
 
     // Check client object has been stored
     EXPECT_CALL(*m_eventThreadMock, addImpl(_)).WillOnce(Invoke([](std::function<void()> &&func) { func(); }));
-    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(_, _));
+    EXPECT_CALL(*m_mediaKeysClientMock, onLicenseRenewal(_, _, _));
     m_licenseRenewalCb(createLicenseRenewalEvent());
 }
 
@@ -76,10 +76,6 @@ TEST_F(RialtoClientMediaKeysIpcCreateKeySessionTest, ChannelDisconnected)
 
     EXPECT_EQ(m_mediaKeysIpc->createKeySession(m_keySessionType, m_mediaKeysClientMock, returnKeySessionid),
               MediaKeyErrorStatus::FAIL);
-
-    // Reattach channel on destroySession
-    EXPECT_CALL(*m_ipcClientMock, getChannel()).WillOnce(Return(m_channelMock)).RetiresOnSaturation();
-    expectSubscribeEvents();
 }
 
 /**

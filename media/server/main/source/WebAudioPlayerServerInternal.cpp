@@ -185,10 +185,14 @@ WebAudioPlayerServerInternal::~WebAudioPlayerServerInternal()
             m_writeDataTimer->cancel();
         }
 
-        m_shmBuffer.reset();
         m_mainThread->unregisterClient(m_mainThreadClientId);
     };
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
+
+    // The client is unregistered, so main thread tasks of the player return at once. Destroy the player
+    // outside the main thread task and before the shared memory that its worker thread reads.
+    m_gstPlayer.reset();
+    m_shmBuffer.reset();
 }
 
 bool WebAudioPlayerServerInternal::play()

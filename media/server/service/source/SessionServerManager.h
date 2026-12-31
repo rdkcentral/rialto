@@ -31,6 +31,7 @@
 #include <AudioDecoderCapabilities.h>
 #include <VideoDecoderCapabilities.h>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -57,7 +58,8 @@ public:
                       const std::string &socketGroup) override;
     bool configureIpc(int32_t socketFd) override;
     bool configureServices(const common::SessionServerState &state, const common::MaxResourceCapabilitites &maxResource,
-                           const std::string &clientDisplayName, const std::string &appName) override;
+                           const std::string &clientDisplayName, const std::string &appName,
+                           std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries) override;
     bool setState(const common::SessionServerState &state) override;
     void setLogLevels(RIALTO_DEBUG_LEVEL defaultLogLevels, RIALTO_DEBUG_LEVEL clientLogLevels,
                       RIALTO_DEBUG_LEVEL sessionServerLogLevels, RIALTO_DEBUG_LEVEL ipcLogLevels,

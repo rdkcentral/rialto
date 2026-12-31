@@ -36,7 +36,8 @@ public:
                                      const std::string &sessionServerPath,
                                      std::chrono::milliseconds sessionServerStartupTimeout,
                                      unsigned int socketPermissions, const std::string &socketOwner,
-                                     const std::string &socketGroup);
+                                     const std::string &socketGroup, std::chrono::milliseconds decryptionWaitTime,
+                                     unsigned int decryptionMaxRetries);
     ~SessionServerAppFactory() override = default;
 
     std::shared_ptr<ISessionServerApp>
@@ -52,6 +53,8 @@ private:
     const unsigned int m_kSocketPermissions;
     const std::string m_kSocketOwner;
     const std::string m_kSocketGroup;
+    const std::chrono::milliseconds m_kDecryptionWaitTime;
+    const unsigned int m_kDecryptionMaxRetries;
     std::shared_ptr<firebolt::rialto::wrappers::ILinuxWrapperFactory> m_linuxWrapperFactory;
 };
 } // namespace rialto::servermanager::common

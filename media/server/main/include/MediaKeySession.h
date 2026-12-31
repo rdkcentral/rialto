@@ -3,6 +3,7 @@
  * following copyright and licenses apply:
  *
  * Copyright 2022 Sky UK
+ * Copyright 2026 Liberty Global Service B.V.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -27,6 +28,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace firebolt::rialto::server
@@ -78,7 +80,9 @@ public:
 
     MediaKeyErrorStatus updateSession(const std::vector<uint8_t> &responseData) override;
 
-    MediaKeyErrorStatus decrypt(GstBuffer *encrypted, GstCaps *caps) override;
+    wrappers::DecryptionStatus decrypt(GstBuffer *encrypted, GstCaps *caps) override;
+
+    wrappers::DecryptionStatus decryptMulti(std::vector<GstBuffer *> &bufferVec, GstCaps *caps) override;
 
     MediaKeyErrorStatus closeKeySession() override;
 
@@ -93,6 +97,11 @@ public:
     MediaKeyErrorStatus getLastDrmError(uint32_t &errorCode) override;
 
     MediaKeyErrorStatus selectKeyId(const std::vector<uint8_t> &keyId) override;
+
+    void subscribeForKeyStatusChange(const std::vector<uint8_t> &key, IDecryptionServiceClient *client,
+                                     KeyStatus &currentState) override;
+
+    void unsubscribeFromKeyStatusChange(const std::vector<uint8_t> &key, IDecryptionServiceClient *client) override;
 
     void onProcessChallenge(const char url[], const uint8_t challenge[], const uint16_t challengeLength) override;
 
@@ -149,6 +158,11 @@ private:
     std::atomic<bool> m_licenseRequested;
 
     /**
+     * @brief Set to true if removeKeySession has been called and waiting for license release indication.
+     */
+    std::atomic<bool> m_licenseRemoved;
+
+    /**
      * @brief Store of the updated key statuses from a onKeyUpdated.
      */
     KeyStatusVector m_updatedKeyStatuses;
@@ -192,6 +206,11 @@ private:
      * @brief Flag used to check if extended interface is used
      */
     bool m_extendedInterfaceInUse{false};
+
+    /**
+     * @brief List of subscribers for key status change notifications
+     */
+    std::vector<std::pair<IDecryptionServiceClient *, std::vector<uint8_t>>> m_keyStatusSubscribers;
 
     /**
      * @brief Posts a getChallenge task onto the main thread.

@@ -83,6 +83,8 @@ void MediaPipelineTestBase::loadGstPlayer()
     mainThreadWillEnqueueTask();
     EXPECT_CALL(*m_gstPlayerFactoryMock, createGstGenericPlayer(_, _, _, _, _, _, _))
         .WillOnce(DoAll(SaveArg<0>(&m_gstPlayerCallback), Return(ByMove(std::move(m_gstPlayer)))));
+    EXPECT_CALL(*m_gstPlayerMock, getRialtoMetrics()).WillOnce(Return(nullptr));
+    EXPECT_CALL(*m_gstPlayerMock, setMetricSessionId(m_kSessionId));
     EXPECT_CALL(*m_mediaPipelineClientMock, notifyNetworkState(NetworkState::BUFFERING));
 
     EXPECT_EQ(m_mediaPipeline->load(MediaType::MSE, "mime", "mse://1", false), true);
@@ -129,6 +131,7 @@ void MediaPipelineTestBase::expectNotifyNeedData(MediaSourceType sourceType, int
     mainThreadWillEnqueueTaskAndWait();
     ASSERT_TRUE(m_sharedMemoryBufferMock);
     ASSERT_TRUE(m_activeRequestsMock);
+    EXPECT_CALL(*m_activeRequestsMock, hasRequest(sourceType)).WillOnce(Return(false));
     EXPECT_CALL(*m_sharedMemoryBufferMock, clearData(sourceType)).WillOnce(Return(true));
     EXPECT_CALL(*m_sharedMemoryBufferMock, getMaxDataLen(sourceType)).WillOnce(Return(7 * 1024 * 1024));
     EXPECT_CALL(*m_sharedMemoryBufferMock, getDataOffset(sourceType)).WillOnce(Return(0));
@@ -142,5 +145,6 @@ void MediaPipelineTestBase::expectNotifyNeedDataEos(MediaSourceType sourceType)
     mainThreadWillEnqueueTaskAndWait();
     ASSERT_TRUE(m_sharedMemoryBufferMock);
     ASSERT_TRUE(m_activeRequestsMock);
+    EXPECT_CALL(*m_activeRequestsMock, hasRequest(sourceType)).WillOnce(Return(false));
     EXPECT_CALL(*m_sharedMemoryBufferMock, clearData(sourceType)).WillOnce(Return(true));
 }

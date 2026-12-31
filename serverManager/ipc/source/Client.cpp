@@ -223,7 +223,8 @@ bool Client::performSetConfiguration(const firebolt::rialto::common::SessionServ
                                      const unsigned int socketPermissions, const std::string &socketOwner,
                                      const std::string &socketGroup, const std::string &appName,
                                      const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
-                                     const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps) const
+                                     const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
+                                     std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries) const
 {
     if (!m_ipcLoop || !m_serviceStub)
     {
@@ -243,6 +244,8 @@ bool Client::performSetConfiguration(const firebolt::rialto::common::SessionServ
     request.set_appname(appName);
     *(request.mutable_loglevels()) = getCurrentLogLevels();
     request.set_initialsessionserverstate(convert(initialState));
+    request.set_decryptionwaittimems(static_cast<uint32_t>(decryptionWaitTime.count()));
+    request.set_decryptionmaxretries(decryptionMaxRetries);
     if (audioCaps.has_value())
     {
         serialiseAudioCapabilities(*audioCaps, request.mutable_audiocapabilities());
@@ -278,7 +281,8 @@ bool Client::performSetConfiguration(const firebolt::rialto::common::SessionServ
                                      const firebolt::rialto::common::MaxResourceCapabilitites &maxResource,
                                      const std::string &appName,
                                      const std::optional<firebolt::rialto::common::AudioDecoderCapabilities> &audioCaps,
-                                     const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps) const
+                                     const std::optional<firebolt::rialto::common::VideoDecoderCapabilities> &videoCaps,
+                                     std::chrono::milliseconds decryptionWaitTime, unsigned int decryptionMaxRetries) const
 {
     if (!m_ipcLoop || !m_serviceStub)
     {
@@ -295,6 +299,8 @@ bool Client::performSetConfiguration(const firebolt::rialto::common::SessionServ
     request.set_appname(appName);
     *(request.mutable_loglevels()) = getCurrentLogLevels();
     request.set_initialsessionserverstate(convert(initialState));
+    request.set_decryptionwaittimems(static_cast<uint32_t>(decryptionWaitTime.count()));
+    request.set_decryptionmaxretries(decryptionMaxRetries);
     if (audioCaps.has_value())
     {
         serialiseAudioCapabilities(*audioCaps, request.mutable_audiocapabilities());

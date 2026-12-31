@@ -54,7 +54,7 @@ public:
     /**
      * @brief Notification that a license is required
      *
-     * @param[in] keySessionId  : The idea of the session triggering the callback
+     * @param[in] keySessionId          : The idea of the session triggering the callback
      * @param[in] licenseRequestMessage : The license request message blob
      * @param[in] url                   : URL to which the message should be sent or empty string
      */
@@ -64,10 +64,12 @@ public:
     /**
      * @brief Notification that a license renewal is required
      *
-     * @param[in] keySessionId  : The idea of the session triggering the callback
+     * @param[in] keySessionId          : The idea of the session triggering the callback
      * @param[in] licenseRenewalMessage : The license renewal message blob
+     * @param[in] url                   : URL to which the message should be sent or empty string
      */
-    virtual void onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage) = 0;
+    virtual void onLicenseRenewal(int32_t keySessionId, const std::vector<unsigned char> &licenseRenewalMessage,
+                                  const std::string &url) = 0;
 
     /**
      * @brief Notification that the status of one or more keys in the key session has changed
@@ -76,6 +78,16 @@ public:
      * @param[in] keyStatuses   : Vector of key ID/key status pairs
      */
     virtual void onKeyStatusesChanged(int32_t keySessionId, const KeyStatusVector &keyStatuses) = 0;
+
+    /**
+     * @brief Notification that a license has been released
+     *
+     * @param[in] keySessionId          : The idea of the session triggering the callback
+     * @param[in] licenseReleaseMessage : The license release message blob
+     * @param[in] url                   : URL to which the message should be sent or empty string
+     */
+    virtual void onLicenseRelease(int32_t keySessionId, const std::vector<unsigned char> &licenseReleaseMessage,
+                                  const std::string &url) = 0;
 };
 
 }; // namespace firebolt::rialto

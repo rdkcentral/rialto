@@ -31,6 +31,7 @@ class OcdmMock : public IOcdm
 {
 public:
     MOCK_METHOD(MediaKeyErrorStatus, isTypeSupported, (const std::string &keySystem), (override));
+    MOCK_METHOD(bool, isBatchDecryptionSupported, (), (override));
 };
 } // namespace firebolt::rialto::wrappers
 

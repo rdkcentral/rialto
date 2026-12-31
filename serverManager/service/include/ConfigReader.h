@@ -49,6 +49,8 @@ public:
     std::optional<unsigned int> getNumOfPreloadedServers() override;
     std::optional<rialto::servermanager::service::LoggingLevels> getLoggingLevels() override;
     std::optional<unsigned int> getNumOfPingsBeforeRecovery() override;
+    std::optional<std::chrono::milliseconds> getDecryptionWaitTime() override;
+    std::optional<unsigned int> getDecryptionMaxRetries() override;
 
 private:
     void parseEnvironmentVariables(const std::shared_ptr<firebolt::rialto::wrappers::IJsonValueWrapper> &root);
@@ -62,6 +64,8 @@ private:
     void parseNumOfPreloadedServers(const std::shared_ptr<firebolt::rialto::wrappers::IJsonValueWrapper> &root);
     void parseLogLevel(const std::shared_ptr<firebolt::rialto::wrappers::IJsonValueWrapper> &root);
     void parseNumOfPingsBeforeRecovery(const std::shared_ptr<firebolt::rialto::wrappers::IJsonValueWrapper> &root);
+    void parseDecryptionWaitTime(const std::shared_ptr<firebolt::rialto::wrappers::IJsonValueWrapper> &root);
+    void parseDecryptionMaxRetries(const std::shared_ptr<firebolt::rialto::wrappers::IJsonValueWrapper> &root);
 
     std::list<std::string> getListOfStrings(const std::shared_ptr<firebolt::rialto::wrappers::IJsonValueWrapper> &root,
                                             const std::string &valueName) const;
@@ -84,6 +88,8 @@ private:
     std::optional<unsigned int> m_numOfPreloadedServers;
     std::optional<rialto::servermanager::service::LoggingLevels> m_loggingLevels;
     std::optional<unsigned int> m_numOfPingsBeforeRecovery;
+    std::optional<std::chrono::milliseconds> m_decryptionWaitTime;
+    std::optional<unsigned int> m_decryptionMaxRetries;
 };
 
 } // namespace rialto::servermanager::service

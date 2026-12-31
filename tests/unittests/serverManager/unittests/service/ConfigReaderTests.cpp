@@ -389,6 +389,42 @@ TEST_F(ConfigReaderTests, numOfPingsBeforeRecoveryExists)
     EXPECT_EQ(m_sut->getNumOfPingsBeforeRecovery(), 3);
 }
 
+TEST_F(ConfigReaderTests, decryptionWaitTimeNotUint)
+{
+    expectSuccessfulParsing();
+    expectNotUint("decryptionWaitTimeMs");
+
+    EXPECT_TRUE(m_sut->read());
+    EXPECT_FALSE(m_sut->getDecryptionWaitTime().has_value());
+}
+
+TEST_F(ConfigReaderTests, decryptionWaitTimeExists)
+{
+    expectSuccessfulParsing();
+    expectReturnUint("decryptionWaitTimeMs", 200);
+
+    EXPECT_TRUE(m_sut->read());
+    EXPECT_EQ(m_sut->getDecryptionWaitTime(), std::chrono::milliseconds{200});
+}
+
+TEST_F(ConfigReaderTests, decryptionMaxRetriesNotUint)
+{
+    expectSuccessfulParsing();
+    expectNotUint("decryptionMaxRetries");
+
+    EXPECT_TRUE(m_sut->read());
+    EXPECT_FALSE(m_sut->getDecryptionMaxRetries().has_value());
+}
+
+TEST_F(ConfigReaderTests, decryptionMaxRetriesExists)
+{
+    expectSuccessfulParsing();
+    expectReturnUint("decryptionMaxRetries", 4);
+
+    EXPECT_TRUE(m_sut->read());
+    EXPECT_EQ(m_sut->getDecryptionMaxRetries(), 4u);
+}
+
 TEST_F(ConfigReaderTests, defaultConfigValuesAreSet)
 {
     // "Real world" constants defined in rialto/CMakeLists.txt
@@ -399,6 +435,8 @@ TEST_F(ConfigReaderTests, defaultConfigValuesAreSet)
     constexpr unsigned kHealthcheckInterval{5};
     constexpr unsigned kDefaultPermissions{6};
     constexpr unsigned kNumOfFailedPingsBeforeRecovery{3};
+    constexpr unsigned kDecryptionWaitTimeMs{150};
+    constexpr unsigned kDecryptionMaxRetries{6};
 
     firebolt::rialto::common::ServerManagerConfig config;
     EXPECT_EQ(config.sessionServerEnvVars.size(), kSessionServerEnvVarsSize);
@@ -418,6 +456,8 @@ TEST_F(ConfigReaderTests, defaultConfigValuesAreSet)
     EXPECT_EQ(config.sessionManagementSocketPermissions.groupPermissions, kDefaultPermissions);
     EXPECT_EQ(config.sessionManagementSocketPermissions.otherPermissions, kDefaultPermissions);
     EXPECT_EQ(config.numOfFailedPingsBeforeRecovery, kNumOfFailedPingsBeforeRecovery);
+    EXPECT_EQ(config.decryptionWaitTime.count(), kDecryptionWaitTimeMs);
+    EXPECT_EQ(config.decryptionMaxRetries, kDecryptionMaxRetries);
 }
 
 TEST_F(ConfigReaderTests, extraEnvVariablesNotArray)

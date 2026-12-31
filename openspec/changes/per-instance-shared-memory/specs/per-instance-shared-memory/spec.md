@@ -97,7 +97,7 @@ The server SHALL address transport regions directly within the owning instance's
 
 #### Scenario: Media data is requested
 - **WHEN** the server prepares an immediate or delayed need-data notification for a source
-- **THEN** it clears the complete pipeline-local region for that source type before notifying the client
+- **THEN** it clears only the metadata header of the pipeline-local region for that source type before notifying the client
 - **THEN** the clearing behavior matches the shipping implementation
 
 #### Scenario: Pipeline or player is destroyed

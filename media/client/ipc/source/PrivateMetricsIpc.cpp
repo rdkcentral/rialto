@@ -82,10 +82,6 @@ PrivateMetricsIpc::PrivateMetricsIpc(IPrivateMetricsIpcClient *client, IIpcClien
     {
         throw std::runtime_error("Failed attach to the ipc channel");
     }
-    if (!notifyClientReady())
-    {
-        throw std::runtime_error("Failed to notify private metrics readiness");
-    }
 }
 
 PrivateMetricsIpc::~PrivateMetricsIpc()
