@@ -18,6 +18,7 @@
  */
 
 #include "CaptureRecordFixtures.h"
+#include "CaptureRecordValidator.h"
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -26,10 +27,13 @@
 #include <algorithm>
 #include <cerrno>
 #include <gtest/gtest.h>
+#include <tuple>
 #include <vector>
 
 using firebolt::rialto::capture::CapturedFrame;
 using firebolt::rialto::capture::test::CaptureRecordFixtures;
+using firebolt::rialto::server::capture::CaptureRecordValidationRule;
+using firebolt::rialto::server::capture::CaptureRecordValidator;
 
 namespace
 {
@@ -84,5 +88,55 @@ TEST(CaptureRecordValidation, FixturesOwnValidDescriptorsAndCloseThem)
         errno = 0;
         EXPECT_EQ(fcntl(fd, F_GETFD), -1);
         EXPECT_EQ(errno, EBADF);
+    }
+}
+
+TEST(CaptureRecordValidation, AcceptsValidCapabilityLimits)
+{
+    auto capabilities = CaptureRecordFixtures::nv12Capabilities(1, 4);
+    EXPECT_TRUE(CaptureRecordValidator::validateCapabilities(capabilities));
+
+    capabilities = CaptureRecordFixtures::nv12Capabilities(2, 2);
+    const auto result = CaptureRecordValidator::validateCapabilities(capabilities);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(result.failedRule, CaptureRecordValidationRule::NONE);
+}
+
+TEST(CaptureRecordValidation, RejectsInvalidCapabilitiesWithNamedRule)
+{
+    using Capabilities = firebolt::rialto::capture::CaptureCapabilities;
+
+    const std::vector<std::tuple<Capabilities, CaptureRecordValidationRule>> cases =
+        {{[](Capabilities capabilities)
+          {
+              capabilities.size = sizeof(Capabilities) - 1;
+              return capabilities;
+          }(CaptureRecordFixtures::nv12Capabilities()),
+          CaptureRecordValidationRule::CAPABILITIES_RECORD_SIZE},
+         {[](Capabilities capabilities)
+          {
+              capabilities.minimumSlots = 0;
+              return capabilities;
+          }(CaptureRecordFixtures::nv12Capabilities()),
+          CaptureRecordValidationRule::CAPABILITIES_MINIMUM_SLOTS},
+         {CaptureRecordFixtures::nv12Capabilities(3, 2), CaptureRecordValidationRule::CAPABILITIES_SLOT_LIMIT_ORDER},
+         {[](Capabilities capabilities)
+          {
+              capabilities.maximumContentSize.width = 0;
+              return capabilities;
+          }(CaptureRecordFixtures::nv12Capabilities()),
+          CaptureRecordValidationRule::CAPABILITIES_MAXIMUM_CONTENT_WIDTH},
+         {[](Capabilities capabilities)
+          {
+              capabilities.maximumContentSize.height = 0;
+              return capabilities;
+          }(CaptureRecordFixtures::nv12Capabilities()),
+          CaptureRecordValidationRule::CAPABILITIES_MAXIMUM_CONTENT_HEIGHT}};
+
+    for (const auto &[capabilities, expectedRule] : cases)
+    {
+        const auto result = CaptureRecordValidator::validateCapabilities(capabilities);
+        EXPECT_FALSE(result) << "expected validation rule " << static_cast<int>(expectedRule);
+        EXPECT_EQ(result.failedRule, expectedRule);
     }
 }

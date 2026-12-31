@@ -27,5 +27,11 @@ target_include_directories(
         RialtoServerCaptureUnitTests
 
         PRIVATE
+        $<TARGET_PROPERTY:RialtoServerCapture,INTERFACE_INCLUDE_DIRECTORIES>
         $<TARGET_PROPERTY:RialtoWrappers,INTERFACE_INCLUDE_DIRECTORIES>
+)
+
+target_link_libraries(
+        RialtoServerCaptureUnitTests
+        RialtoServerCapture
 )
