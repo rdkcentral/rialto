@@ -31,6 +31,7 @@
 #include <vector>
 
 using firebolt::rialto::capture::CapturedFrame;
+using firebolt::rialto::capture::CapturePool;
 using firebolt::rialto::capture::test::CaptureRecordFixtures;
 using firebolt::rialto::server::capture::CaptureRecordValidationRule;
 using firebolt::rialto::server::capture::CaptureRecordValidator;
@@ -136,6 +137,51 @@ TEST(CaptureRecordValidation, RejectsInvalidCapabilitiesWithNamedRule)
     for (const auto &[capabilities, expectedRule] : cases)
     {
         const auto result = CaptureRecordValidator::validateCapabilities(capabilities);
+        EXPECT_FALSE(result) << "expected validation rule " << static_cast<int>(expectedRule);
+        EXPECT_EQ(result.failedRule, expectedRule);
+    }
+}
+
+TEST(CaptureRecordValidation, AcceptsValidPoolLayouts)
+{
+    const auto capabilities = CaptureRecordFixtures::nv12Capabilities(2, 4);
+    CapturePool pool;
+    CaptureRecordFixtures::makeNv12Pool(pool, 2);
+
+    const auto result = CaptureRecordValidator::validatePool(pool, 2, capabilities);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(result.failedRule, CaptureRecordValidationRule::NONE);
+}
+
+TEST(CaptureRecordValidation, RejectsInvalidPoolRecordsWithNamedRule)
+{
+    const auto capabilities = CaptureRecordFixtures::nv12Capabilities(2, 4);
+    using Case = std::tuple<CapturePool, uint32_t, CaptureRecordValidationRule>;
+    std::vector<Case> cases;
+
+    CapturePool pool;
+    CaptureRecordFixtures::makeNv12Pool(pool, 1);
+    cases.emplace_back(pool, 2, CaptureRecordValidationRule::POOL_SLOT_COUNT);
+
+    CaptureRecordFixtures::makeNv12Pool(pool, 2);
+    pool.slotLayouts[1].slotIndex = 0;
+    cases.emplace_back(pool, 2, CaptureRecordValidationRule::POOL_SLOT_INDEX);
+
+    CaptureRecordFixtures::makeNv12Pool(pool, 2);
+    pool.backingSize.width++;
+    cases.emplace_back(pool, 2, CaptureRecordValidationRule::POOL_BACKING_WIDTH);
+
+    CaptureRecordFixtures::makeNv12Pool(pool, 2);
+    pool.backingSize.height++;
+    cases.emplace_back(pool, 2, CaptureRecordValidationRule::POOL_BACKING_HEIGHT);
+
+    CaptureRecordFixtures::makeNv12Pool(pool, 2);
+    pool.slotLayouts[0].planes[0].dmaBufObjectId = 7;
+    cases.emplace_back(pool, 2, CaptureRecordValidationRule::POOL_TEMPLATE_OBJECT_ID);
+
+    for (const auto &[invalidPool, requestedSlots, expectedRule] : cases)
+    {
+        const auto result = CaptureRecordValidator::validatePool(invalidPool, requestedSlots, capabilities);
         EXPECT_FALSE(result) << "expected validation rule " << static_cast<int>(expectedRule);
         EXPECT_EQ(result.failedRule, expectedRule);
     }

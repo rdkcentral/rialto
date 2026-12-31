@@ -10,7 +10,7 @@ Unit tests run with `./build_ut.py -s servercapture` after the suite is register
 ## 2. Capabilities and Pool Records
 
 - [x] 2.1 Implement capability validation with a named failure rule; add table-driven tests for valid/equal limits and invalid record size, zero minimum, inverted limits, and zero maximum-content dimensions.
-- [ ] 2.2 Implement pool validation with a named failure rule; add tests for valid layouts and rejection of wrong slot count, out-of-position slot index, oversized backing, and non-zero template object IDs.
+- [x] 2.2 Implement pool validation with a named failure rule; add tests for valid layouts and rejection of wrong slot count, out-of-position slot index, oversized backing, and non-zero template object IDs.
 
 ## 3. Acquired Frame Records
 

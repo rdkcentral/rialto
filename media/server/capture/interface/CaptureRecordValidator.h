@@ -31,7 +31,12 @@ enum class CaptureRecordValidationRule
     CAPABILITIES_MINIMUM_SLOTS,
     CAPABILITIES_SLOT_LIMIT_ORDER,
     CAPABILITIES_MAXIMUM_CONTENT_WIDTH,
-    CAPABILITIES_MAXIMUM_CONTENT_HEIGHT
+    CAPABILITIES_MAXIMUM_CONTENT_HEIGHT,
+    POOL_SLOT_COUNT,
+    POOL_SLOT_INDEX,
+    POOL_BACKING_WIDTH,
+    POOL_BACKING_HEIGHT,
+    POOL_TEMPLATE_OBJECT_ID
 };
 
 struct CaptureRecordValidationResult
@@ -47,6 +52,9 @@ class CaptureRecordValidator
 public:
     static CaptureRecordValidationResult
     validateCapabilities(const firebolt::rialto::capture::CaptureCapabilities &capabilities);
+    static CaptureRecordValidationResult validatePool(const firebolt::rialto::capture::CapturePool &pool,
+                                                      uint32_t requestedSlots,
+                                                      const firebolt::rialto::capture::CaptureCapabilities &capabilities);
 };
 } // namespace firebolt::rialto::server::capture
 

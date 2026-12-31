@@ -49,4 +49,40 @@ CaptureRecordValidator::validateCapabilities(const firebolt::rialto::capture::Ca
 
     return {};
 }
+
+CaptureRecordValidationResult
+CaptureRecordValidator::validatePool(const firebolt::rialto::capture::CapturePool &pool, uint32_t requestedSlots,
+                                     const firebolt::rialto::capture::CaptureCapabilities &capabilities)
+{
+    if (pool.slotLayouts.size() != requestedSlots)
+    {
+        return {false, CaptureRecordValidationRule::POOL_SLOT_COUNT};
+    }
+
+    for (uint32_t index = 0; index < pool.slotLayouts.size(); ++index)
+    {
+        if (pool.slotLayouts[index].slotIndex != index)
+        {
+            return {false, CaptureRecordValidationRule::POOL_SLOT_INDEX};
+        }
+        for (const auto &plane : pool.slotLayouts[index].planes)
+        {
+            if (plane.dmaBufObjectId != 0)
+            {
+                return {false, CaptureRecordValidationRule::POOL_TEMPLATE_OBJECT_ID};
+            }
+        }
+    }
+
+    if (pool.backingSize.width > capabilities.maximumContentSize.width)
+    {
+        return {false, CaptureRecordValidationRule::POOL_BACKING_WIDTH};
+    }
+    if (pool.backingSize.height > capabilities.maximumContentSize.height)
+    {
+        return {false, CaptureRecordValidationRule::POOL_BACKING_HEIGHT};
+    }
+
+    return {};
+}
 } // namespace firebolt::rialto::server::capture
