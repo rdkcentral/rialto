@@ -436,6 +436,26 @@ TEST_F(MediaPipelineServiceTests, shouldSetBatchDecryption)
     setBatchDecryptionShouldSucceed();
 }
 
+TEST_F(MediaPipelineServiceTests, shouldFailToSetZorderForNotExistingSession)
+{
+    createMediaPipelineShouldSuccess();
+    setZorderShouldFail();
+}
+
+TEST_F(MediaPipelineServiceTests, shouldFailToSetZorder)
+{
+    initSession();
+    mediaPipelineWillFailToSetZorder();
+    setZorderShouldFail();
+}
+
+TEST_F(MediaPipelineServiceTests, shouldSetZorder)
+{
+    initSession();
+    mediaPipelineWillSetZorder();
+    setZorderShouldSucceed();
+}
+
 TEST_F(MediaPipelineServiceTests, shouldGetQueuedFrames)
 {
     initSession();

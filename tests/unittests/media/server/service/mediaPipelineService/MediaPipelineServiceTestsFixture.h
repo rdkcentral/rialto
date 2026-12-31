@@ -76,6 +76,8 @@ public:
     void mediaPipelineWillFailToSetBatchDecryption();
     void mediaPipelineWillSetMetricSubscription();
     void mediaPipelineWillFailToSetMetricSubscription();
+    void mediaPipelineWillSetZorder();
+    void mediaPipelineWillFailToSetZorder();
     void mediaPipelineWillGetImmediateOutput();
     void mediaPipelineWillFailToGetImmediateOutput();
     void mediaPipelineWillGetQueuedFrames();
@@ -178,6 +180,8 @@ public:
     void setBatchDecryptionShouldFail();
     void setMetricSubscriptionShouldSucceed();
     void setMetricSubscriptionShouldFail();
+    void setZorderShouldSucceed();
+    void setZorderShouldFail();
     void setImmediateOutputShouldSucceed();
     void setImmediateOutputShouldFail();
     void getImmediateOutputShouldSucceed();

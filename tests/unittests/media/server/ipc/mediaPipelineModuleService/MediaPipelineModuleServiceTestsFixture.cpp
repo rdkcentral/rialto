@@ -91,6 +91,7 @@ constexpr bool kImmediateOutputVal1{false};
 constexpr bool kImmediateOutputVal2{true};
 constexpr bool kReportDecodeErrorsVal{false};
 constexpr bool kBatchDecryptionVal{true};
+constexpr float kZorderVal{0.5f};
 constexpr uint32_t kQueuedFramesVal{123};
 constexpr int64_t kDiscontinuityGap{1};
 constexpr bool kIsAudioAac{false};
@@ -729,6 +730,18 @@ void MediaPipelineModuleServiceTests::mediaPipelineServiceWillFailToSetBatchDecr
     expectRequestFailure();
     EXPECT_CALL(m_mediaPipelineServiceMock, setBatchDecryption(kHardcodedSessionId, kBatchDecryptionVal))
         .WillOnce(Return(false));
+}
+
+void MediaPipelineModuleServiceTests::mediaPipelineServiceWillSetZorder()
+{
+    expectRequestSuccess();
+    EXPECT_CALL(m_mediaPipelineServiceMock, setZorder(kHardcodedSessionId, _, kZorderVal)).WillOnce(Return(true));
+}
+
+void MediaPipelineModuleServiceTests::mediaPipelineServiceWillFailToSetZorder()
+{
+    expectRequestFailure();
+    EXPECT_CALL(m_mediaPipelineServiceMock, setZorder(kHardcodedSessionId, _, kZorderVal)).WillOnce(Return(false));
 }
 
 void MediaPipelineModuleServiceTests::mediaPipelineServiceWillGetQueuedFrames()
@@ -1539,6 +1552,28 @@ void MediaPipelineModuleServiceTests::sendSetBatchDecryptionRequestAndReceiveFai
     request.set_batch_decryption(kBatchDecryptionVal);
 
     m_service->setBatchDecryption(m_controllerMock.get(), &request, &response, m_closureMock.get());
+}
+
+void MediaPipelineModuleServiceTests::sendSetZorderRequestAndReceiveResponse()
+{
+    firebolt::rialto::SetZorderRequest request;
+    firebolt::rialto::SetZorderResponse response;
+
+    request.set_session_id(kHardcodedSessionId);
+    request.set_zorder(kZorderVal);
+
+    m_service->setZorder(m_controllerMock.get(), &request, &response, m_closureMock.get());
+}
+
+void MediaPipelineModuleServiceTests::sendSetZorderRequestAndReceiveFail()
+{
+    firebolt::rialto::SetZorderRequest request;
+    firebolt::rialto::SetZorderResponse response;
+
+    request.set_session_id(kHardcodedSessionId);
+    request.set_zorder(kZorderVal);
+
+    m_service->setZorder(m_controllerMock.get(), &request, &response, m_closureMock.get());
 }
 
 void MediaPipelineModuleServiceTests::sendGetQueuedFramesRequestAndReceiveResponse()

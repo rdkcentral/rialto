@@ -40,6 +40,7 @@ add_gtests (
         mediaPipelineIpc/GetImmediateOutputTest.cpp
         mediaPipelineIpc/SetBatchDecryptionTest.cpp
         mediaPipelineIpc/SetReportDecodeErrorsTest.cpp
+        mediaPipelineIpc/SetZorderTest.cpp
         mediaPipelineIpc/GetQueuedFramesTest.cpp
         mediaPipelineIpc/GetStatsTest.cpp
         mediaPipelineIpc/GetFrameCountersTest.cpp
