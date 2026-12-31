@@ -22,6 +22,9 @@
 
 #include "ICaptureSession.h"
 
+#include <unordered_map>
+#include <vector>
+
 namespace firebolt::rialto::server::capture
 {
 enum class CaptureRecordValidationRule
@@ -36,7 +39,23 @@ enum class CaptureRecordValidationRule
     POOL_SLOT_INDEX,
     POOL_BACKING_WIDTH,
     POOL_BACKING_HEIGHT,
-    POOL_TEMPLATE_OBJECT_ID
+    POOL_TEMPLATE_OBJECT_ID,
+    FRAME_SLOT,
+    FRAME_ACQUISITION_TOKEN,
+    FRAME_OBJECT_ID,
+    FRAME_OBJECT_ID_DUPLICATE,
+    FRAME_PLANE_OBJECT_REFERENCE,
+    FRAME_DESCRIPTOR_MISSING,
+    FRAME_DESCRIPTOR_DUPLICATE,
+    FRAME_DESCRIPTOR_INVALID,
+    FRAME_DESCRIPTOR_UNRELATED,
+    FRAME_PLANE_COUNT,
+    FRAME_PLANE_INDEX,
+    FRAME_PLANE_STRIDE,
+    FRAME_OBJECT_RANGE,
+    FRAME_VISIBLE_REGION,
+    FRAME_SLOT_ALREADY_LOCKED,
+    FRAME_LOCKED_RANGE_OVERLAP
 };
 
 struct CaptureRecordValidationResult
@@ -55,6 +74,25 @@ public:
     static CaptureRecordValidationResult validatePool(const firebolt::rialto::capture::CapturePool &pool,
                                                       uint32_t requestedSlots,
                                                       const firebolt::rialto::capture::CaptureCapabilities &capabilities);
+    static CaptureRecordValidationResult validateFrameIdentity(const firebolt::rialto::capture::CapturedFrame &frame,
+                                                               const firebolt::rialto::capture::CapturePool &admittedPool);
+    static CaptureRecordValidationResult validateFrameLayout(const firebolt::rialto::capture::CapturedFrame &frame);
+    CaptureRecordValidationResult validateAndLockFrame(const firebolt::rialto::capture::CapturedFrame &frame);
+    bool releaseFrame(uint32_t slotIndex, uint64_t acquisitionToken);
+
+private:
+    struct LockedRange
+    {
+        uint32_t slotIndex;
+        uint64_t objectId;
+        uint64_t offsetBytes;
+        uint64_t lengthBytes;
+        uint64_t generation;
+    };
+
+    uint64_t m_objectIdentityGeneration{0};
+    std::unordered_map<uint32_t, uint64_t> m_lockedSlots;
+    std::vector<LockedRange> m_lockedRanges;
 };
 } // namespace firebolt::rialto::server::capture
 

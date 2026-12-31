@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <gtest/gtest.h>
+#include <limits>
 #include <tuple>
 #include <vector>
 
@@ -185,4 +186,200 @@ TEST(CaptureRecordValidation, RejectsInvalidPoolRecordsWithNamedRule)
         EXPECT_FALSE(result) << "expected validation rule " << static_cast<int>(expectedRule);
         EXPECT_EQ(result.failedRule, expectedRule);
     }
+}
+
+TEST(CaptureRecordValidation, AcceptsSharedAndSeparateObjectFrameIdentity)
+{
+    CaptureRecordFixtures fixtures;
+    CapturePool pool;
+    CaptureRecordFixtures::makeNv12Pool(pool, 2);
+
+    CapturedFrame sharedObjectFrame;
+    fixtures.makeExampleB(sharedObjectFrame);
+    EXPECT_TRUE(CaptureRecordValidator::validateFrameIdentity(sharedObjectFrame, pool));
+
+    CapturedFrame separateObjectsFrame;
+    fixtures.makeExampleC(separateObjectsFrame);
+    EXPECT_TRUE(CaptureRecordValidator::validateFrameIdentity(separateObjectsFrame, pool));
+}
+
+TEST(CaptureRecordValidation, RejectsInvalidFrameIdentityWithNamedRule)
+{
+    CaptureRecordFixtures fixtures;
+    CapturePool pool;
+    CaptureRecordFixtures::makeNv12Pool(pool, 2);
+
+    const auto reject = [&fixtures, &pool](CaptureRecordValidationRule expectedRule, auto mutate)
+    {
+        CapturedFrame frame;
+        fixtures.makeExampleC(frame);
+        mutate(frame);
+        const auto result = CaptureRecordValidator::validateFrameIdentity(frame, pool);
+        EXPECT_FALSE(result) << "expected validation rule " << static_cast<int>(expectedRule);
+        EXPECT_EQ(result.failedRule, expectedRule);
+    };
+
+    reject(CaptureRecordValidationRule::FRAME_SLOT, [](CapturedFrame &frame) { frame.slotIndex = 2; });
+    reject(CaptureRecordValidationRule::FRAME_ACQUISITION_TOKEN,
+           [](CapturedFrame &frame) { frame.acquisitionToken = 0; });
+    reject(CaptureRecordValidationRule::FRAME_OBJECT_ID,
+           [](CapturedFrame &frame) { frame.dmaBufObjects[0].objectId = 0; });
+    reject(CaptureRecordValidationRule::FRAME_PLANE_OBJECT_REFERENCE,
+           [](CapturedFrame &frame) { frame.planes[0].dmaBufObjectId = 999; });
+    reject(CaptureRecordValidationRule::FRAME_DESCRIPTOR_MISSING,
+           [](CapturedFrame &frame) { frame.exportedDmaBufs.pop_back(); });
+    reject(CaptureRecordValidationRule::FRAME_DESCRIPTOR_DUPLICATE,
+           [](CapturedFrame &frame) { frame.exportedDmaBufs.push_back(frame.exportedDmaBufs.front()); });
+    reject(CaptureRecordValidationRule::FRAME_DESCRIPTOR_INVALID,
+           [](CapturedFrame &frame) { frame.exportedDmaBufs[0].fd = -1; });
+    reject(CaptureRecordValidationRule::FRAME_DESCRIPTOR_UNRELATED,
+           [](CapturedFrame &frame) { frame.exportedDmaBufs[0].dmaBufObjectId = 999; });
+}
+
+TEST(CaptureRecordValidation, RejectsDuplicateFrameObjectIdentity)
+{
+    CaptureRecordFixtures fixtures;
+    CapturePool pool;
+    CaptureRecordFixtures::makeNv12Pool(pool, 2);
+    CapturedFrame frame;
+    fixtures.makeExampleC(frame);
+    frame.dmaBufObjects[1].objectId = frame.dmaBufObjects[0].objectId;
+
+    EXPECT_EQ(CaptureRecordValidator::validateFrameIdentity(frame, pool).failedRule,
+              CaptureRecordValidationRule::FRAME_OBJECT_ID_DUPLICATE);
+}
+
+TEST(CaptureRecordValidation, RejectsZeroObjectReferenceInFrame)
+{
+    CaptureRecordFixtures fixtures;
+    CapturePool pool;
+    CaptureRecordFixtures::makeNv12Pool(pool, 2);
+    CapturedFrame frame;
+    fixtures.makeExampleB(frame);
+    frame.planes[1].dmaBufObjectId = 0;
+
+    EXPECT_EQ(CaptureRecordValidator::validateFrameIdentity(frame, pool).failedRule,
+              CaptureRecordValidationRule::FRAME_PLANE_OBJECT_REFERENCE);
+}
+
+TEST(CaptureRecordValidation, AcceptsFrameLayoutsEndingAtObjectAndVisibleBoundaries)
+{
+    CaptureRecordFixtures fixtures;
+    CapturedFrame frame;
+    fixtures.makeExampleB(frame);
+
+    EXPECT_TRUE(CaptureRecordValidator::validateFrameLayout(frame));
+
+    const auto &object = frame.dmaBufObjects[0];
+    frame.planes[1].lengthBytes = object.sizeBytes - frame.planes[1].offsetBytes;
+    frame.visibleRegion.x = frame.backingSize.width - frame.visibleRegion.size.width;
+    EXPECT_TRUE(CaptureRecordValidator::validateFrameLayout(frame));
+
+    CapturedFrame rgbFrame;
+    fixtures.makeExampleA(rgbFrame);
+    EXPECT_TRUE(CaptureRecordValidator::validateFrameLayout(rgbFrame));
+
+    CapturedFrame yuv420Frame;
+    fixtures.makeExampleD(yuv420Frame);
+    EXPECT_TRUE(CaptureRecordValidator::validateFrameLayout(yuv420Frame));
+}
+
+TEST(CaptureRecordValidation, RejectsInvalidFrameLayoutWithNamedRule)
+{
+    CaptureRecordFixtures fixtures;
+
+    const auto reject = [&fixtures](CaptureRecordValidationRule expectedRule, auto mutate)
+    {
+        CapturedFrame frame;
+        fixtures.makeExampleB(frame);
+        mutate(frame);
+        const auto result = CaptureRecordValidator::validateFrameLayout(frame);
+        EXPECT_FALSE(result) << "expected validation rule " << static_cast<int>(expectedRule);
+        EXPECT_EQ(result.failedRule, expectedRule);
+    };
+
+    reject(CaptureRecordValidationRule::FRAME_PLANE_COUNT, [](CapturedFrame &frame) { frame.planes.pop_back(); });
+    reject(CaptureRecordValidationRule::FRAME_PLANE_INDEX, [](CapturedFrame &frame) { frame.planes[1].planeIndex = 0; });
+    reject(CaptureRecordValidationRule::FRAME_PLANE_STRIDE,
+           [](CapturedFrame &frame) { frame.planes[0].strideBytes = frame.backingSize.width - 1; });
+    reject(CaptureRecordValidationRule::FRAME_OBJECT_RANGE,
+           [](CapturedFrame &frame) { frame.planes[0].offsetBytes = frame.dmaBufObjects[0].sizeBytes + 1; });
+    reject(CaptureRecordValidationRule::FRAME_OBJECT_RANGE,
+           [](CapturedFrame &frame) { frame.planes[0].lengthBytes = std::numeric_limits<uint64_t>::max(); });
+    reject(CaptureRecordValidationRule::FRAME_VISIBLE_REGION,
+           [](CapturedFrame &frame) { frame.visibleRegion.x = frame.backingSize.width + 1; });
+    reject(CaptureRecordValidationRule::FRAME_VISIBLE_REGION,
+           [](CapturedFrame &frame) { frame.visibleRegion.y = frame.backingSize.height; });
+    reject(CaptureRecordValidationRule::FRAME_VISIBLE_REGION,
+           [](CapturedFrame &frame)
+           {
+               frame.visibleRegion.x = std::numeric_limits<uint32_t>::max();
+               frame.visibleRegion.size.width = std::numeric_limits<uint32_t>::max();
+           });
+}
+
+TEST(CaptureRecordValidation, TracksLockedRangesAndReleasesSlots)
+{
+    CaptureRecordFixtures fixtures;
+    CaptureRecordValidator validator;
+    CapturedFrame first;
+    fixtures.makeExampleA(first, 0, 11);
+    first.planes[0].lengthBytes = 100;
+    EXPECT_TRUE(validator.validateAndLockFrame(first));
+
+    CapturedFrame overlap;
+    fixtures.makeExampleA(overlap, 1, 12);
+    overlap.planes[0].offsetBytes = 99;
+    overlap.planes[0].lengthBytes = 100;
+    EXPECT_EQ(validator.validateAndLockFrame(overlap).failedRule,
+              CaptureRecordValidationRule::FRAME_LOCKED_RANGE_OVERLAP);
+
+    CapturedFrame adjacent;
+    fixtures.makeExampleA(adjacent, 1, 13);
+    adjacent.planes[0].offsetBytes = 100;
+    adjacent.planes[0].lengthBytes = 100;
+    EXPECT_TRUE(validator.validateAndLockFrame(adjacent));
+
+    EXPECT_FALSE(validator.releaseFrame(0, 12));
+    EXPECT_TRUE(validator.releaseFrame(0, 11));
+
+    CapturedFrame reused;
+    fixtures.makeExampleA(reused, 0, 14);
+    reused.planes[0].offsetBytes = 0;
+    reused.planes[0].lengthBytes = 100;
+    EXPECT_TRUE(validator.validateAndLockFrame(reused));
+}
+
+TEST(CaptureRecordValidation, RejectsAlreadyLockedSlot)
+{
+    CaptureRecordFixtures fixtures;
+    CaptureRecordValidator validator;
+    CapturedFrame first;
+    fixtures.makeExampleA(first, 0, 21);
+    EXPECT_TRUE(validator.validateAndLockFrame(first));
+
+    CapturedFrame second;
+    fixtures.makeExampleA(second, 0, 22);
+    EXPECT_EQ(validator.validateAndLockFrame(second).failedRule, CaptureRecordValidationRule::FRAME_SLOT_ALREADY_LOCKED);
+}
+
+TEST(CaptureRecordValidation, FlushedObjectIdentitiesStartNewGeneration)
+{
+    CaptureRecordFixtures fixtures;
+    CaptureRecordValidator validator;
+    CapturedFrame oldIdentity;
+    fixtures.makeExampleA(oldIdentity, 0, 31);
+    oldIdentity.planes[0].lengthBytes = 100;
+    EXPECT_TRUE(validator.validateAndLockFrame(oldIdentity));
+
+    CapturedFrame newIdentity;
+    fixtures.makeExampleA(newIdentity, 1, 32);
+    newIdentity.dmaBufObjectsFlushed = true;
+    newIdentity.planes[0].offsetBytes = 0;
+    newIdentity.planes[0].lengthBytes = 100;
+    EXPECT_TRUE(validator.validateAndLockFrame(newIdentity));
+
+    EXPECT_TRUE(validator.releaseFrame(0, 31));
+    EXPECT_FALSE(validator.releaseFrame(1, 31));
+    EXPECT_TRUE(validator.releaseFrame(1, 32));
 }

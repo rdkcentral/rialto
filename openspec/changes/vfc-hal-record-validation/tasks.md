@@ -14,9 +14,9 @@ Unit tests run with `./build_ut.py -s servercapture` after the suite is register
 
 ## 3. Acquired Frame Records
 
-- [ ] 3.1 Implement frame slot/token, object identity, plane-reference, and exported-descriptor validation; add tests for shared-object and separate-object layouts plus zero IDs/tokens, out-of-range slots, missing/duplicate/invalid/unrelated descriptors.
-- [ ] 3.2 Implement format-aware plane index/stride checks and overflow-safe object-range and visible-region checks; add boundary tests for ranges ending exactly at object size and for out-of-range/overflowing values.
-- [ ] 3.3 Implement per-session locked-range tracking for cross-slot isolation, including identity-generation handling after `dmaBufObjectsFlushed`; add tests for overlapping locked slots, release of a slot, and identity invalidation.
+- [x] 3.1 Implement frame slot/token, object identity, plane-reference, and exported-descriptor validation; add tests for shared-object and separate-object layouts plus zero IDs/tokens, out-of-range slots, missing/duplicate/invalid/unrelated descriptors.
+- [x] 3.2 Implement format-aware plane index/stride checks and overflow-safe object-range and visible-region checks; add boundary tests for ranges ending exactly at object size and for out-of-range/overflowing values.
+- [x] 3.3 Implement per-session locked-range tracking for cross-slot isolation, including identity-generation handling after `dmaBufObjectsFlushed`; add tests for overlapping locked slots, release of a slot, and identity invalidation.
 
 ## 4. Color and Visible-Origin Policy
 
