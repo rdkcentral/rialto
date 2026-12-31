@@ -212,4 +212,15 @@ GstCaps *createCapsFromMediaSource(const std::shared_ptr<firebolt::rialto::wrapp
 
     return capsBuilder->buildCaps();
 }
+
+bool isSixChannelPcm(const std::unique_ptr<IMediaPipeline::MediaSource> &source)
+{
+    const auto *audioSource{dynamic_cast<IMediaPipeline::MediaSourceAudio *>(source.get())};
+    if (!audioSource || audioSource->getAudioConfig().numberOfChannels != 6)
+    {
+        return false;
+    }
+    const std::string mimeType{source->getMimeType()};
+    return mimeType == "audio/b-wav" || mimeType == "audio/x-raw";
+}
 } // namespace firebolt::rialto::server
