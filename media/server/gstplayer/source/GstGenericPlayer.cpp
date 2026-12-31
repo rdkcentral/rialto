@@ -1037,6 +1037,10 @@ GstGenericPlayer::createAudioAttributes(const std::unique_ptr<IMediaPipeline::Me
         {
             audioAttributes->m_codecParam = "ec-3";
         }
+        else if (source->getMimeType() == "audio/x-ac3")
+        {
+            audioAttributes->m_codecParam = "ac-3";
+        }
         else if (source->getMimeType() == "audio/b-wav" || source->getMimeType() == "audio/x-raw")
         {
             audioAttributes->m_codecParam = "lpcm";
@@ -1069,6 +1073,15 @@ void GstGenericPlayer::configAudioCap(firebolt::rialto::wrappers::AudioAttribute
         capsString = m_glibWrapper->gStrdupPrintf("audio/mpeg, mpegversion=4, enable-svp=(string)%s",
                                                   svpenabled ? "true" : "false");
         *audioaac = true;
+    }
+    else if (pAttrib->m_codecParam.compare(0, 4, std::string("ac-3")) == 0)
+    {
+        RIALTO_SERVER_LOG_DEBUG("Using AC3");
+        capsString = m_glibWrapper->gStrdupPrintf("audio/x-ac3, framed=(boolean)true, rate=(int)%u, channels=(int)%u, "
+                                                  "alignment=(string)frame, enable-svp=(string)%s",
+                                                  pAttrib->m_samplesPerSecond, pAttrib->m_numberOfChannels,
+                                                  svpenabled ? "true" : "false");
+        *audioaac = false;
     }
     else
     {
