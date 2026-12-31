@@ -55,6 +55,7 @@ public:
                 (int32_t sessionId, int32_t sourceId, uint64_t &renderedFrames, uint64_t &droppedFrames,
                  uint64_t &corruptedFrames, uint64_t &timestamp),
                 (override));
+    MOCK_METHOD(std::shared_ptr<IVideoFrameCapture>, getCapture, (int32_t sourceId), (const, override));
     MOCK_METHOD(bool, setVideoWindow, (uint32_t x, uint32_t y, uint32_t width, uint32_t height), (override));
     MOCK_METHOD(bool, haveData, (MediaSourceStatus status, uint32_t numFrames, uint32_t needDataRequestId), (override));
     MOCK_METHOD(bool, haveData, (MediaSourceStatus status, uint32_t needDataRequestId), (override));

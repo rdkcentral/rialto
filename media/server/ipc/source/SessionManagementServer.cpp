@@ -44,6 +44,7 @@ SessionManagementServer::SessionManagementServer(
     const std::shared_ptr<firebolt::rialto::wrappers::ILinuxWrapper> &linuxWrapper,
     const std::shared_ptr<firebolt::rialto::ipc::IServerFactory> &ipcFactory,
     const std::shared_ptr<IMediaPipelineModuleServiceFactory> &mediaPipelineModuleFactory,
+    const std::shared_ptr<IVideoFrameCaptureModuleServiceFactory> &videoFrameCaptureModuleFactory,
     const std::shared_ptr<IMediaPipelineCapabilitiesModuleServiceFactory> &mediaPipelineCapabilitiesModuleFactory,
     const std::shared_ptr<IMediaCapabilitiesModuleServiceFactory> &mediaCapabilitiesModuleFactory,
     const std::shared_ptr<IMediaKeysModuleServiceFactory> &mediaKeysModuleFactory,
@@ -54,6 +55,8 @@ SessionManagementServer::SessionManagementServer(
     service::ICdmService &cdmService, service::IControlService &controlService)
     : m_linuxWrapper{linuxWrapper}, m_isRunning{false},
       m_mediaPipelineModule{mediaPipelineModuleFactory->create(playbackService.getMediaPipelineService())},
+      m_videoFrameCaptureModule{
+          videoFrameCaptureModuleFactory->create(playbackService.getMediaPipelineService(), *m_mediaPipelineModule)},
       m_mediaPipelineCapabilitiesModule{
           mediaPipelineCapabilitiesModuleFactory->create(playbackService.getMediaPipelineService())},
       m_mediaCapabilitiesModule{mediaCapabilitiesModuleFactory->create(playbackService.getMediaPipelineService())},
@@ -193,6 +196,7 @@ void SessionManagementServer::onClientConnected(const std::shared_ptr<::firebolt
     RIALTO_SERVER_LOG_MIL("Client app connected");
     m_controlModule->clientConnected(client);
     m_mediaPipelineModule->clientConnected(client);
+    m_videoFrameCaptureModule->clientConnected(client);
     m_mediaPipelineCapabilitiesModule->clientConnected(client);
     m_mediaCapabilitiesModule->clientConnected(client);
     m_mediaKeysModule->clientConnected(client);
@@ -211,6 +215,7 @@ void SessionManagementServer::onClientDisconnected(const std::shared_ptr<::fireb
     m_mediaCapabilitiesModule->clientDisconnected(client);
     m_mediaPipelineCapabilitiesModule->clientDisconnected(client);
     m_mediaPipelineModule->clientDisconnected(client);
+    m_videoFrameCaptureModule->clientDisconnected(client);
     m_webAudioPlayerModule->clientDisconnected(client);
     m_privateMetricsModule->clientDisconnected(client);
     m_controlModule->clientDisconnected(client);

@@ -180,6 +180,12 @@ MediaPipelineServerInternal::~MediaPipelineServerInternal()
 
     auto task = [&]()
     {
+        for (const auto &capture : m_captures)
+        {
+            capture.second->retire();
+        }
+        m_captures.clear();
+
         for (const auto &timer : m_needMediaDataTimers)
         {
             if (timer.second && timer.second->isActive())
@@ -329,6 +335,7 @@ bool MediaPipelineServerInternal::removeSourceInternal(int32_t id)
     m_noAvailableSamplesCounter.erase(type);
     m_isMediaTypeEosMap.erase(type);
 
+    retireCapture(id);
     m_attachedSources.erase(sourceIter);
     return true;
 }
@@ -583,6 +590,39 @@ bool MediaPipelineServerInternal::getFrameCounters(int32_t sessionId, int32_t so
 
     m_mainThread->enqueueTaskAndWait(m_mainThreadClientId, task);
     return result;
+}
+
+std::shared_ptr<IVideoFrameCapture> MediaPipelineServerInternal::getCapture(int32_t sourceId) const
+{
+    const auto capture = m_captures.find(sourceId);
+    return capture == m_captures.end() ? nullptr : capture->second;
+}
+
+bool MediaPipelineServerInternal::registerCapture(int32_t sourceId,
+                                                  std::shared_ptr<IVideoFrameCaptureServerInternal> capture)
+{
+    const auto videoSource = m_attachedSources.find(MediaSourceType::VIDEO);
+    if (!capture || videoSource == m_attachedSources.end() || videoSource->second != sourceId ||
+        m_captures.find(sourceId) != m_captures.end())
+    {
+        return false;
+    }
+
+    m_captures.emplace(sourceId, std::move(capture));
+    return true;
+}
+
+bool MediaPipelineServerInternal::retireCapture(int32_t sourceId)
+{
+    const auto capture = m_captures.find(sourceId);
+    if (capture == m_captures.end())
+    {
+        return false;
+    }
+
+    capture->second->retire();
+    m_captures.erase(capture);
+    return true;
 }
 
 bool MediaPipelineServerInternal::getFrameCountersInternal(int32_t sessionId, int32_t sourceId,

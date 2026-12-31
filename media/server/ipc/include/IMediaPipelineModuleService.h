@@ -81,6 +81,8 @@ public:
      * @param[in] ipcClient : The ipc client to disconnect to.
      */
     virtual void clientDisconnected(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &ipcClient) = 0;
+    virtual bool isClientSession(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &ipcClient,
+                                 int sessionId) const = 0;
 };
 
 } // namespace firebolt::rialto::server::ipc

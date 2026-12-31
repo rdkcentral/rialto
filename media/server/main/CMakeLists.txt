@@ -57,6 +57,7 @@ add_library(
         source/NeedDataDelayCalculator.cpp
         source/MediaCapabilitiesServerInternal.cpp
         source/MetricsCollector.cpp
+        source/VideoFrameCaptureServerInternal.cpp
         source/LogMetricsReporter.cpp
         source/CompositeMetricsReporter.cpp
         source/MetricsThresholdChecker.cpp

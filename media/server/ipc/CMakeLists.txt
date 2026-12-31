@@ -45,6 +45,7 @@ add_library (
         source/PrivateMetricsModuleService.cpp
         source/ServerManagerModuleService.cpp
         source/SessionManagementServer.cpp
+        source/VideoFrameCaptureModuleService.cpp
         source/SetLogLevelsService.cpp
         source/RialtoCommonModule.cpp
         source/WebAudioPlayerClient.cpp

@@ -31,6 +31,7 @@
 #include "PlaybackServiceMock.h"
 #include "PrivateMetricsServiceMock.h"
 #include "SharedMemoryBufferMock.h"
+#include "VideoFrameCaptureServerInternalMock.h"
 #include <gtest/gtest.h>
 #include <memory>
 
@@ -239,6 +240,10 @@ public:
     void clearMediaPipelines();
     void initSession();
     void triggerPing();
+    void videoCaptureRoutingShouldSucceed();
+    void videoCaptureRoutingShouldRejectUnknownSession();
+    void videoCaptureRoutingShouldRejectMissingSource();
+    void videoCaptureLateReleaseShouldSurviveRetirementAndDestroy();
 
 private:
     std::shared_ptr<StrictMock<firebolt::rialto::server::MediaPipelineServerInternalFactoryMock>> m_mediaPipelineFactoryMock;

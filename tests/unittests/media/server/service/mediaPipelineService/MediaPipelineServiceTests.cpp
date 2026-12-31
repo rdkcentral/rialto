@@ -20,6 +20,26 @@
 
 #include "MediaPipelineServiceTestsFixture.h"
 
+TEST_F(MediaPipelineServiceTests, VideoCaptureRouting)
+{
+    videoCaptureRoutingShouldSucceed();
+}
+
+TEST_F(MediaPipelineServiceTests, VideoCaptureRoutingRejectsUnknownSession)
+{
+    videoCaptureRoutingShouldRejectUnknownSession();
+}
+
+TEST_F(MediaPipelineServiceTests, VideoCaptureRoutingRejectsUnknownWrongTypeOrCaptureDisabledSource)
+{
+    videoCaptureRoutingShouldRejectMissingSource();
+}
+
+TEST_F(MediaPipelineServiceTests, LateReleaseSurvivesCaptureRetirementAndSessionDestroy)
+{
+    videoCaptureLateReleaseShouldSurviveRetirementAndDestroy();
+}
+
 TEST_F(MediaPipelineServiceTests, shouldFailToCreateMediaPipeline)
 {
     createMediaPipelineShouldFailWhenMediaPipelineCapabilitiesFactoryReturnsNullptr();

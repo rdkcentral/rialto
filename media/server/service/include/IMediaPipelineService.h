@@ -23,6 +23,7 @@
 
 #include "IHeartbeatProcedure.h"
 #include "IMediaPipeline.h"
+#include "IVideoFrameCapture.h"
 #include "MediaCommon.h"
 #include <AudioDecoderCapabilities.h>
 #include <VideoDecoderCapabilities.h>
@@ -52,6 +53,12 @@ public:
     virtual bool attachSource(int sessionId, const std::unique_ptr<IMediaPipeline::MediaSource> &source) = 0;
     virtual bool removeSource(int sessionId, std::int32_t sourceId) = 0;
     virtual bool allSourcesAttached(int sessionId) = 0;
+    virtual VideoFrameCaptureStatus getVideoFrameCaptureCapabilities(int sessionId, int32_t sourceId,
+                                                                     VideoFrameCaptureCaps &out) = 0;
+    virtual VideoFrameCaptureStatus acquireCurrentFrame(int sessionId, int32_t sourceId,
+                                                        std::shared_ptr<IVideoFrame> &out) = 0;
+    virtual VideoFrameCaptureStatus releaseFrame(int sessionId, int32_t sourceId, uint32_t poolId, uint32_t slotIndex,
+                                                 uint64_t acquisitionToken) = 0;
     virtual bool play(int sessionId, bool &async) = 0;
     virtual bool pause(int sessionId) = 0;
     virtual bool stop(int sessionId) = 0;
