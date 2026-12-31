@@ -28,6 +28,7 @@
  * as public client API.
  */
 
+#include "ICaptureSession.h"
 #include "IVideoFrameCapture.h"
 #include <cstdint>
 #include <memory>
@@ -74,6 +75,13 @@ public:
      * @retval true if the pool was admitted.
      */
     virtual bool createPool() = 0;
+
+    /**
+     * @brief Returns the borrowed HAL session used to configure the platform video sink.
+     *
+     * The pointer remains owned by the capture and is valid for sink setup while the capture is alive.
+     */
+    virtual firebolt::rialto::capture::ICaptureSession *getCaptureSession() const = 0;
 
     /**
      * @brief Releases the frame lock identified by the slot and the acquisition token.

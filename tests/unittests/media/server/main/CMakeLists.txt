@@ -108,6 +108,8 @@ add_gtests (
 
         mainThread/MainThreadTest.cpp
 
+        videoFrameCapture/VideoFrameCaptureServerInternalTest.cpp
+
         metrics/LogMetricsReporterTests.cpp
         metrics/MetricsCollectorTests.cpp
         metrics/MetricsHelpersTests.cpp

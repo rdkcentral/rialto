@@ -2,11 +2,11 @@
 
 ## 1. Capture object
 
-- [ ] 1.1 Add `IVideoFrameCaptureServerInternal.h` with only the non-R4 operations (sink-session access, pool admission, retirement, release handling) and a gmock mock; confirm no second public capture interface or R4 signature change.
-- [ ] 1.2 Add `VideoFrameCaptureServerInternal` with an `IMainThreadFactory` dependency following `MediaPipelineServerInternal` and `MediaKeysServerInternal`: null main thread throws, `registerClient` in the constructor, `enqueueTaskAndWait` wrappers around `...Internal` methods, and `unregisterClient` inside a destructor task. Add constructor and destructor tests.
-- [ ] 1.3 Implement the explicit `capture::CaptureStatus` to `VideoFrameCaptureStatus` mapping with an unknown-value fallback; test every status and that outputs are unchanged on failure.
-- [ ] 1.4 Implement `getCapabilities()` returning `SESSION_NOT_READY` before admission and mapped capabilities plus `admittedSlots` after; test both states and that HAL calls run through the main thread.
-- [ ] 1.5 Add the new sources, headers and tests to the server main CMake files.
+- [x] 1.1 Add `IVideoFrameCaptureServerInternal.h` with only the non-R4 operations (sink-session access, pool admission, retirement, release handling) and a gmock mock; confirm no second public capture interface or R4 signature change.
+- [x] 1.2 Add `VideoFrameCaptureServerInternal` with an `IMainThreadFactory` dependency following `MediaPipelineServerInternal` and `MediaKeysServerInternal`: null main thread throws, `registerClient` in the constructor, `enqueueTaskAndWait` wrappers around `...Internal` methods, and `unregisterClient` inside a destructor task. Add constructor and destructor tests.
+- [x] 1.3 Implement the explicit `capture::CaptureStatus` to `VideoFrameCaptureStatus` mapping with an unknown-value fallback; test every status and that outputs are unchanged on failure.
+- [x] 1.4 Implement `getCapabilities()` returning `SESSION_NOT_READY` before admission and mapped capabilities plus `admittedSlots` after; test both states and that HAL calls run through the main thread.
+- [x] 1.5 Add the new sources, headers and tests to the server main CMake files.
 
 ## 2. Pipeline registration
 
