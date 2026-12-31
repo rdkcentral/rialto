@@ -138,6 +138,16 @@ TEST_F(AttachSourceTest, shouldAttachSubtitleSource)
 TEST_F(AttachSourceTest, shouldAttachVideoSourceWithStringCodecData)
 {
     shouldAttachVideoSourceWithStringCodecData();
+    expectFindVideoDecoderFactory("brcmvideodecoder");
+    triggerAttachVideoSourceWithStringCodecData();
+    checkVideoSourceAttachedWithDrm();
+}
+
+TEST_F(AttachSourceTest, shouldAttachVideoSourceWithSecureStreamWhenOmxDecoderIsAvailable)
+{
+    shouldAttachVideoSourceWithStringCodecData();
+    expectFindVideoDecoderFactory("omxh265dec");
+    expectSetSecureStreamVideoCaps();
     triggerAttachVideoSourceWithStringCodecData();
     checkVideoSourceAttachedWithDrm();
 }
@@ -145,6 +155,7 @@ TEST_F(AttachSourceTest, shouldAttachVideoSourceWithStringCodecData)
 TEST_F(AttachSourceTest, shouldAttachVideoSourceEmptyCodecData)
 {
     shouldAttachVideoSourceWithEmptyCodecData();
+    expectFindVideoDecoderFactory("brcmvideodecoder");
     triggerAttachVideoSourceWithEmptyCodecData();
     checkVideoSourceAttachedWithDrm();
 }
@@ -152,6 +163,16 @@ TEST_F(AttachSourceTest, shouldAttachVideoSourceEmptyCodecData)
 TEST_F(AttachSourceTest, shouldAttachVideoDolbyVisionSource)
 {
     shouldAttachVideoSourceWithDolbyVisionSource();
+    expectFindVideoDecoderFactory("brcmvideodecoder");
+    triggerAttachVideoSourceWithDolbyVisionSource();
+    checkVideoSourceAttachedWithDrm();
+}
+
+TEST_F(AttachSourceTest, shouldAttachVideoDolbyVisionSourceWithSecureStreamWhenOmxDecoderIsAvailable)
+{
+    shouldAttachVideoSourceWithDolbyVisionSource();
+    expectFindVideoDecoderFactory("omxh265dec");
+    expectSetSecureStreamVideoCaps();
     triggerAttachVideoSourceWithDolbyVisionSource();
     checkVideoSourceAttachedWithDrm();
 }

@@ -241,8 +241,28 @@ GstCaps *MediaSourceVideoCapsBuilder::buildCaps()
         m_gstWrapper->gstCapsSetSimple(caps, "width", G_TYPE_INT, m_attachedVideoSource.getWidth(), nullptr);
     if (m_attachedVideoSource.getHeight() != firebolt::rialto::kUndefinedSize)
         m_gstWrapper->gstCapsSetSimple(caps, "height", G_TYPE_INT, m_attachedVideoSource.getHeight(), nullptr);
+    if (m_attachedVideoSource.getHasDrm() && isOmxVideoDecoderAvailable())
+    {
+        RIALTO_SERVER_LOG_INFO("Setting secure-stream in video caps");
+        m_gstWrapper->gstCapsSetSimple(caps, "secure-stream", G_TYPE_STRING, "video", nullptr);
+    }
 
     return caps;
+}
+
+bool MediaSourceVideoCapsBuilder::isOmxVideoDecoderAvailable() const
+{
+    bool result{false};
+    GList *factories = m_gstWrapper->gstElementFactoryListGetElements(GST_ELEMENT_FACTORY_TYPE_DECODER |
+                                                                          GST_ELEMENT_FACTORY_TYPE_MEDIA_VIDEO,
+                                                                      GST_RANK_MARGINAL);
+    for (GList *iter = factories; iter && !result; iter = iter->next)
+    {
+        GstElementFactory *factory = static_cast<GstElementFactory *>(iter->data);
+        result = m_glibWrapper->gStrHasPrefix(m_gstWrapper->gstPluginFeatureGetName(factory), "omx");
+    }
+    m_gstWrapper->gstPluginFeatureListFree(factories);
+    return result;
 }
 
 MediaSourceVideoDolbyVisionCapsBuilder::MediaSourceVideoDolbyVisionCapsBuilder(
