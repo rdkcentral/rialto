@@ -92,7 +92,7 @@ public:
     static std::weak_ptr<IGstSrc> m_gstSrc;
 
     /**
-     * @brief Mutex protection for creation of the GstSrc object.
+     * @brief Mutex protection for creation of the factory and the GstSrc object.
      */
     static std::mutex m_creationMutex;
 

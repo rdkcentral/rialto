@@ -22,6 +22,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <memory>
 #include <string>
@@ -37,11 +38,15 @@ public:
     explicit ServerStub(std::shared_ptr<::firebolt::rialto::TestModule> moduleMock);
     ~ServerStub();
 
-    void init();
+    void init(bool useServiceExecutor = false);
     void initWithFd(int fd);
 
     void clientDisconnected(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &client);
     void clientConnected(const std::shared_ptr<::firebolt::rialto::ipc::IClient> &client);
+
+    std::thread::id getServerThreadId() const;
+    bool isClientConnected() const;
+    bool waitForClientDisconnected(std::chrono::milliseconds timeout);
 
     void sendSingleVarEvent(int32_t var1);
     void sendMultiVarEvent(int32_t var1, uint32_t var2, firebolt::rialto::TestEventMultiVar_TestType var3,

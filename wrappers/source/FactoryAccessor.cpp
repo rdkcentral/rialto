@@ -86,6 +86,8 @@ std::shared_ptr<IOcdmFactory> &FactoryAccessor::ocdmFactory()
 std::shared_ptr<IOcdmSystemFactory> &FactoryAccessor::ocdmSystemFactory()
 {
 #ifdef WRAPPERS_ENABLED
+    // Can be called for the first time by the MediaKeys and the IPC thread at the same time
+    std::lock_guard<std::mutex> lock{m_ocdmSystemFactoryMutex};
     if (!m_ocdmSystemFactory)
     {
         m_ocdmSystemFactory = std::make_shared<OcdmSystemFactory>();

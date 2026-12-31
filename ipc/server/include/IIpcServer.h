@@ -224,6 +224,29 @@ public:
      * @retval false if there was an error, true otherwise
      */
     virtual bool process() = 0;
+
+    /**
+     * @brief Handles the method calls of a service on a dedicated thread instead of the IPC thread.
+     *
+     * The client connected and disconnected callbacks run on the IPC thread only when all service threads are idle,
+     * so service state shared between those callbacks and the method handlers needs no extra locking.
+     *
+     * Must be called before process() is first called.
+     *
+     * @param[in] serviceName : Full name of the protobuf service (google::protobuf::ServiceDescriptor::full_name()).
+     *
+     * @retval true if the service thread was created, false otherwise (calls then stay on the IPC thread).
+     */
+    virtual bool addServiceExecutor(const std::string & /*serviceName*/) { return false; }
+
+    /**
+     * @brief Runs the method calls that are still queued and stops all service threads.
+     *
+     * Must be called, if there are any service threads, before the last reference to the server is released, once
+     * process() is no longer called. The service threads can hold a reference to the server for a short time, and the
+     * server must not be destroyed on one of its own threads.
+     */
+    virtual void stopServiceExecutors() {}
 };
 
 } // namespace firebolt::rialto::ipc

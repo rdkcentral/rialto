@@ -225,9 +225,12 @@ private:
 namespace firebolt::rialto::common
 {
 std::weak_ptr<ITimerFactory> TimerFactory::m_factory;
+std::mutex TimerFactory::m_creationMutex;
 
 std::shared_ptr<ITimerFactory> ITimerFactory::getFactory()
 {
+    std::lock_guard<std::mutex> lock{TimerFactory::m_creationMutex};
+
     std::shared_ptr<ITimerFactory> factory = TimerFactory::m_factory.lock();
 
     if (!factory)
