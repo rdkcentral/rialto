@@ -791,7 +791,7 @@ void GenericTasksTestsBase::shouldSetupVideoElementWithFallbackGeometry()
 
 void GenericTasksTestsBase::shouldSetupVideoElementWithApiGeometryAndFallback()
 {
-    constexpr Rectangle kApiGeometry{5, 6, 7, 8};
+    constexpr firebolt::rialto::server::Rectangle kApiGeometry{5, 6, 7, 8};
     testContext->m_context.defaultVideoGeometry = kRectangle;
     testContext->m_context.pendingGeometry = kApiGeometry;
     testContext->m_context.videoGeometrySetByApi.store(true);
@@ -818,7 +818,7 @@ void GenericTasksTestsBase::shouldSetupVideoElementWithoutFallbackAfterApiCall()
     expectSetupVideoSinkElement();
 }
 
-void GenericTasksTestsBase::checkPendingGeometry(const Rectangle &geometry)
+void GenericTasksTestsBase::checkPendingGeometry(const firebolt::rialto::server::Rectangle &geometry)
 {
     EXPECT_EQ(testContext->m_context.pendingGeometry, geometry);
 }

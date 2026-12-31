@@ -248,7 +248,7 @@ TEST_F(GstGenericPlayerTest, shouldSetPosition)
 
 TEST_F(GstGenericPlayerTest, shouldSetVideoGeometry)
 {
-    Rectangle rectangle{1, 2, 3, 4};
+    firebolt::rialto::server::Rectangle rectangle{1, 2, 3, 4};
     std::unique_ptr<IPlayerTask> task{std::make_unique<StrictMock<PlayerTaskMock>>()};
     EXPECT_CALL(dynamic_cast<StrictMock<PlayerTaskMock> &>(*task), execute());
     EXPECT_CALL(m_taskFactoryMock, createSetVideoGeometry(_, _, rectangle)).WillOnce(Return(ByMove(std::move(task))));

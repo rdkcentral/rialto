@@ -540,6 +540,25 @@ struct VideoFrameCounters
     uint64_t droppedFrames{0};                 /**< Number of dropped frames */
     uint64_t corruptedFrames{0};               /**< Number of corrupted frames */
 };
+
+/**
+ * @brief A width and height in pixels.
+ */
+struct Size
+{
+    int32_t width{0};  /**< The width in pixels */
+    int32_t height{0}; /**< The height in pixels */
+};
+
+/**
+ * @brief The rectangular area of a video frame.
+ */
+struct Rectangle
+{
+    int32_t x{0}; /**< The x-coordinate of the top-left corner */
+    int32_t y{0}; /**< The y-coordinate of the top-left corner */
+    Size size;    /**< The size of the rectangle */
+};
 } // namespace firebolt::rialto
 
 #endif // FIREBOLT_RIALTO_MEDIA_COMMON_H_

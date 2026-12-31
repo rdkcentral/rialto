@@ -17,6 +17,7 @@
 # limitations under the License.
 #
 
+add_subdirectory(adapter)
 add_subdirectory(main)
 add_subdirectory(ipc)
 add_subdirectory(common)
