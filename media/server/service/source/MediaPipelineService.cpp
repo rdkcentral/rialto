@@ -22,6 +22,7 @@
 #include "IGstCapabilities.h"
 #include "IMediaCapabilitiesServerInternal.h"
 #include "IMediaPipelineServerInternal.h"
+#include "IVideoFrameCaptureServerInternal.h"
 #include "MediaPipelineMetricsClient.h"
 #include "RialtoServerLogging.h"
 #include <exception>
@@ -163,7 +164,14 @@ bool MediaPipelineService::removeSource(int sessionId, std::int32_t sourceId)
         RIALTO_SERVER_LOG_ERROR("Session with id: %d does not exists", sessionId);
         return false;
     }
-    return mediaPipelineIter->second->removeSource(sourceId);
+    const auto capture =
+        std::dynamic_pointer_cast<IVideoFrameCaptureServerInternal>(mediaPipelineIter->second->getCapture(sourceId));
+    const bool removed = mediaPipelineIter->second->removeSource(sourceId);
+    if (removed && capture)
+    {
+        m_retiredCaptures[{sessionId, sourceId}] = capture;
+    }
+    return removed;
 }
 
 bool MediaPipelineService::allSourcesAttached(int sessionId)
@@ -177,7 +185,73 @@ bool MediaPipelineService::allSourcesAttached(int sessionId)
         RIALTO_SERVER_LOG_ERROR("Session with id: %d does not exists", sessionId);
         return false;
     }
+
     return mediaPipelineIter->second->allSourcesAttached();
+}
+
+VideoFrameCaptureStatus MediaPipelineService::getVideoFrameCaptureCapabilities(int sessionId, int32_t sourceId,
+                                                                               VideoFrameCaptureCaps &out)
+{
+    std::lock_guard<std::mutex> lock(m_mediaPipelineMutex);
+    const auto mediaPipeline = m_mediaPipelines.find(sessionId);
+    if (mediaPipeline == m_mediaPipelines.end() || !mediaPipeline->second)
+    {
+        return VideoFrameCaptureStatus::INVALID_ARGUMENT;
+    }
+    const auto capture = mediaPipeline->second->getCapture(sourceId);
+    if (!capture)
+    {
+        return VideoFrameCaptureStatus::INVALID_ARGUMENT;
+    }
+    if (const auto internal = std::dynamic_pointer_cast<IVideoFrameCaptureServerInternal>(capture))
+    {
+        m_retiredCaptures[{sessionId, sourceId}] = internal;
+    }
+    return capture->getCapabilities(out);
+}
+
+VideoFrameCaptureStatus MediaPipelineService::acquireCurrentFrame(int sessionId, int32_t sourceId,
+                                                                  std::shared_ptr<IVideoFrame> &out)
+{
+    std::lock_guard<std::mutex> lock(m_mediaPipelineMutex);
+    const auto mediaPipeline = m_mediaPipelines.find(sessionId);
+    if (mediaPipeline == m_mediaPipelines.end() || !mediaPipeline->second)
+    {
+        return VideoFrameCaptureStatus::INVALID_ARGUMENT;
+    }
+    const auto capture = mediaPipeline->second->getCapture(sourceId);
+    if (!capture)
+    {
+        return VideoFrameCaptureStatus::INVALID_ARGUMENT;
+    }
+    if (const auto internal = std::dynamic_pointer_cast<IVideoFrameCaptureServerInternal>(capture))
+    {
+        m_retiredCaptures[{sessionId, sourceId}] = internal;
+    }
+    return capture->acquireCurrentFrame(out);
+}
+
+VideoFrameCaptureStatus MediaPipelineService::releaseFrame(int sessionId, int32_t sourceId, uint32_t,
+                                                           uint32_t slotIndex, uint64_t acquisitionToken)
+{
+    std::lock_guard<std::mutex> lock(m_mediaPipelineMutex);
+    const auto mediaPipeline = m_mediaPipelines.find(sessionId);
+    if (mediaPipeline != m_mediaPipelines.end() && mediaPipeline->second)
+    {
+        auto capture =
+            std::dynamic_pointer_cast<IVideoFrameCaptureServerInternal>(mediaPipeline->second->getCapture(sourceId));
+        if (capture)
+        {
+            return capture->releaseFrame(slotIndex, acquisitionToken);
+        }
+    }
+
+    const auto retired = m_retiredCaptures.find({sessionId, sourceId});
+    if (retired == m_retiredCaptures.end())
+    {
+        return VideoFrameCaptureStatus::INVALID_ARGUMENT;
+    }
+    return retired->second->releaseFrame(slotIndex, acquisitionToken);
 }
 
 bool MediaPipelineService::play(int sessionId, bool &async)

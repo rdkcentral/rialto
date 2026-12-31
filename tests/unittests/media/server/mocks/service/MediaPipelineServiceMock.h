@@ -42,6 +42,13 @@ public:
     MOCK_METHOD(bool, attachSource, (int, const std::unique_ptr<IMediaPipeline::MediaSource> &), (override));
     MOCK_METHOD(bool, removeSource, (int, std::int32_t), (override));
     MOCK_METHOD(bool, allSourcesAttached, (int), (override));
+    MOCK_METHOD(VideoFrameCaptureStatus, getVideoFrameCaptureCapabilities,
+                (int sessionId, int32_t sourceId, VideoFrameCaptureCaps &out), (override));
+    MOCK_METHOD(VideoFrameCaptureStatus, acquireCurrentFrame,
+                (int sessionId, int32_t sourceId, std::shared_ptr<IVideoFrame> &out), (override));
+    MOCK_METHOD(VideoFrameCaptureStatus, releaseFrame,
+                (int sessionId, int32_t sourceId, uint32_t poolId, uint32_t slotIndex, uint64_t acquisitionToken),
+                (override));
     MOCK_METHOD(bool, play, (int, bool &), (override));
     MOCK_METHOD(bool, pause, (int), (override));
     MOCK_METHOD(bool, stop, (int), (override));

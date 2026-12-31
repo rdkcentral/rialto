@@ -15,8 +15,8 @@
 
 ## 3. Service routing
 
-- [ ] 3.1 Add `getVideoFrameCaptureCapabilities`, `acquireCurrentFrame` and `releaseFrame` to `IMediaPipelineService` and `MediaPipelineService`, routed by `(session_id, source_id)`; test unknown session, unknown source, wrong-type and capture-disabled source rejection.
-- [ ] 3.2 Add the retired-release registry; test that release works after retirement and `destroySession()`, and that capabilities and acquire are rejected after retirement. Leave erase rules to R10 and document that.
+- [x] 3.1 Add `getVideoFrameCaptureCapabilities`, `acquireCurrentFrame` and `releaseFrame` to `IMediaPipelineService` and `MediaPipelineService`, routed by `(session_id, source_id)`; test unknown session, unknown source, wrong-type and capture-disabled source rejection.
+- [x] 3.2 Add the retired-release registry; test that release works after retirement and `destroySession()`, and that capabilities and acquire are rejected after retirement. Leave erase rules to R10 and document that.
 
 ## 4. IPC module
 

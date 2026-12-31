@@ -1196,6 +1196,90 @@ void MediaPipelineServiceTests::initSession()
     createSessionShouldSucceed();
 }
 
+void MediaPipelineServiceTests::videoCaptureRoutingShouldSucceed()
+{
+    using firebolt::rialto::VideoFrameCaptureCaps;
+    using firebolt::rialto::VideoFrameCaptureStatus;
+    using firebolt::rialto::server::VideoFrameCaptureServerInternalMock;
+
+    initSession();
+    auto capture = std::make_shared<StrictMock<VideoFrameCaptureServerInternalMock>>();
+    VideoFrameCaptureCaps caps;
+    std::shared_ptr<firebolt::rialto::IVideoFrame> frame;
+    EXPECT_CALL(m_mediaPipelineMock, getCapture(kSourceId)).Times(3).WillRepeatedly(Return(capture));
+    EXPECT_CALL(*capture, getCapabilities(testing::Ref(caps))).WillOnce(Return(VideoFrameCaptureStatus::OK));
+    EXPECT_CALL(*capture, acquireCurrentFrame(testing::Ref(frame))).WillOnce(Return(VideoFrameCaptureStatus::NO_NEW_FRAME));
+    EXPECT_CALL(*capture, releaseFrame(2, 3)).WillOnce(Return(VideoFrameCaptureStatus::OK));
+
+    EXPECT_EQ(m_sut->getVideoFrameCaptureCapabilities(kSessionId, kSourceId, caps), VideoFrameCaptureStatus::OK);
+    EXPECT_EQ(m_sut->acquireCurrentFrame(kSessionId, kSourceId, frame), VideoFrameCaptureStatus::NO_NEW_FRAME);
+    EXPECT_EQ(m_sut->releaseFrame(kSessionId, kSourceId, 1, 2, 3), VideoFrameCaptureStatus::OK);
+}
+
+void MediaPipelineServiceTests::videoCaptureRoutingShouldRejectUnknownSession()
+{
+    using firebolt::rialto::VideoFrameCaptureStatus;
+    createMediaPipelineShouldSuccess();
+    firebolt::rialto::VideoFrameCaptureCaps caps;
+    std::shared_ptr<firebolt::rialto::IVideoFrame> frame;
+
+    EXPECT_EQ(m_sut->getVideoFrameCaptureCapabilities(kSessionId, kSourceId, caps),
+              VideoFrameCaptureStatus::INVALID_ARGUMENT);
+    EXPECT_EQ(m_sut->acquireCurrentFrame(kSessionId, kSourceId, frame), VideoFrameCaptureStatus::INVALID_ARGUMENT);
+    EXPECT_EQ(m_sut->releaseFrame(kSessionId, kSourceId, 1, 2, 3), VideoFrameCaptureStatus::INVALID_ARGUMENT);
+}
+
+void MediaPipelineServiceTests::videoCaptureRoutingShouldRejectMissingSource()
+{
+    using firebolt::rialto::VideoFrameCaptureStatus;
+    initSession();
+    EXPECT_CALL(m_mediaPipelineMock, getCapture(kSourceId))
+        .Times(3)
+        .WillRepeatedly(Return(std::shared_ptr<firebolt::rialto::IVideoFrameCapture>{}));
+    firebolt::rialto::VideoFrameCaptureCaps caps;
+    std::shared_ptr<firebolt::rialto::IVideoFrame> frame;
+
+    EXPECT_EQ(m_sut->getVideoFrameCaptureCapabilities(kSessionId, kSourceId, caps),
+              VideoFrameCaptureStatus::INVALID_ARGUMENT);
+    EXPECT_EQ(m_sut->acquireCurrentFrame(kSessionId, kSourceId, frame), VideoFrameCaptureStatus::INVALID_ARGUMENT);
+    EXPECT_EQ(m_sut->releaseFrame(kSessionId, kSourceId, 1, 2, 3), VideoFrameCaptureStatus::INVALID_ARGUMENT);
+}
+
+void MediaPipelineServiceTests::videoCaptureLateReleaseShouldSurviveRetirementAndDestroy()
+{
+    using firebolt::rialto::VideoFrameCaptureCaps;
+    using firebolt::rialto::VideoFrameCaptureStatus;
+    using firebolt::rialto::server::VideoFrameCaptureServerInternalMock;
+    initSession();
+
+    auto capture = std::make_shared<StrictMock<VideoFrameCaptureServerInternalMock>>();
+    VideoFrameCaptureCaps caps;
+    std::shared_ptr<firebolt::rialto::IVideoFrame> frame;
+    EXPECT_CALL(m_mediaPipelineMock, getCapture(kSourceId))
+        .Times(6)
+        .WillOnce(Return(capture))
+        .WillOnce(Return(capture))
+        .WillOnce(Return(capture))
+        .WillRepeatedly(Return(std::shared_ptr<firebolt::rialto::IVideoFrameCapture>{}));
+    EXPECT_CALL(*capture, getCapabilities(testing::Ref(caps))).WillOnce(Return(VideoFrameCaptureStatus::OK));
+    EXPECT_EQ(m_sut->getVideoFrameCaptureCapabilities(kSessionId, kSourceId, caps), VideoFrameCaptureStatus::OK);
+    EXPECT_CALL(*capture, acquireCurrentFrame(testing::Ref(frame))).WillOnce(Return(VideoFrameCaptureStatus::OK));
+    EXPECT_EQ(m_sut->acquireCurrentFrame(kSessionId, kSourceId, frame), VideoFrameCaptureStatus::OK);
+
+    EXPECT_CALL(m_mediaPipelineMock, removeSource(kSourceId)).WillOnce(Return(true));
+    EXPECT_TRUE(m_sut->removeSource(kSessionId, kSourceId));
+    EXPECT_EQ(m_sut->getVideoFrameCaptureCapabilities(kSessionId, kSourceId, caps),
+              VideoFrameCaptureStatus::INVALID_ARGUMENT);
+    EXPECT_EQ(m_sut->acquireCurrentFrame(kSessionId, kSourceId, frame), VideoFrameCaptureStatus::INVALID_ARGUMENT);
+
+    EXPECT_CALL(*capture, releaseFrame(2, 3)).WillOnce(Return(VideoFrameCaptureStatus::OK));
+    EXPECT_EQ(m_sut->releaseFrame(kSessionId, kSourceId, 1, 2, 3), VideoFrameCaptureStatus::OK);
+
+    EXPECT_TRUE(m_sut->destroySession(kSessionId));
+    EXPECT_CALL(*capture, releaseFrame(2, 3)).WillOnce(Return(VideoFrameCaptureStatus::OK));
+    EXPECT_EQ(m_sut->releaseFrame(kSessionId, kSourceId, 1, 2, 3), VideoFrameCaptureStatus::OK);
+}
+
 void MediaPipelineServiceTests::triggerPing()
 {
     m_sut->ping(m_heartbeatProcedureMock);

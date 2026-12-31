@@ -29,6 +29,7 @@
 #include "IPlaybackService.h"
 #include "IPrivateMetricsService.h"
 #include "ISharedMemoryBuffer.h"
+#include "IVideoFrameCaptureServerInternal.h"
 #include <atomic>
 #include <condition_variable>
 #include <functional>
@@ -65,6 +66,12 @@ public:
     bool attachSource(int sessionId, const std::unique_ptr<IMediaPipeline::MediaSource> &source) override;
     bool removeSource(int sessionId, std::int32_t sourceId) override;
     bool allSourcesAttached(int sessionId) override;
+    VideoFrameCaptureStatus getVideoFrameCaptureCapabilities(int sessionId, int32_t sourceId,
+                                                             VideoFrameCaptureCaps &out) override;
+    VideoFrameCaptureStatus acquireCurrentFrame(int sessionId, int32_t sourceId,
+                                                std::shared_ptr<IVideoFrame> &out) override;
+    VideoFrameCaptureStatus releaseFrame(int sessionId, int32_t sourceId, uint32_t poolId, uint32_t slotIndex,
+                                         uint64_t acquisitionToken) override;
     bool play(int sessionId, bool &async) override;
     bool pause(int sessionId) override;
     bool stop(int sessionId) override;
@@ -130,6 +137,8 @@ private:
     IDecryptionService &m_decryptionService;
     IPrivateMetricsService &m_metricsService;
     std::map<int, std::unique_ptr<IMediaPipelineServerInternal>> m_mediaPipelines;
+    // R10 owns cleanup policy for retired captures. R5 retains them for late release.
+    std::map<std::pair<int, int32_t>, std::shared_ptr<IVideoFrameCaptureServerInternal>> m_retiredCaptures;
     std::mutex m_mediaPipelineMutex;
 };
 } // namespace firebolt::rialto::server::service
