@@ -36,7 +36,8 @@ namespace firebolt::rialto::server
 {
 std::shared_ptr<IDataReader> DataReaderFactory::createDataReader(const MediaSourceType &mediaSourceType,
                                                                  std::uint8_t *buffer, std::uint32_t dataOffset,
-                                                                 std::uint32_t numFrames, bool isBufferFull) const
+                                                                 std::uint32_t regionLength, std::uint32_t numFrames,
+                                                                 bool isBufferFull) const
 {
     // Version is always first 4 bytes of data
     std::uint8_t *metadata = buffer + dataOffset;
@@ -50,7 +51,9 @@ std::shared_ptr<IDataReader> DataReaderFactory::createDataReader(const MediaSour
     if (2 == version)
     {
         std::uint32_t v2DataOffset = dataOffset + getMaxMetadataBytes();
-        return std::make_shared<DataReaderV2>(mediaSourceType, buffer, v2DataOffset, numFrames, isBufferFull);
+        std::uint32_t v2DataLength = regionLength > getMaxMetadataBytes() ? regionLength - getMaxMetadataBytes() : 0;
+        return std::make_shared<DataReaderV2>(mediaSourceType, buffer, v2DataOffset, v2DataLength, numFrames,
+                                              isBufferFull);
     }
     return nullptr;
 }

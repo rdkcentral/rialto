@@ -19,6 +19,7 @@
 
 #include "DataReaderV2.h"
 #include "IMediaFrameWriter.h"
+#include <cstring>
 #include <gtest/gtest.h>
 
 using firebolt::rialto::AddSegmentStatus;
@@ -297,7 +298,7 @@ protected:
 
     std::unique_ptr<IMediaPipeline::MediaSegment> readData(const firebolt::rialto::MediaSourceType &sourceType)
     {
-        m_sut = std::make_unique<DataReaderV2>(sourceType, m_shm, kMetaDataSize, kNumFrames, kIsBufferFull);
+        m_sut = std::make_unique<DataReaderV2>(sourceType, m_shm, kMetaDataSize, kDataSize, kNumFrames, kIsBufferFull);
         EXPECT_EQ(m_sut->isBufferFull(), kIsBufferFull);
         auto result = m_sut->readData();
         if (result.size() != 1)
@@ -313,16 +314,39 @@ protected:
         EXPECT_EQ(mediaFrameWriter->writeFrame(segment), AddSegmentStatus::OK);
     }
 
+    size_t readFramesCount(std::uint32_t dataLength, std::uint32_t numFrames)
+    {
+        return DataReaderV2{kAudioMediaSourceType, m_shm, kMetaDataSize, dataLength, numFrames, kIsBufferFull}
+            .readData()
+            .size();
+    }
+
+    std::uint32_t writeAudioFrames(std::uint32_t numFrames)
+    {
+        auto shmInfo =
+            std::make_shared<MediaPlayerShmInfo>(MediaPlayerShmInfo{kMetaDataSize, 0, kMetaDataSize, kDataSize});
+        auto mediaFrameWriter = IMediaFrameWriterFactory::getFactory()->createFrameWriter(m_shm, shmInfo);
+        for (std::uint32_t i = 0; i < numFrames; ++i)
+        {
+            EXPECT_EQ(mediaFrameWriter->writeFrame(Build().basicAudioSegment()()), AddSegmentStatus::OK);
+        }
+        return numFrames * (sizeof(std::uint32_t) + readMetadataSize() + kMediaData.size());
+    }
+
+    std::uint32_t readMetadataSize() const
+    {
+        std::uint32_t size{0};
+        std::memcpy(&size, m_shm + kMetaDataSize, sizeof(size));
+        return size;
+    }
+
+    void overwriteMetadataSize(std::uint32_t size) { std::memcpy(m_shm + kMetaDataSize, &size, sizeof(size)); }
+
     void doSomeMessInMemory()
     {
-        m_shm[12] = 'S';
-        m_shm[13] = 'U';
-        m_shm[14] = 'R';
-        m_shm[15] = 'P';
-        m_shm[16] = 'R';
-        m_shm[17] = 'I';
-        m_shm[18] = 'S';
-        m_shm[19] = 'E';
+        // Leave metadata size untouched and corrupt metadata only
+        constexpr char kMess[]{'S', 'U', 'R', 'P', 'R', 'I', 'S', 'E'};
+        std::memcpy(m_shm + kMetaDataSize + sizeof(std::uint32_t), kMess, sizeof(kMess));
     }
 
 private:
@@ -445,4 +469,37 @@ TEST_F(DataReaderV2Tests, shouldReadSubtitleData)
     writeBuffer(inputSegment);
     auto resultSegment = readData(kSubtitleMediaSourceType);
     Check(resultSegment).mandatoryDataPresent();
+}
+
+TEST_F(DataReaderV2Tests, shouldReadMultipleFramesWhenTheyFillWholeDataLength)
+{
+    const std::uint32_t kDataLength{writeAudioFrames(2)};
+    EXPECT_EQ(2, readFramesCount(kDataLength, 2));
+}
+
+TEST_F(DataReaderV2Tests, shouldReturnEmptyVectorWhenMetadataSizeIsBiggerThanMaxInt)
+{
+    writeAudioFrames(1);
+    overwriteMetadataSize(0x80000000);
+    EXPECT_EQ(0, readFramesCount(kDataSize, 1));
+}
+
+TEST_F(DataReaderV2Tests, shouldReturnEmptyVectorWhenMetadataSizeExceedsDataLength)
+{
+    const std::uint32_t kDataLength{writeAudioFrames(1)};
+    // Metadata itself is valid, but the last byte of it is out of the data length
+    EXPECT_EQ(0, readFramesCount(kDataLength - kMediaData.size() - 1, 1));
+}
+
+TEST_F(DataReaderV2Tests, shouldReturnEmptyVectorWhenMediaDataExceedsDataLength)
+{
+    const std::uint32_t kDataLength{writeAudioFrames(1)};
+    EXPECT_EQ(0, readFramesCount(kDataLength - 1, 1));
+}
+
+TEST_F(DataReaderV2Tests, shouldReturnEmptyVectorWhenThereIsNoSpaceForNextMetadataSize)
+{
+    const std::uint32_t kDataLength{writeAudioFrames(2)};
+    const std::uint32_t kFirstFrameLength{kDataLength / 2};
+    EXPECT_EQ(0, readFramesCount(kFirstFrameLength + sizeof(std::uint32_t) - 1, 2));
 }
