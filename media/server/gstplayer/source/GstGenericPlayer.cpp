@@ -367,6 +367,7 @@ GstGenericPlayer::~GstGenericPlayer()
 {
     RIALTO_SERVER_LOG_DEBUG("GstGenericPlayer is destructed.");
     m_gstDispatcherThread.reset();
+    cancelSubtitleClockResyncTimer(true);
 
     try
     {
@@ -470,6 +471,7 @@ void GstGenericPlayer::termPipeline()
 
     clearAudioFirstFrameFallbackProbe();
     stopNotifyPlaybackInfoTimer();
+    stopSubtitleClockResyncTimer();
 
     for (auto &elem : m_context.streamInfo)
     {
@@ -735,17 +737,28 @@ void GstGenericPlayer::deepElementRemoved(GstBin *pipeline, GstBin *bin, GstElem
     self->untrackMetricElement(element);
 }
 
-void GstGenericPlayer::attachSource(const std::unique_ptr<IMediaPipeline::MediaSource> &attachedSource)
+bool GstGenericPlayer::attachSource(const std::unique_ptr<IMediaPipeline::MediaSource> &attachedSource)
 {
-    if (m_workerThread)
+    if (!m_workerThread)
     {
-        MediaSourceType type = attachedSource->getType();
-        if ((type == MediaSourceType::VIDEO || type == MediaSourceType::AUDIO) && attachedSource->getId() > 0)
-        {
-            setMetricSourceId(type, attachedSource->getId());
-        }
-        m_workerThread->enqueueTask(m_taskFactory->createAttachSource(m_context, *this, attachedSource));
+        return false;
     }
+
+    if ((attachedSource->getType() == MediaSourceType::SUBTITLE) &&
+        (!m_context.pipeline ||
+         !m_glibWrapper->gObjectClassFindProperty(G_OBJECT_GET_CLASS(m_context.pipeline), "text-sink")))
+    {
+        RIALTO_SERVER_LOG_ERROR("Pipeline does not expose 'text-sink' property, subtitle source cannot be attached");
+        return false;
+    }
+
+    MediaSourceType type = attachedSource->getType();
+    if ((type == MediaSourceType::VIDEO || type == MediaSourceType::AUDIO) && attachedSource->getId() > 0)
+    {
+        setMetricSourceId(type, attachedSource->getId());
+    }
+    m_workerThread->enqueueTask(m_taskFactory->createAttachSource(m_context, *this, attachedSource));
+    return true;
 }
 
 void GstGenericPlayer::removeSource(const MediaSourceType &mediaSourceType)
@@ -2992,16 +3005,26 @@ void GstGenericPlayer::stopNotifyPlaybackInfoTimer()
 
 void GstGenericPlayer::startSubtitleClockResyncTimer()
 {
+    auto state = m_subtitleClockResyncTimerState;
+    std::lock_guard<std::mutex> lock{state->mutex};
+    if (state->isShuttingDown)
+    {
+        return;
+    }
+
     if (m_subtitleClockResyncTimer && m_subtitleClockResyncTimer->isActive())
     {
         return;
     }
 
+    state->isActive = true;
+    const auto generation = ++state->generation;
     m_subtitleClockResyncTimer = m_timerFactory->createTimer(
         kSubtitleClockResyncInterval,
-        [this]()
+        [this, state = std::move(state), generation]()
         {
-            if (m_workerThread)
+            std::lock_guard<std::mutex> callbackLock{state->mutex};
+            if (state->isActive && !state->isShuttingDown && state->generation == generation && m_workerThread)
             {
                 m_workerThread->enqueueTask(m_taskFactory->createSynchroniseSubtitleClock(m_context, *this));
             }
@@ -3011,10 +3034,24 @@ void GstGenericPlayer::startSubtitleClockResyncTimer()
 
 void GstGenericPlayer::stopSubtitleClockResyncTimer()
 {
-    if (m_subtitleClockResyncTimer && m_subtitleClockResyncTimer->isActive())
+    cancelSubtitleClockResyncTimer(false);
+}
+
+void GstGenericPlayer::cancelSubtitleClockResyncTimer(bool shuttingDown)
+{
+    const auto state = m_subtitleClockResyncTimerState;
+    auto timer = [&]()
     {
-        m_subtitleClockResyncTimer->cancel();
-        m_subtitleClockResyncTimer.reset();
+        std::lock_guard<std::mutex> lock{state->mutex};
+        state->isActive = false;
+        ++state->generation;
+        state->isShuttingDown = state->isShuttingDown || shuttingDown;
+        return std::move(m_subtitleClockResyncTimer);
+    }();
+
+    if (timer && timer->isActive())
+    {
+        timer->cancel();
     }
 }
 
