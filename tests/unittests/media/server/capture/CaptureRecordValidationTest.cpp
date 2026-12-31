@@ -35,6 +35,7 @@ using firebolt::rialto::capture::CapturedFrame;
 using firebolt::rialto::capture::CapturePool;
 using firebolt::rialto::capture::test::CaptureRecordFixtures;
 using firebolt::rialto::server::capture::CaptureRecordValidationRule;
+using firebolt::rialto::server::capture::CaptureRecordValidationWarning;
 using firebolt::rialto::server::capture::CaptureRecordValidator;
 
 namespace
@@ -382,4 +383,108 @@ TEST(CaptureRecordValidation, FlushedObjectIdentitiesStartNewGeneration)
     EXPECT_TRUE(validator.releaseFrame(0, 31));
     EXPECT_FALSE(validator.releaseFrame(1, 31));
     EXPECT_TRUE(validator.releaseFrame(1, 32));
+}
+
+TEST(CaptureRecordValidation, AcceptsCompleteYuvAndRgbWithUnknownColor)
+{
+    CaptureRecordFixtures fixtures;
+    CapturedFrame nv12;
+    fixtures.makeExampleB(nv12);
+    EXPECT_TRUE(CaptureRecordValidator::validateFrameColor(nv12));
+
+    CapturedFrame yuv420;
+    fixtures.makeExampleD(yuv420);
+    EXPECT_TRUE(CaptureRecordValidator::validateFrameColor(yuv420));
+
+    CapturedFrame rgb;
+    fixtures.makeExampleA(rgb);
+    rgb.colorDescription = {};
+    EXPECT_TRUE(CaptureRecordValidator::validateFrameColor(rgb));
+}
+
+TEST(CaptureRecordValidation, RejectsIncompleteYuvColorMetadata)
+{
+    using Matrix = firebolt::rialto::capture::CaptureYcbcrMatrix;
+    using SampleRange = firebolt::rialto::capture::CaptureSampleRange;
+    using ChromaSiting = firebolt::rialto::capture::CaptureChromaSiting;
+    CaptureRecordFixtures fixtures;
+
+    const auto reject = [&fixtures](CaptureRecordValidationRule expectedRule, auto mutate)
+    {
+        CapturedFrame frame;
+        fixtures.makeExampleB(frame);
+        mutate(frame.colorDescription);
+        const auto result = CaptureRecordValidator::validateFrameColor(frame);
+        EXPECT_FALSE(result) << "expected validation rule " << static_cast<int>(expectedRule);
+        EXPECT_EQ(result.failedRule, expectedRule);
+    };
+
+    reject(CaptureRecordValidationRule::FRAME_COLOR_MATRIX, [](auto &color) { color.matrix = Matrix::UNKNOWN; });
+    reject(CaptureRecordValidationRule::FRAME_COLOR_RANGE, [](auto &color) { color.range = SampleRange::UNKNOWN; });
+    reject(CaptureRecordValidationRule::FRAME_COLOR_HORIZONTAL_SITING,
+           [](auto &color) { color.horizontalSiting = ChromaSiting::UNKNOWN; });
+    reject(CaptureRecordValidationRule::FRAME_COLOR_VERTICAL_SITING,
+           [](auto &color) { color.verticalSiting = ChromaSiting::UNKNOWN; });
+}
+
+TEST(CaptureRecordValidation, TreatsUnrecognisedFormatConservatively)
+{
+    CaptureRecordFixtures fixtures;
+    CapturedFrame frame;
+    fixtures.makeExampleB(frame);
+    frame.capabilities.drmFormat = 0;
+    EXPECT_TRUE(CaptureRecordValidator::validateFrameColor(frame));
+}
+
+TEST(CaptureRecordValidation, ReportsNonZeroVisibleOriginOnceAndPreservesRecord)
+{
+    CaptureRecordFixtures fixtures;
+    CaptureRecordValidator validator;
+    CapturedFrame first;
+    fixtures.makeExampleB(first);
+    first.visibleRegion.x = 4;
+    first.visibleRegion.size.width -= 4;
+    const auto originalOffset = first.planes[0].offsetBytes;
+    const auto originalLength = first.planes[0].lengthBytes;
+
+    const auto firstResult = validator.validateFrameVisibleOrigin(first);
+    EXPECT_TRUE(firstResult);
+    EXPECT_EQ(firstResult.warning, CaptureRecordValidationWarning::NON_ZERO_VISIBLE_ORIGIN);
+    EXPECT_EQ(first.visibleRegion.x, 4u);
+    EXPECT_EQ(first.planes[0].offsetBytes, originalOffset);
+    EXPECT_EQ(first.planes[0].lengthBytes, originalLength);
+
+    CapturedFrame second;
+    fixtures.makeExampleB(second);
+    second.visibleRegion.y = 8;
+    const auto secondResult = validator.validateFrameVisibleOrigin(second);
+    EXPECT_TRUE(secondResult);
+    EXPECT_EQ(secondResult.warning, CaptureRecordValidationWarning::NONE);
+    EXPECT_EQ(second.visibleRegion.y, 8u);
+}
+
+TEST(CaptureRecordValidation, RejectsOutOfBoundsOriginWithoutWarning)
+{
+    CaptureRecordFixtures fixtures;
+    CaptureRecordValidator validator;
+    CapturedFrame frame;
+    fixtures.makeExampleB(frame);
+    frame.visibleRegion.x = frame.backingSize.width;
+
+    const auto result = validator.validateFrameVisibleOrigin(frame);
+    EXPECT_FALSE(result);
+    EXPECT_EQ(result.failedRule, CaptureRecordValidationRule::FRAME_VISIBLE_REGION);
+    EXPECT_EQ(result.warning, CaptureRecordValidationWarning::NONE);
+}
+
+TEST(CaptureRecordValidation, DoesNotReportZeroVisibleOrigin)
+{
+    CaptureRecordFixtures fixtures;
+    CaptureRecordValidator validator;
+    CapturedFrame frame;
+    fixtures.makeExampleB(frame);
+
+    const auto result = validator.validateFrameVisibleOrigin(frame);
+    EXPECT_TRUE(result);
+    EXPECT_EQ(result.warning, CaptureRecordValidationWarning::NONE);
 }

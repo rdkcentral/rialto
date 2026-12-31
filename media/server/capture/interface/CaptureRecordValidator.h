@@ -55,13 +55,24 @@ enum class CaptureRecordValidationRule
     FRAME_OBJECT_RANGE,
     FRAME_VISIBLE_REGION,
     FRAME_SLOT_ALREADY_LOCKED,
-    FRAME_LOCKED_RANGE_OVERLAP
+    FRAME_LOCKED_RANGE_OVERLAP,
+    FRAME_COLOR_MATRIX,
+    FRAME_COLOR_RANGE,
+    FRAME_COLOR_HORIZONTAL_SITING,
+    FRAME_COLOR_VERTICAL_SITING
+};
+
+enum class CaptureRecordValidationWarning
+{
+    NONE,
+    NON_ZERO_VISIBLE_ORIGIN
 };
 
 struct CaptureRecordValidationResult
 {
     bool valid{true};
     CaptureRecordValidationRule failedRule{CaptureRecordValidationRule::NONE};
+    CaptureRecordValidationWarning warning{CaptureRecordValidationWarning::NONE};
 
     explicit operator bool() const { return valid; }
 };
@@ -77,6 +88,8 @@ public:
     static CaptureRecordValidationResult validateFrameIdentity(const firebolt::rialto::capture::CapturedFrame &frame,
                                                                const firebolt::rialto::capture::CapturePool &admittedPool);
     static CaptureRecordValidationResult validateFrameLayout(const firebolt::rialto::capture::CapturedFrame &frame);
+    static CaptureRecordValidationResult validateFrameColor(const firebolt::rialto::capture::CapturedFrame &frame);
+    CaptureRecordValidationResult validateFrameVisibleOrigin(const firebolt::rialto::capture::CapturedFrame &frame);
     CaptureRecordValidationResult validateAndLockFrame(const firebolt::rialto::capture::CapturedFrame &frame);
     bool releaseFrame(uint32_t slotIndex, uint64_t acquisitionToken);
 
@@ -91,6 +104,7 @@ private:
     };
 
     uint64_t m_objectIdentityGeneration{0};
+    bool m_nonZeroVisibleOriginWarned{false};
     std::unordered_map<uint32_t, uint64_t> m_lockedSlots;
     std::vector<LockedRange> m_lockedRanges;
 };

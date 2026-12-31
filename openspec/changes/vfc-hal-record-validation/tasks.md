@@ -20,8 +20,8 @@ Unit tests run with `./build_ut.py -s servercapture` after the suite is register
 
 ## 4. Color and Visible-Origin Policy
 
-- [ ] 4.1 Implement color-description validation; add tests that reject incomplete YUV color metadata and accept complete YUV metadata and RGB metadata with unknown fields.
-- [ ] 4.2 Accept a bounds-valid non-zero visible origin and report a warning for once-per-session logging; add tests that the first such frame is accepted and logged once, later frames are accepted without another log, and the record remains unchanged.
+- [x] 4.1 Implement color-description validation; add tests that reject incomplete YUV color metadata and accept complete YUV metadata and RGB metadata with unknown fields.
+- [x] 4.2 Accept a bounds-valid non-zero visible origin and report a warning for once-per-session logging; add tests that the first such frame is accepted and logged once, later frames are accepted without another log, and the record remains unchanged.
 
 ## Workflow follow-up
 

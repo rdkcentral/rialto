@@ -51,6 +51,11 @@ bool planeStrideIsValid(uint32_t drmFormat, uint32_t planeIndex, uint32_t stride
     }
 }
 
+bool isYuvFormat(uint32_t drmFormat)
+{
+    return drmFormat == kDrmFormatNv12 || drmFormat == kDrmFormatYuv420;
+}
+
 size_t expectedPlaneCount(uint32_t drmFormat)
 {
     switch (drmFormat)
@@ -236,6 +241,57 @@ CaptureRecordValidator::validateFrameLayout(const firebolt::rialto::capture::Cap
         frame.visibleRegion.size.height > frame.backingSize.height - frame.visibleRegion.y)
     {
         return {false, CaptureRecordValidationRule::FRAME_VISIBLE_REGION};
+    }
+
+    return {};
+}
+
+CaptureRecordValidationResult
+CaptureRecordValidator::validateFrameColor(const firebolt::rialto::capture::CapturedFrame &frame)
+{
+    if (!isYuvFormat(frame.capabilities.drmFormat))
+    {
+        return {};
+    }
+
+    using firebolt::rialto::capture::CaptureChromaSiting;
+    using firebolt::rialto::capture::CaptureSampleRange;
+    using firebolt::rialto::capture::CaptureYcbcrMatrix;
+
+    const auto &color = frame.colorDescription;
+    if (color.matrix == CaptureYcbcrMatrix::UNKNOWN)
+    {
+        return {false, CaptureRecordValidationRule::FRAME_COLOR_MATRIX};
+    }
+    if (color.range == CaptureSampleRange::UNKNOWN)
+    {
+        return {false, CaptureRecordValidationRule::FRAME_COLOR_RANGE};
+    }
+    if (color.horizontalSiting == CaptureChromaSiting::UNKNOWN)
+    {
+        return {false, CaptureRecordValidationRule::FRAME_COLOR_HORIZONTAL_SITING};
+    }
+    if (color.verticalSiting == CaptureChromaSiting::UNKNOWN)
+    {
+        return {false, CaptureRecordValidationRule::FRAME_COLOR_VERTICAL_SITING};
+    }
+
+    return {};
+}
+
+CaptureRecordValidationResult
+CaptureRecordValidator::validateFrameVisibleOrigin(const firebolt::rialto::capture::CapturedFrame &frame)
+{
+    const auto result = validateFrameLayout(frame);
+    if (!result)
+    {
+        return result;
+    }
+
+    if ((frame.visibleRegion.x != 0 || frame.visibleRegion.y != 0) && !m_nonZeroVisibleOriginWarned)
+    {
+        m_nonZeroVisibleOriginWarned = true;
+        return {true, CaptureRecordValidationRule::NONE, CaptureRecordValidationWarning::NON_ZERO_VISIBLE_ORIGIN};
     }
 
     return {};
