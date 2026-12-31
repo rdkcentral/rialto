@@ -22,7 +22,15 @@
 #include "RialtoServerLogging.h"
 #include <cmath>
 #include <gst/gst.h>
+#include <limits>
 #include <stdexcept>
+
+namespace
+{
+// Duration used by rialto-gstreamer for an audio-fade requested with 0 ms, because duration 0 means an immediate
+// stream volume change. Must match rialto-gstreamer's kInstantAudioFadeDuration.
+constexpr uint32_t kInstantAudioFadeDuration{std::numeric_limits<uint32_t>::max()};
+} // namespace
 
 namespace firebolt::rialto::server::tasks::generic
 {
@@ -69,6 +77,7 @@ void SetVolume::execute() const
         return;
     }
     bool isImmediateVolumeChange = (m_volumeDuration == 0);
+    const uint32_t fadeDuration{(m_volumeDuration == kInstantAudioFadeDuration) ? 0 : m_volumeDuration};
     GstElement *audioSink = m_player.getSink(firebolt::rialto::MediaSourceType::AUDIO);
 
     if (isImmediateVolumeChange)
@@ -97,7 +106,7 @@ void SetVolume::execute() const
             break;
         }
 
-        snprintf(reinterpret_cast<gchar *>(fadeStr), sizeof(fadeStr), "%u,%u,%s", scaledTarget, m_volumeDuration,
+        snprintf(reinterpret_cast<gchar *>(fadeStr), sizeof(fadeStr), "%u,%u,%s", scaledTarget, fadeDuration,
                  easeString.c_str());
         RIALTO_SERVER_LOG_DEBUG("Fade String: %s", fadeStr);
 
@@ -109,7 +118,7 @@ void SetVolume::execute() const
     {
         RIALTO_SERVER_LOG_DEBUG("SOC audio fading is supported, applying SOC audio fade");
         auto rguEaseType = convertEaseTypeToRguEase(m_easeType);
-        m_rdkGstreamerUtilsWrapper->doAudioEasingonSoc(m_targetVolume, m_volumeDuration, rguEaseType);
+        m_rdkGstreamerUtilsWrapper->doAudioEasingonSoc(m_targetVolume, fadeDuration, rguEaseType);
         m_context.audioFadeVolume = m_targetVolume;
         m_context.audioFadeEnabled = true;
     }
