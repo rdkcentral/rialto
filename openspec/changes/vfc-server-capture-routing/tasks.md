@@ -26,5 +26,5 @@
 
 ## 5. Verification
 
-- [ ] 5.1 Run the server unit-test suites for main, service and ipc; confirm existing pipeline and key-session tests are unchanged.
+- [x] 5.1 Run the server unit-test suites for main, service and ipc; confirm existing pipeline and key-session tests are unchanged.
 - [ ] 5.2 Confirm without R6's flag that no capture is created, and update directly related design docs if names differ from the SDD.

@@ -164,14 +164,7 @@ bool MediaPipelineService::removeSource(int sessionId, std::int32_t sourceId)
         RIALTO_SERVER_LOG_ERROR("Session with id: %d does not exists", sessionId);
         return false;
     }
-    const auto capture =
-        std::dynamic_pointer_cast<IVideoFrameCaptureServerInternal>(mediaPipelineIter->second->getCapture(sourceId));
-    const bool removed = mediaPipelineIter->second->removeSource(sourceId);
-    if (removed && capture)
-    {
-        m_retiredCaptures[{sessionId, sourceId}] = capture;
-    }
-    return removed;
+    return mediaPipelineIter->second->removeSource(sourceId);
 }
 
 bool MediaPipelineService::allSourcesAttached(int sessionId)

@@ -51,6 +51,20 @@ TEST_F(RialtoServerMediaPipelineSourceTest, AttachSourceSuccess)
     EXPECT_NE(mediaSource->getId(), -1);
 }
 
+TEST_F(RialtoServerMediaPipelineSourceTest, DoesNotCreateCaptureForVideoSourceWithoutCaptureOptIn)
+{
+    std::unique_ptr<IMediaPipeline::MediaSource> mediaSource =
+        std::make_unique<IMediaPipeline::MediaSourceVideo>(m_kMimeType);
+
+    loadGstPlayer();
+    mainThreadWillEnqueueTaskAndWait();
+
+    EXPECT_CALL(*m_gstPlayerMock, attachSource(Ref(mediaSource)));
+
+    ASSERT_TRUE(m_mediaPipeline->attachSource(mediaSource));
+    EXPECT_EQ(m_mediaPipeline->getCapture(mediaSource->getId()), nullptr);
+}
+
 /**
  * Test attach audio source with a specific configuration.
  */

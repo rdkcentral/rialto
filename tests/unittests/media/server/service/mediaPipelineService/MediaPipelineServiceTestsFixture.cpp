@@ -1256,8 +1256,7 @@ void MediaPipelineServiceTests::videoCaptureLateReleaseShouldSurviveRetirementAn
     VideoFrameCaptureCaps caps;
     std::shared_ptr<firebolt::rialto::IVideoFrame> frame;
     EXPECT_CALL(m_mediaPipelineMock, getCapture(kSourceId))
-        .Times(6)
-        .WillOnce(Return(capture))
+        .Times(5)
         .WillOnce(Return(capture))
         .WillOnce(Return(capture))
         .WillRepeatedly(Return(std::shared_ptr<firebolt::rialto::IVideoFrameCapture>{}));
