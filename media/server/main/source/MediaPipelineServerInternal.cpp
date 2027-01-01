@@ -281,11 +281,17 @@ bool MediaPipelineServerInternal::attachSourceInternal(const std::unique_ptr<Med
     }
 
     // Repeat attaches still reach the player so that an audio source can be re-attached with new caps
-    m_gstPlayer->attachSource(source);
+    const bool kAttachSucceeded = m_gstPlayer->attachSource(source);
 
     if (!kIsNewSource)
     {
         RIALTO_SERVER_LOG_WARN("SourceType '%s' already attached", common::convertMediaSourceType(source->getType()));
+        return false;
+    }
+
+    if (!kAttachSucceeded)
+    {
+        source->setId(-1);
         return false;
     }
 
